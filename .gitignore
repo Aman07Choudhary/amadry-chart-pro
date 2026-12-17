@@ -5,6 +5,7 @@
 /data/
 /.update/
 *.log
+*.log.old
 *.new
 .DS_Store
 __pycache__/

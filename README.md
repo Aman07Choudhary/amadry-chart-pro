@@ -1,76 +1,145 @@
 # Amadry Chart Pro
 
-A self-hosted trading chart and market-data desk that runs on your own computer: one Python file serves one web page.
-Charts are drawn by [Vela](https://velacharts.dev), LuxAlgo's open-source charting library, and everything else is
-built around it: order flow, options, a data hub, paper trading and optional AI summaries.
+A trading chart and market-data desk that runs on your own computer and opens in your browser.
 
-> **Not financial advice.** This is a personal project, published as it is. It describes and ranks what the data
-> shows; it does not know where a market will go. Figures can be late, missing or wrong. The code as published sends
-> no orders to any broker or exchange: trading inside it happens on a paper account.
+You start one small program; it serves one page. On that page you get live charts, order flow, options, a data hub
+with about forty pages, a paper-trading account and optional AI summaries. Nothing is installed into your system,
+there is no account to create with us, and your settings and keys stay on your computer.
 
-## What is in it
+> **Not financial advice.** This is a personal project, published as it is. It shows and ranks what the data says; it
+> does not know where a market will go. Figures can be late, missing or wrong. As published, the code sends no orders
+> to any broker or exchange: trading inside it happens on a paper (pretend-money) account.
 
-- **Charts**: Vela's workspace (layouts, drawing tools, indicators, replay) with live crypto data from Binance,
-  Bybit, OKX, Coinbase, Hyperliquid and Deribit, plus an older built-in chart engine as a fallback.
-- **Order flow**: liquidations, large market orders, order-book walls, tape, footprint and volume profiles, a
-  liquidation heatmap, and a recorder that keeps history while the page is closed.
-- **Options**: BTC options from Deribit; Indian index and MCX options through your own Dhan account, with an
-  *Option analysis* page (open interest, volatility, gamma, expiries, participant positions) and a *Best option* page.
-- **Data hub**: about forty pages, among them statistics and volatility by day and session, outlooks, an economic
-  calendar, news and Telegram channels, ETF flows, prediction markets, a watchlist and alerts.
-- **Trading tools**: a paper account, a strategy tester on the loaded candles, and bots that trade the paper account.
-- **Scripts**: a day divider and a small reader for the common part of Pine Script (see *Not included* below).
-- **Optional AI**: short written summaries from a model you run yourself or reach through your own API key.
-- **A password lock** with an owner and a guest sign-in, for when the page is reachable from outside your computer.
+---
 
-## Run it
+## Start it in three steps
 
-You need Python 3.8 or newer and a current browser. Nothing has to be installed.
+1. **Download.** Open the [Releases page](https://github.com/Aman07Choudhary/amadry-chart-pro/releases/latest) and
+   download `amadry-chart-pro-1.0.0.zip`.
+2. **Unzip it** (double-click the zip). You get a folder called `amadry-chart-pro`. Put it wherever you like.
+3. **Double-click the start file** in that folder:
+
+   | Your computer | Double-click |
+   | --- | --- |
+   | Mac | `Start.command` |
+   | Windows | `Start.bat` |
+   | Linux | `start.sh` (or run `./start.sh` in a terminal) |
+
+A small window opens, and a few seconds later your browser opens the page at <http://localhost:8080>.
+**Keep that small window open** while you use the page. To stop, close the window.
+
+Next time, just double-click the start file again.
+
+### The only thing you need: Python
+
+The program is written in Python (version 3.8 or newer). It uses nothing else.
+
+- **Mac:** Python usually is there already. If it is not, the start file tells you: macOS offers to install its
+  "command line developer tools" (say Install), or you can get Python from <https://www.python.org/downloads/>.
+- **Windows:** install Python from <https://www.python.org/downloads/> and tick **Add python.exe to PATH** in the installer.
+- **Linux:** Python 3 is normally installed already.
+
+### If the Mac refuses to open the start file
+
+Files downloaded from the internet are checked by macOS. The first time, it may say that `Start.command` cannot be
+opened. Do one of these once:
+
+- Right-click (or Control-click) `Start.command`, choose **Open**, then **Open** again.
+- On newer macOS: open **System Settings › Privacy & Security**, scroll down, and press **Open Anyway**.
+
+### Other ways to start
 
 ```
 git clone https://github.com/Aman07Choudhary/amadry-chart-pro.git
 cd amadry-chart-pro
-python3 server.py
+python3 server.py          # then open http://localhost:8080 yourself
 ```
 
-Then open <http://localhost:8080>. On the first run the server makes `index.html` from `src/page.html`.
-Settings are environment variables listed under `CONFIG` at the top of `server.py`; for example `PORT=9000 python3 server.py`.
+A different port: `PORT=9000 python3 server.py` (the start files read `PORT` too). More settings are listed under
+`CONFIG` at the top of `server.py`.
 
-Everything the server records, and every key you give it, stays in the `data/` folder next to `server.py`. That folder
-is listed in `.gitignore`: do not commit it.
+---
 
-Developed and used on macOS. The server also starts on Linux; a few extras (spoken alerts, the launchd restart hint
-in some help texts) are Mac-only. Windows is untested.
+## What you get
 
-## Lock it before you share the address
+**The chart.** Drawn by [Vela](https://velacharts.dev), LuxAlgo's open-source charting library: several charts side by
+side, drawing tools, indicators, replay. Live crypto prices come from Binance, Bybit, OKX, Coinbase, Hyperliquid and
+Deribit with no account. An older built-in chart engine is kept as a fallback (Settings › Chart engine).
 
-Out of the box the page has **no password**: anyone who can reach the port can open it and change its settings.
-That is fine on `localhost`. Before you make it reachable from other devices or the internet, lock it:
+**Order flow.** Who is being forced out and where the big orders are: Liquidations, Long / Short, Big orders, Whales,
+Order book, Liquidity, Tape, Market orders over seven days, and a view across all exchanges. On the chart: footprint,
+volume profiles and a liquidation heatmap. The program keeps recording while the page is closed.
 
-```
-node tools/lock.mjs
-```
+**Options.**
+- *Options* and *Option walls*: Bitcoin options from Deribit.
+- *Option analysis*: open interest, volatility, gamma, every expiry, and who holds the positions, for Indian indices
+  (NIFTY, BANK NIFTY, FIN NIFTY, MIDCAP SELECT, NEXT 50, SENSEX, BANKEX) and MCX commodities. Needs your own Dhan account.
+- *Best option*: for a view and a holding time, which option costs least to hold.
 
-You choose an owner password and, if you want one, a guest password (Node 18 or newer; no packages). The page is then
-stored encrypted, and `index.html` holds only the lock screen. The passwords are typed on your own machine and are not
-written anywhere.
+**Markets and macro.** Markets, Futures curves, Derivatives, ETF flows, Gold · S&P · Gas, Oil, COMEX & NYMEX,
+Prediction markets, Trending.
 
-- `node tools/lock.mjs update`: after you pull a newer version, hands the new page to the server; it is installed the
-  next time the owner signs in, with the same passwords.
-- `node tools/lock.mjs open`: removes the lock again.
-- Passwords are changed inside the page: Settings › Change passwords.
+**Numbers.** Statistics (how far a market usually moves by day, session and hour), Volatility, Quant, History.
 
-**How the server tells visitors apart.** It was written for Tailscale. Requests that arrive through Tailscale Funnel
-(a public link) are treated as public: they get the lock screen, and changing settings needs the owner's sign-in.
-Requests that arrive any other way (localhost, your home network, your tailnet) are treated as your own devices and
-are trusted more. The server cannot tell a visitor behind a plain port forward or a reverse proxy from one of your own
-devices, so **do not expose it that way**. Use your tailnet for yourself, and Funnel plus the lock if you need a public link.
+**Outlook.** Briefing, Outlooks and Pro Plan: the facts gathered into one view, with an optional written summary from
+an AI model that you run yourself or reach with your own key. One switch turns all AI off.
 
-## Data sources and keys
+**News and lists.** Calendar, News sources, Telegram channels, Watchlist, Alerts.
 
-The code reads from many outside services. None of their data is stored in this repository, and several of them
-need your own account or key. **You are responsible for following each provider's terms**, including whether you may
-use a source at all for your purpose. Some pages read public websites or unofficial endpoints, which can change or stop
+**Trading tools.** Paper trading, a Strategy Tester that runs on the candles you have loaded, bots that trade the paper
+account, a Pro view with the chart and smart widgets side by side, and calculators.
+
+**Scripts.** A day divider and a small reader for simple Pine Script indicators.
+
+Everything is listed inside the page under **Menu › Data hub**, and **Menu › Help** explains each part.
+
+---
+
+## Good to know
+
+- **Your data stays with you.** What the program records, your settings and every key you enter are kept in the `data`
+  folder next to `server.py`. Nothing is sent to the author.
+- **Keys and accounts.** The crypto charts work straight away. Some pages need your own account or key; they say so on
+  the page and show where to connect (for example the Indian option pages ask for your Dhan connection).
+- **Mac first.** It was built and used on a Mac. It also starts on Linux. On Windows it has not been tested yet: the
+  start file is there, but some parts may not work.
+- **Log file.** When you use a start file, the program's messages go to `server.log` in the folder. If something does
+  not work, look at the last lines there.
+
+### Updating to a newer version
+
+1. Download the new release and unzip it.
+2. Move your `data` folder from the old folder into the new one (it holds your settings, keys and recordings).
+3. Start the new one.
+
+### If something does not work
+
+| What you see | What to do |
+| --- | --- |
+| "Python 3.8 or newer is needed" | Install Python (see above) and start again. |
+| "Port 8080 is used by another program" | Close the other program, or use another port: `PORT=9000 ./start.sh`. |
+| The browser did not open | Open <http://localhost:8080> yourself. |
+| The page opens but the chart stays empty | The computer cannot reach the exchange. Check your internet connection, VPN or firewall. |
+| A page says it needs a key or connection | That source needs your own account; follow the button on that page. |
+
+---
+
+## Keep it private
+
+There is no password on the page. Use it on your own computer, or reach it from your other devices over a private
+network that only you are on (for example [Tailscale](https://tailscale.com)).
+
+**Do not put it on the open internet** (no port forwarding, no public hosting). Anyone who can reach it can see
+everything it shows, and a visitor that the program takes for one of your own devices can change its settings and
+make it act with the keys you entered.
+
+---
+
+## Data sources
+
+The code reads from many outside services. None of their data is stored in this repository, and several of them need
+your own account or key. **You are responsible for following each provider's terms**, including whether you may use a
+source at all for your purpose. Some pages read public websites or unofficial endpoints, which can change or stop
 working at any time.
 
 | Kind | Sources the code can use |
@@ -84,35 +153,28 @@ working at any time.
 | Other | MetaTrader 5 through a small bridge script on a Windows PC, prediction markets, fear-and-greed gauges |
 | AI (optional) | a local model server, or an API such as OpenRouter with your key |
 
-Keys are entered in the page and kept on your machine in `data/`. Nothing in this repository contains a key.
+---
 
-## Not included
-
-- **Pine Script through PineTS.** LuxAlgo's Vela-pinets and PineTS are licensed under AGPL-3.0, which does not fit this
-  project's licence, so they are not shipped and the editor that used them is switched off. The Scripts window still
-  has the project's own small Pine reader.
-- **The author's private strategy tools.** The public edition is built from the author's own site with those parts
-  taken out.
-
-## Layout
+## For developers
 
 ```
-server.py              the server: static page, proxies, recorders, the lock's gatekeeper
+Start.command / Start.bat / start.sh    one-click start for Mac / Windows / Linux
+server.py              the program: serves the page, proxies data, records history
 src/page.html          the whole page (HTML, CSS and JavaScript in one file)
-src/unlock.html        the lock screen that tools/lock.mjs wraps around the encrypted page
-tools/lock.mjs         lock, update and unlock
+tools/start.py         what the start files run: starts server.py, waits, opens the browser
 vendor/                Vela (a modified build) with its licence and notice
 ```
 
-The page is one large file on purpose: it can be served, cached, encrypted and updated as a single unit.
+On the first run the program makes `index.html` from `src/page.html`. `index.html`, `data/` and `server.log` are made
+on your machine and are listed in `.gitignore`. The page is one large file on purpose: it can be served, cached and
+updated as a single unit.
 
 ## Licence
 
 Apache License 2.0. See `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES.md`.
 
 Vela is included under the Apache License 2.0 as a modified build. Its NOTICE asks for a visible attribution wherever
-its charts are shown: the page shows the name "Vela" with a link in the bar under the chart. Keep it if you change
-the page.
+its charts are shown: the page shows the name "Vela" with a link under the chart. Keep it if you change the page.
 
 TradingView and Pine Script are trademarks of TradingView, Inc. Vela and LuxAlgo are trademarks of LuxAlgo. This
 project is not affiliated with or endorsed by them or by any data provider named above.

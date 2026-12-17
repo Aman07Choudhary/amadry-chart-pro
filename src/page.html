@@ -15754,7 +15754,7 @@ async function lqFxWhy(code){                                                   
   const at = location.origin; let h = null, got = 0;
   try{ const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); const r = await fetch(at + "/rec/health", {cache:"no-store", signal:c.signal}); clearTimeout(t); got = r.status; if(r.ok){ try{ h = await r.json(); }catch(e){} } }catch(e){}
   if(!h || typeof h !== "object" || !h.ok) return "HTTP " + code + ": " + at + " is not your Mac server (it has no /rec/health, HTTP " + (got || "no reply") + "). Open the chart from your Mac server's own address (the …ts.net link or http://localhost:8080) and save the key there.";
-  if(!("liqfetch" in h)) return "HTTP " + code + ": the server answering at " + at + " is the OLD version, even if server.py on the Mac is already the new file: the old copy is still running. Update the server and restart it (it now restarts the server), or in Terminal: launchctl kickstart -k gui/$(id -u)/com.amadrychartpro.server";
+  if(!("liqfetch" in h)) return "HTTP " + code + ": the server answering at " + at + " is the OLD version, even if server.py on the Mac is already the new file: the old copy is still running. Close the server and start it again.";
   return "HTTP " + code + ": the server at " + at + " has the key feature but refused this request. Open Settings, Diagnostics and copy the report to send it.";
 }
 async function lqFxSave(del, ui){
@@ -15972,9 +15972,7 @@ function swDefs(){
     swX("awkst", "Status", () => { const s = awkStatus(); return "<div id='awkSt' class='swks " + s.cls + "'>" + escH(s.html) + "</div>"; }, () => awkPaint()),
     swN("It works while this page is open and in front. It cannot keep a closed laptop awake or stop you locking the phone yourself. The Mac that runs server.py already stays awake on its own. On an iPhone, adding the page to the Home Screen makes it more reliable."),
     swH("Browser tab"),
-    swT("title", "Show the price in the browser tab", () => !!CFG.title, v => { CFG.title = !!v; swSave(); ttlTick(); }, "For example: ▲ BTC 88,973 +0.8% · Amadry Chart Pro. Handy when the chart is in a background tab."),
-    swH("Security"),
-    swO("autolock", "Lock the page after being idle", [[0, "Never"], [5, "5 minutes"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"]], () => +CFG.autolock || 0, v => { CFG.autolock = +v; swSave(); }, "Only on the password-protected page. Counts the time without a touch, click or key press, so leave it off if you watch the chart without touching it.")
+    swT("title", "Show the price in the browser tab", () => !!CFG.title, v => { CFG.title = !!v; swSave(); ttlTick(); }, "For example: ▲ BTC 88,973 +0.8% · Amadry Chart Pro. Handy when the chart is in a background tab.")
   ]);
   add("snd", "🔔", "Sounds and alerts", [
     swN("Sounds, price alerts, desktop notifications and reading Telegram news aloud have their own menu."),
@@ -16059,7 +16057,7 @@ function swProfAct(a, n){
 function swMacHtml(){
   const h = SW.hp, line = (c, t) => "<div class='swks " + c + "'>" + t + "</div>";
   let s = !h ? line("a", "Not checked yet.") : h.busy ? line("a", "Checking…") : !h.ok ? line("r", "The Mac server did not answer (" + escH(h.why || "no reply") + "). Open the page from the Mac server's own address (the one ending in .ts.net, or localhost:8080), and make sure server.py is the newest one.") : line("g", "The Mac server answered (" + escH(location.origin) + ").");
-  if(h && h.ok) s += h.key ? line("g", "This server is the newest version (it can store the API key).") : line("r", "This server is an OLD version: it is missing the API key feature. If you already downloaded the new server.py, the old copy is still running. Restart the server, for example in Terminal: launchctl kickstart -k gui/$(id -u)/com.amadrychartpro.server");
+  if(h && h.ok) s += h.key ? line("g", "This server is the newest version (it can store the API key).") : line("r", "This server is an OLD version: it is missing the API key feature. If you already downloaded the new server.py, the old copy is still running. Close the server and start it again.");
   if(h && h.ok){ for(const k of ["bn", "by", "ok"]){ try{ const q = lqSrcInfo(k, LQ.data); s += "<div class='swn'>" + escH(q.tip) + "</div>"; }catch(e){} } }
   return "<div class='swmac'>" + s + "<div class='swkr'><button class='swb' data-swa='maccheck'>Check now</button>" + swRestartBtn() + "</div>" + swRestartNote() + "</div>";
 }

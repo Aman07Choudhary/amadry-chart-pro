@@ -1,0 +1,4 @@
+# line endings that each kind of start file needs
+*.bat text eol=crlf
+*.command text eol=lf
+*.sh text eol=lf

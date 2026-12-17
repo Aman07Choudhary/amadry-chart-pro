@@ -30,8 +30,7 @@ import concurrent.futures
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# First run: the page is kept as src/page.html. index.html is what the server hands out; it is made from that file when there is none yet
-# (tools/lock.mjs writes a password-locked index.html instead, see the README).
+# First run: the page is kept as src/page.html. index.html is what the server hands out; it is made from that file when there is none yet.
 try:
     if not os.path.exists(os.path.join(HERE, "index.html")) and os.path.exists(os.path.join(HERE, "src", "page.html")):
         shutil.copyfile(os.path.join(HERE, "src", "page.html"), os.path.join(HERE, "index.html"))
@@ -20538,7 +20537,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             if u.path in ASSETS and not os.path.exists(os.path.join(HERE, u.path.lstrip("/"))):
                 return self.send_bytes(base64.b64decode(ASSETS[u.path]), "image/png")
             low = u.path.lower()
-            if low.startswith(("/data", "/src", "/tools")) or low.endswith((".mjs", ".md", ".py", ".plist", ".jsonl", ".log", ".command", ".sh", ".bak", ".old", ".tmp", ".chk", ".pyc", ".bin", ".salt", ".pem", ".key", ".env")) or "/." in low or "backup" in low or ".pre_" in low:
+            if low.startswith(("/data", "/src", "/tools")) or low.endswith((".mjs", ".md", ".bat", ".py", ".plist", ".jsonl", ".log", ".command", ".sh", ".bak", ".old", ".tmp", ".chk", ".pyc", ".bin", ".salt", ".pem", ".key", ".env")) or "/." in low or "backup" in low or ".pre_" in low:
                 return self.send_error(404)
             if self.via_funnel() and u.path not in ("/", "/index.html") and not PUBLIC_STATIC.match(u.path) and u.path not in ASSETS:
                 return self.send_error(404)                # the public link serves the page and its icons, nothing else in this folder

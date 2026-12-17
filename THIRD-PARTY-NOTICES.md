@@ -43,13 +43,10 @@ and the licence notice are kept here in case any part is considered derived from
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
-## Not included: loaded or contacted at run time
+## Loaded or contacted at run time
 
 These are not part of the repository. Each has its own terms, which apply to whoever runs the software.
 
-- **Pine Script engine.** LuxAlgo's Vela-pinets and PineTS are licensed under AGPL-3.0 and are **not** included. The
-  editor that used them is switched off in this edition. The small Pine reader in the Scripts window is this project's
-  own code and understands only the common part of the language.
 - **TradingView widgets.** One panel can show TradingView's embeddable chart widget, which the browser loads from
   tradingview.com under TradingView's own terms.
 - **Fonts.** The page asks Google Fonts for its typefaces; none are stored here.
