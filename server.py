@@ -14139,6 +14139,38 @@ DHAN_RENEW_EVERY = float(os.environ.get("OC_RENEW_EVERY", "900"))
 DHAN_RENEW_BEFORE = 8 * 3600 * 1000
 
 
+def dhan_renew_fetch(url, hdr):
+    """.96: the renewal is asked through Python first. When Python cannot even connect (the Python that comes with macOS is refused by Dhan's TLS: "tlsv1 alert
+    protocol version"), it is asked once through the Mac's own curl, the way the page's Dhan calls already go. The request is never sent a second time once it may
+    have reached Dhan (a renewal ends the old token): only a failure before any answer (URLError) leads to curl. The token travels to curl on stdin, not on its
+    command line."""
+    host = urllib.parse.urlparse(url).hostname or "Dhan"
+
+    def by_curl():
+        code, _ctype, body = curl_fetch(url, None, hdr, "GET", timeout=20)
+        if code >= 400:
+            raise RuntimeError("Dhan answered HTTP %d to the renewal" % code)
+        return body.decode("utf-8", "replace")
+
+    if CURL and CURL_FIRST.get(host, 0) > time.time():
+        return by_curl()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=20) as r:
+            return r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError:
+        raise
+    except urllib.error.URLError as e:
+        if not CURL:
+            raise
+        out = by_curl()
+        CURL_FIRST[host] = time.time() + 1800
+        try:
+            log("Dhan token renewal: Python could not reach %s (%s); curl could, so curl is used for it" % (host, str(getattr(e, "reason", e))[:120]))
+        except Exception:
+            pass
+        return out
+
+
 def dhan_renew_once():
     k = oirec.key if oirec else None
     if not k or not k.get("exp"):
@@ -14146,9 +14178,7 @@ def dhan_renew_once():
     left = k["exp"] - now_ms()
     if left <= 0:
         return False, "the saved token has already expired: paste a fresh one once"
-    req = urllib.request.Request(DHAN_REST + "/RenewToken", headers={"User-Agent": UA, "Accept": "application/json", "access-token": k["token"], "dhanClientId": k["id"]})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        j = json.loads(r.read().decode("utf-8", "replace"))
+    j = json.loads(dhan_renew_fetch(DHAN_REST + "/RenewToken", {"User-Agent": UA, "Accept": "application/json", "access-token": k["token"], "dhanClientId": k["id"]}))
     d = j.get("data") if isinstance(j, dict) and isinstance(j.get("data"), dict) else j
     tok = str((d or {}).get("accessToken") or (d or {}).get("access_token") or (d or {}).get("token") or "").strip()
     if not TOK_RE.match(tok) or tok == k["token"]:
