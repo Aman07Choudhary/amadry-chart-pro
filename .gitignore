@@ -1,0 +1,11 @@
+# made on your own machine, never part of the repository
+/index.html
+/index_backup.html
+/server_backup.py
+/data/
+/.update/
+*.log
+*.new
+.DS_Store
+__pycache__/
+node_modules/
