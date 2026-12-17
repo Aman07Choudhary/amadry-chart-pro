@@ -77,6 +77,11 @@ volume profiles and a liquidation heatmap. The program keeps recording while the
 - *Option analysis*: open interest, volatility, gamma, every expiry, and who holds the positions, for Indian indices
   (NIFTY, BANK NIFTY, FIN NIFTY, MIDCAP SELECT, NEXT 50, SENSEX, BANKEX) and MCX commodities. Needs your own Dhan account.
 - *Best option*: for a view and a holding time, which option costs least to hold.
+- *Option history*: Dhan's expired-options data, up to five years back: premium, IV, open interest and volume of a strike
+  that follows the money, a time-decay study, IV history, a CSV download, and an archive kept on your own computer so
+  each month is downloaded once. Needs Dhan's Data APIs plan.
+- *Market movers*, *Dhan news* and *Technicals*: Dhan's ranked lists, its headlines with sentiment, and its indicator
+  values and pivots, plus a share's fundamentals. These need Dhan's "Data APIs for Pro Traders" plan.
 
 **Markets and macro.** Markets, Futures curves, Derivatives, ETF flows, Gold · S&P · Gas, Oil, COMEX & NYMEX,
 Prediction markets, Trending.
