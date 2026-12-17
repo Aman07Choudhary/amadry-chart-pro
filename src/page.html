@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.97", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.98", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* A guest login keeps everything under its own prefix, and the page starts doing that only further down: the start record began under one name and was finished under another,
      so every later start of a guest looked like one that had failed (safe mode, Original chart). The record now uses the guest's own name from the first line on. */
@@ -9032,7 +9032,8 @@ function dhFeed200Open(gen, t, q, alt, tries){     // 200-level market depth: on
     if(!(ev.data instanceof ArrayBuffer) || gen !== DH.feedGen) return; const dv = new DataView(ev.data), n = ev.data.byteLength; let o = 0;
     while(o + 12 <= n){
       const code = dv.getUint8(o + 2), rows = dv.getUint32(o + 8, true);
-      if(code === 50){ DH.d200 = {state:"no", why:DH_BYE[rows] || ("Dhan closed it (" + rows + ")")}; rest(DH.d200.why, rows === 806 ? 60 : rows === 805 ? 5 : 15); break; }      // not on the plan: asked again in an hour; too many connections: in five minutes
+      if(code === 50){ const w12 = o + 14 <= n ? dv.getInt16(o + 12, true) : 0, why = DH_BYE[w12] ? w12 : DH_BYE[rows] ? rows : (w12 || rows);      // .98: the reason sits at bytes 12-13 (Dhan's documentation); bytes 8-11 are read as well, in case
+        DH.d200 = {state:"no", why:DH_BYE[why] || ("Dhan closed it (" + why + ")")}; rest(DH.d200.why, why === 806 ? 60 : why === 805 ? 5 : 15); break; }      // not on the plan: asked again in an hour; too many connections: in five minutes
       if(code !== 41 && code !== 51) break;
       const nr = Math.min(200, rows), need = 12 + nr*16; let len = dv.getInt16(o, true); if(len < need || o + len > n) len = need; if(o + len > n) break;
       const lv = []; for(let i = 0; i < nr; i++){ const b = o + 12 + i*16, p = dv.getFloat64(b, true), qy = dv.getUint32(b + 8, true); if(p > 0 && qy > 0) lv.push([dhPx(p), qy]); }
@@ -9086,6 +9087,7 @@ function dhFeed20Open(gen, q){                     // 20-level market depth: NSE
   w.onmessage = ev => {
     if(!(ev.data instanceof ArrayBuffer) || gen !== DH.feedGen) return; const dv = new DataView(ev.data), n = ev.data.byteLength; let o = 0;
     while(o + 12 <= n){
+      if(dv.getUint8(o + 2) === 50){ const why = o + 14 <= n ? dv.getInt16(o + 12, true) : 0; DH.d20bye = {why, at:Date.now(), msg:DH_BYE[why] || ("Dhan closed it (" + why + ")")}; try{ console.info("20-level depth: " + DH.d20bye.msg); }catch(e){} break; }      // .98: a goodbye packet is 14 bytes, not a 332-byte book
       let len = dv.getUint16(o, true); if(len < 332 || o + len > n) len = 332; if(o + len > n) break;
       const code = dv.getUint8(o + 2), sid = String(dv.getInt32(o + 4, true)), t = L.length === 1 ? L[0] : L.find(x => String(x.r.id) === sid), lv = [];
       if(t && (code === 41 || code === 51)){
@@ -26140,7 +26142,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.97";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.98";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -34781,13 +34783,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.97", "at": "2026-12-17T12:05:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.98", "at": "2026-12-17T13:06:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.97", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.98", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
@@ -36267,6 +36269,419 @@ function hubTk(){
   const typed = e => { const t = e.target; if(!t) return; if(t.id === "tkStk") TKX.stkQ = String(t.value || ""); else if(t.id === "mmExp") MM.expQ = String(t.value || ""); };
   document.addEventListener("input", typed, true); document.addEventListener("change", typed, true);
   document.addEventListener("keydown", e => { const t = e.target; if(e.key === "Enter" && t && t.id === "tkStk"){ const b = document.querySelector("[data-tkstk]"); if(b) b.click(); } }, true);
+})();
+
+
+/* ═════════════ .98: My Dhan — your own Dhan account, read only ═════════════
+   Funds, positions, holdings, today's orders and trades, the trade history with its charges, the ledger, the kill switch and P&L-exit settings, the US account,
+   and a margin calculator for futures. Every figure is a GET (the calculator a POST that only calculates) to Dhan with your own token, from this browser.
+   Nothing here places, changes or cancels an order, and nothing changes a setting at Dhan. The page is not offered to the guest sign-in. */
+const MYD = window.MYD = {tab:"sum", d:{}, at:{}, err:{}, busy:{}, hf:"", ht:"", hp:0, lf:"", lt:"", hfQ:"", htQ:"", lfQ:"", ltQ:"",
+  mg:{und:"NIFTY", fut:0, side:"BUY", lots:1, prod:"MARGIN", futs:null, futsFor:"", ltp:null, res:null, err:"", busy:false, q:0}};
+const MYD_TABS = [["sum", "Overview"], ["pos", "Positions"], ["hold", "Holdings"], ["ord", "Orders"], ["trd", "Trades"], ["hist", "Trade history"], ["led", "Ledger"], ["us", "US account"], ["mgn", "Margin calculator"]];
+const MYD_SRC = {fund:["/fundlimit", 15e3], pos:["/positions", 15e3], hold:["/holdings", 60e3], ord:["/orders", 15e3], trd:["/trades", 15e3], ks:["/killswitch", 60e3], pnl:["/pnlExit", 60e3],
+  usf:["/globalstocks/fundlimit", 60e3], ush:["/globalstocks/holdings", 60e3], usm:["/globalstocks/marketstatus", 300e3]};
+const MYD_NEED = {sum:["fund", "pos", "hold", "ks", "pnl"], pos:["pos"], hold:["hold"], ord:["ord"], trd:["trd"], hist:[], led:[], us:["usf", "ush", "usm"], mgn:["fund"]};
+const MYD_MG = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX", "CRUDEOIL", "CRUDEOILM", "NATURALGAS", "NATGASMINI", "GOLD", "GOLDM", "SILVER", "SILVERM", "COPPER", "ZINC"];
+try{ const s = store.get("myd", null); if(s && typeof s === "object"){ if(MYD_TABS.some(x => x[0] === s.tab)) MYD.tab = s.tab; if(MYD_MG.indexOf(s.und) >= 0) MYD.mg.und = s.und; if(s.prod === "MARGIN" || s.prod === "INTRADAY") MYD.mg.prod = s.prod; } }catch(e){}
+const mydSave = () => { try{ store.set("myd", {tab:MYD.tab, und:MYD.mg.und, prod:MYD.mg.prod}); }catch(e){} };
+const mydArr = r => Array.isArray(r) ? r : r && Array.isArray(r.data) ? r.data : r && r.data && Array.isArray(r.data.data) ? r.data.data : [];
+const mydObj = r => r && typeof r === "object" && !Array.isArray(r) ? (r.data && typeof r.data === "object" && !Array.isArray(r.data) ? r.data : r) : {};
+const mydNoData = e => !!e && !e.auth && !e.rate && !e.net && (e.dh === "DH-907" || /no (data|record|holding|position|order|trade)/i.test(String(e.message || "")));
+const mydN = (x, d) => x == null || x === "" || !isFinite(+x) ? "–" : (+x).toLocaleString("en-IN", {minimumFractionDigits:d == null ? 2 : d, maximumFractionDigits:d == null ? 2 : d});
+const mydR = x => x == null || !isFinite(+x) ? "–" : (+x < 0 ? "−₹" : "₹") + Math.abs(+x).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2});
+const mydS = x => x == null || !isFinite(+x) ? "–" : (+x > 0 ? "+" : +x < 0 ? "−" : "") + "₹" + Math.abs(+x).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2});
+const mydUsd = x => x == null || !isFinite(+x) ? "–" : (+x < 0 ? "−$" : "$") + Math.abs(+x).toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:2});
+const mydPc = x => x == null || !isFinite(+x) ? "–" : (+x > 0 ? "+" : +x < 0 ? "−" : "") + Math.abs(+x).toFixed(2) + "%";
+const mydCls = x => +x > 0 ? "up" : +x < 0 ? "dn" : "";
+const mydToday = () => { const d = new Date(Date.now() + 19800e3); return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0"); };
+const mydBack = (ymd, n) => { const d = new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)) - n*864e5); return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0"); };
+const mydIsGuest = () => window.__role === "guest";
+function mydRedraw(){ try{ if(window.__hubReady && HUB.open && HUB.page === "acct"){ HUB.last = ""; hubRender(true); } }catch(e){} }
+
+/* ── reading ── */
+async function mydGet(k, force){
+  const s = MYD_SRC[k]; if(!s || MYD.busy[k] || mydIsGuest() || !bqReady()) return; if(!force && MYD.at[k] && Date.now() - MYD.at[k] < s[1]) return; MYD.busy[k] = true;
+  try{ MYD.d[k] = await dhGet(s[0], "misc"); MYD.err[k] = ""; }
+  catch(e){ if(mydNoData(e)){ MYD.d[k] = /^(pos|hold|ord|trd|ush)$/.test(k) ? [] : {}; MYD.err[k] = ""; } else MYD.err[k] = String((e && e.message) || e).slice(0, 200); }
+  MYD.at[k] = Date.now(); MYD.busy[k] = false; mydRedraw();
+}
+async function mydHist(force){
+  if(MYD.busy.hist || mydIsGuest() || !bqReady()) return; const to = MYD.ht || mydToday(), from = MYD.hf || mydBack(to, 30), key = from + "|" + to + "|" + MYD.hp; if(!force && MYD.d.histKey === key) return; MYD.busy.hist = true;
+  try{ MYD.d.hist = mydArr(await dhGet("/trades/" + from + "/" + to + "/" + MYD.hp, "misc")); MYD.err.hist = ""; }catch(e){ if(mydNoData(e)){ MYD.d.hist = []; MYD.err.hist = ""; } else { MYD.err.hist = String((e && e.message) || e).slice(0, 200); MYD.d.hist = null; } }
+  MYD.d.histKey = key; MYD.busy.hist = false; mydRedraw();
+}
+async function mydLed(force){
+  if(MYD.busy.led || mydIsGuest() || !bqReady()) return; const to = MYD.lt || mydToday(), from = MYD.lf || mydBack(to, 90), key = from + "|" + to; if(!force && MYD.d.ledKey === key) return; MYD.busy.led = true;
+  try{ MYD.d.led = mydArr(await dhGet("/ledger?from-date=" + from + "&to-date=" + to, "misc")); MYD.err.led = ""; }catch(e){ if(mydNoData(e)){ MYD.d.led = []; MYD.err.led = ""; } else { MYD.err.led = String((e && e.message) || e).slice(0, 200); MYD.d.led = null; } }
+  MYD.d.ledKey = key; MYD.busy.led = false; mydRedraw();
+}
+function mydLoad(force){ if(mydIsGuest()) return; for(const k of MYD_NEED[MYD.tab] || []) mydGet(k, force); if(MYD.tab === "hist") mydHist(force); if(MYD.tab === "led") mydLed(force); if(MYD.tab === "mgn") mydMgFuts(); }
+
+/* ── sums ── */
+function mydPosSum(P){ let r = 0, u = 0, open = 0; for(const p of P){ r += +p.realizedProfit || 0; u += +p.unrealizedProfit || 0; if(+p.netQty) open++; } return {r, u, t:r + u, open, n:P.length}; }
+function mydHoldSum(H){ let cost = 0, val = 0; for(const h of H){ const q = +h.totalQty || +h.availableQty || 0; cost += q*(+h.avgCostPrice || 0); val += q*(+h.lastTradedPrice || +h.avgCostPrice || 0); } return {cost, val, pl:val - cost, pct:cost > 0 ? (val/cost - 1)*100 : 0, n:H.length}; }
+function mydCharges(t){ let s = 0; for(const k of ["brokerageCharges", "stt", "sebiTax", "serviceTax", "exchangeTransactionCharges", "stampDuty"]) s += +t[k] || 0; return s; }
+const mydBal = F => F.availabelBalance != null ? +F.availabelBalance : F.availableBalance != null ? +F.availableBalance : null;      // Dhan writes "availabelBalance"
+function mydSym(x){ const s = escH(String(x.tradingSymbol || x.customSymbol || x.securityId || "")); const k = +x.drvStrikePrice, ot = String(x.drvOptionType || ""), ex = String(x.drvExpiryDate || ""); const sub = [ex && !/^(0001|1970|NA)/.test(ex) ? ex.slice(0, 10) : "", k > 0 ? mydN(k, 0) : "", /CALL|PUT/.test(ot) ? ot : ""].filter(Boolean).join(" · "); return "<b>" + s + (sub ? "<small>" + escH(sub) + "</small>" : "") + "</b>"; }
+const mydTime = t => { const s = String(t || ""); return /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/.test(s) ? s.slice(0, 16).replace("T", " ") : s && s !== "NA" ? escH(s.slice(0, 19)) : "–"; };
+
+/* ── margin calculator (futures) ── */
+async function mydMgFuts(){
+  const M = MYD.mg, und = M.und; if(M.futsFor === und && M.futs) return; if(M.busyF || mydIsGuest() || !bqReady()) return; M.busyF = true; M.err = "";
+  try{ const u = OX_U[und]; let F = [];
+    if(u.g === "mcx"){ const rows = await dhMasterLoad("MCX_COMM"), now = Date.now(); F = rows.filter(r => String(r.ins).toUpperCase() === "FUTCOM" && oxComm(r) === und && r.exp > now - 864e5 && +r.id > 0); }
+    else{ const R = await oxResolve(und), id = String(R.ids[0]), seg = u.ex === "BSE" ? "BSE_FNO" : "NSE_FNO", rows = await dhMasterLoad(seg), now = Date.now(), sym = String(u.short || und).toUpperCase();
+      F = rows.filter(r => String(r.ins).toUpperCase() === "FUTIDX" && r.exp > now - 864e5 && +r.id > 0 && (r.und === id || String(r.us || "").toUpperCase() === sym)); }
+    F.sort((a, b) => a.exp - b.exp); M.futs = F.slice(0, 3).map(r => ({id:String(r.id), seg:r.seg || (u.g === "mcx" ? "MCX_COMM" : u.ex === "BSE" ? "BSE_FNO" : "NSE_FNO"), exp:r.exp, name:String(r.disp || r.sym || und), lot:+r.lot || OX_U[und].lot || 1}));
+    M.futsFor = und; if(M.fut >= M.futs.length) M.fut = 0; if(!M.futs.length) M.err = "Dhan's instrument list has no future of " + OX_U[und].name + " right now.";
+  }catch(e){ M.err = String((e && e.message) || e).slice(0, 200); M.futs = []; M.futsFor = und; }
+  M.busyF = false; mydRedraw(); }
+function mydMgBody(f, M, cid, ltp){ const b = {dhanClientId:String(cid || ""), exchangeSegment:f.seg, transactionType:M.side, quantity:Math.max(1, Math.round(M.lots))*f.lot, productType:M.prod, securityId:String(f.id)}; if(ltp > 0) b.price = Math.round(ltp*100)/100; return b; }
+async function mydMgRun(){
+  const M = MYD.mg; if(M.busy || !M.futs || !M.futs.length) return; const f = M.futs[M.fut]; M.busy = true; M.err = ""; M.res = null; mydRedraw();
+  try{ let ltp = null; try{ const q = {}; q[f.seg] = [+f.id]; const r = await dhPost("/marketfeed/ltp", q, "quote"), d = (r && r.data) || r || {}, x = (d[f.seg] || {})[f.id] || (d[f.seg] || {})[+f.id]; const v = x && (x.last_price != null ? x.last_price : x.ltp); if(+v > 0) ltp = +v; }catch(e){}
+    const body = mydMgBody(f, M, (dhCred() || {}).id, ltp), r = mydObj(await dhPost("/margincalculator", body, "data")); M.res = {r, body, ltp, f:Object.assign({}, f), at:Date.now()};
+  }catch(e){ M.err = String((e && e.message) || e).slice(0, 220); }
+  M.busy = false; mydRedraw(); }
+
+/* ── the page ── */
+function mydErr(k){ return MYD.err[k] ? "<div class='hbN warn'>Dhan: " + escH(MYD.err[k]) + " <button class='hbBtn' data-mydref='1'>Try again</button></div>" : ""; }
+function mydWait(k){ return MYD.d[k] == null ? (MYD.err[k] ? "" : hbN("Asking Dhan…")) : ""; }
+function mydPosT(P){
+  if(!P.length) return hbEmpty("No positions today.");
+  const S = mydPosSum(P);
+  return "<div class='mydW'><div class='hbT mydT p'><div class='hbR h'><b>Contract</b><span class='n'>Product</span><span class='n'>Net qty</span><span class='n'>Buy avg</span><span class='n'>Sell avg</span><span class='n'>Booked</span><span class='n'>Open P&L</span><span class='n'>Total</span></div>" +
+    P.map(p => { const r = +p.realizedProfit || 0, u = +p.unrealizedProfit || 0, q = +p.netQty || 0; return "<div class='hbR'>" + mydSym(p) + "<span class='n dim'>" + escH(String(p.productType || "")) + "</span><span class='n " + mydCls(q) + "'>" + (q > 0 ? "+" : q < 0 ? "−" : "") + mydN(Math.abs(q), 0) + "</span><span class='n'>" + (+p.buyQty ? mydN(p.buyAvg) : "–") + "</span><span class='n'>" + (+p.sellQty ? mydN(p.sellAvg) : "–") + "</span><span class='n " + mydCls(r) + "'>" + mydS(r) + "</span><span class='n " + mydCls(u) + "'>" + mydS(u) + "</span><span class='n " + mydCls(r + u) + "'><b>" + mydS(r + u) + "</b></span></div>"; }).join("") +
+    "<div class='hbR tot'><b>Total · " + S.open + " open of " + S.n + "</b><span></span><span></span><span></span><span></span><span class='n " + mydCls(S.r) + "'>" + mydS(S.r) + "</span><span class='n " + mydCls(S.u) + "'>" + mydS(S.u) + "</span><span class='n " + mydCls(S.t) + "'><b>" + mydS(S.t) + "</b></span></div></div></div>"; }
+function mydHoldT(H){
+  if(!H.length) return hbEmpty("No holdings in your Dhan demat account.");
+  const S = mydHoldSum(H);
+  return "<div class='mydW'><div class='hbT mydT h'><div class='hbR h'><b>Share</b><span class='n'>Qty</span><span class='n'>Avg cost</span><span class='n'>LTP</span><span class='n'>Value</span><span class='n'>P&L</span><span class='n'>P&L %</span></div>" +
+    H.map(h => { const q = +h.totalQty || +h.availableQty || 0, a = +h.avgCostPrice || 0, l = +h.lastTradedPrice || a, pl = q*(l - a); return "<div class='hbR'><b>" + escH(String(h.tradingSymbol || h.securityId || "")) + "<small>" + escH(String(h.isin || "")) + (+h.collateralQty ? " · " + mydN(h.collateralQty, 0) + " pledged" : "") + (+h.t1Qty ? " · " + mydN(h.t1Qty, 0) + " in T1" : "") + "</small></b><span class='n'>" + mydN(q, 0) + "</span><span class='n'>" + mydN(a) + "</span><span class='n'>" + mydN(l) + "</span><span class='n'>" + mydR(q*l) + "</span><span class='n " + mydCls(pl) + "'>" + mydS(pl) + "</span><span class='n " + mydCls(pl) + "'>" + (a > 0 ? mydPc((l/a - 1)*100) : "–") + "</span></div>"; }).join("") +
+    "<div class='hbR tot'><b>Total · " + S.n + " shares</b><span></span><span class='n dim'>" + mydR(S.cost) + "</span><span></span><span class='n'>" + mydR(S.val) + "</span><span class='n " + mydCls(S.pl) + "'><b>" + mydS(S.pl) + "</b></span><span class='n " + mydCls(S.pl) + "'>" + mydPc(S.pct) + "</span></div></div></div>"; }
+function mydOrdT(O){
+  if(!O.length) return hbEmpty("No orders today.");
+  const st = s => { s = String(s || ""); return "<span class='n mydSt " + (s === "TRADED" ? "up" : s === "REJECTED" || s === "CANCELLED" ? "dn" : "") + "'>" + escH(s) + "</span>"; };
+  return "<div class='mydW'><div class='hbT mydT o'><div class='hbR h'><b>Contract</b><span class='n'>Time</span><span class='n'>Side</span><span class='n'>Type</span><span class='n'>Filled / qty</span><span class='n'>Price</span><span class='n'>Avg price</span><span class='n'>Status</span></div>" +
+    O.slice().sort((a, b) => String(b.updateTime || b.createTime || "").localeCompare(String(a.updateTime || a.createTime || ""))).map(o => "<div class='hbR'>" + mydSym(o) + "<span class='n dim'>" + mydTime(o.updateTime || o.createTime) + "</span><span class='n " + (o.transactionType === "BUY" ? "up" : "dn") + "'>" + escH(String(o.transactionType || "")) + "</span><span class='n dim'>" + escH([o.orderType, o.productType].filter(Boolean).join(" · ")) + "</span><span class='n'>" + mydN(o.filledQty, 0) + " / " + mydN(o.quantity, 0) + "</span><span class='n'>" + (+o.price ? mydN(o.price) : "market") + (+o.triggerPrice ? "<small>trigger " + mydN(o.triggerPrice) + "</small>" : "") + "</span><span class='n'>" + (+o.averageTradedPrice ? mydN(o.averageTradedPrice) : "–") + "</span>" + st(o.orderStatus) + "</div>" + (o.omsErrorDescription && o.orderStatus === "REJECTED" ? "<div class='hbR mydErr'><b></b><span>" + escH(String(o.omsErrorDescription).slice(0, 200)) + "</span></div>" : "")).join("") + "</div></div>"; }
+function mydTrdT(T, hist){
+  if(!T.length) return hbEmpty(hist ? "No trades in these dates." : "No trades today.");
+  let val = 0, ch = 0; for(const t of T){ val += (+t.tradedQuantity || 0)*(+t.tradedPrice || 0); ch += mydCharges(t); }
+  return "<div class='mydW'><div class='hbT mydT t" + (hist ? " c" : "") + "'><div class='hbR h'><b>Contract</b><span class='n'>Time</span><span class='n'>Side</span><span class='n'>Qty</span><span class='n'>Price</span><span class='n'>Value</span>" + (hist ? "<span class='n'>Charges</span>" : "") + "</div>" +
+    T.map(t => { const v = (+t.tradedQuantity || 0)*(+t.tradedPrice || 0); return "<div class='hbR'>" + mydSym(t) + "<span class='n dim'>" + mydTime(t.exchangeTime || t.updateTime || t.createTime) + "</span><span class='n " + (t.transactionType === "BUY" ? "up" : "dn") + "'>" + escH(String(t.transactionType || "")) + "</span><span class='n'>" + mydN(t.tradedQuantity, 0) + "</span><span class='n'>" + mydN(t.tradedPrice) + "</span><span class='n'>" + mydR(v) + "</span>" + (hist ? "<span class='n dim'>" + mydR(mydCharges(t)) + "</span>" : "") + "</div>"; }).join("") +
+    "<div class='hbR tot'><b>" + T.length + " trade" + (T.length > 1 ? "s" : "") + "</b><span></span><span></span><span></span><span></span><span class='n'>" + mydR(val) + "</span>" + (hist ? "<span class='n'><b>" + mydR(ch) + "</b></span>" : "") + "</div></div></div>"; }
+function mydLedT(L){
+  if(!L.length) return hbEmpty("No ledger entries in these dates.");
+  let dr = 0, cr = 0; for(const x of L){ dr += +x.debit || 0; cr += +x.credit || 0; }
+  return "<div class='mydW'><div class='hbT mydT l'><div class='hbR h'><b>Entry</b><span class='n'>Date</span><span class='n'>Debit</span><span class='n'>Credit</span><span class='n'>Balance</span></div>" +
+    L.map(x => "<div class='hbR'><b>" + escH(String(x.narration || x.voucherdesc || "")) + "<small>" + escH([x.voucherdesc, x.exchange, x.vouchernumber].filter(v => v && v !== x.narration).join(" · ")) + "</small></b><span class='n dim'>" + escH(String(x.voucherdate || "").slice(0, 16)) + "</span><span class='n dn'>" + (+x.debit ? mydR(x.debit) : "") + "</span><span class='n up'>" + (+x.credit ? mydR(x.credit) : "") + "</span><span class='n'>" + mydR(x.runbal) + "</span></div>").join("") +
+    "<div class='hbR tot'><b>" + L.length + " entries</b><span></span><span class='n dn'>" + mydR(dr) + "</span><span class='n up'>" + mydR(cr) + "</span><span></span></div></div></div>"; }
+function mydDates(a, b, fa, fb, go){ return "<div class='hbRow ohCt'><span class='ohIn'><input id='" + a + "' type='date' value='" + escH(fa) + "' aria-label='From'><input id='" + b + "' type='date' value='" + escH(fb) + "' aria-label='To'><button class='hbBtn' data-" + go + "='1'>Show</button></span></div>"; }
+function mydSum(){
+  const F = MYD.d.fund ? mydObj(MYD.d.fund) : null, P = MYD.d.pos ? mydArr(MYD.d.pos) : null, H = MYD.d.hold ? mydArr(MYD.d.hold) : null, K = MYD.d.ks ? mydObj(MYD.d.ks) : null, X = MYD.d.pnl ? mydObj(MYD.d.pnl) : null;
+  let h = mydErr("fund") + mydErr("pos") + mydErr("hold");
+  if(!F && !P && !H) return h + mydWait("fund");
+  const ps = P ? mydPosSum(P) : null, hs = H ? mydHoldSum(H) : null;
+  h += "<div class='hbGrid g4'>" + hbK("Available to trade", F ? mydR(mydBal(F)) : "–", F ? "start of day " + mydR(F.sodLimit) + " · collateral " + mydR(F.collateralAmount) : "") + hbK("Used margin", F ? mydR(F.utilizedAmount) : "–", F ? "withdrawable " + mydR(F.withdrawableBalance) + (+F.blockedPayoutAmount ? " · blocked " + mydR(F.blockedPayoutAmount) : "") : "") +
+    hbK("Today's P&L", ps ? mydS(ps.t) : "–", ps ? "booked " + mydS(ps.r) + " · open " + mydS(ps.u) + " · " + ps.open + " open position" + (ps.open === 1 ? "" : "s") : "", ps ? mydCls(ps.t) : "") +
+    hbK("Holdings", hs ? mydR(hs.val) : "–", hs ? (hs.n + " share" + (hs.n === 1 ? "" : "s") + " · P&L " + mydS(hs.pl) + " (" + mydPc(hs.pct) + ")") : "", hs ? mydCls(hs.pl) : "") + "</div>";
+  const ks = K && K.killSwitchStatus ? String(K.killSwitchStatus) : "", px = X && X.pnlExitStatus ? String(X.pnlExitStatus) : "";
+  h += "<div class='hbGrid g2'>" + hbK("Kill switch", ks ? (ks === "ACTIVE" ? "On" : "Off") : "–", ks === "ACTIVE" ? "trading is blocked for the day at Dhan" : ks ? "trading is allowed" : MYD.err.ks ? "could not be read" : "", ks === "ACTIVE" ? "dn" : "") +
+    hbK("P&L-based exit", px ? (px === "ACTIVE" ? "On" : "Off") : "–", px === "ACTIVE" ? "exits at a profit of " + mydR(X.profit) + " or a loss of " + mydR(X.loss) + (X.enableKillSwitch ? ", then the kill switch" : "") + (Array.isArray(X.productType) ? " · " + escH(X.productType.join(", ")) : "") : px ? "not set" : MYD.err.pnl ? "could not be read" : "") + "</div>";
+  if(P && P.length) h += hbC("Positions today", "<button class='hbBtn' data-mydt='pos'>All positions</button>", mydPosT(P.filter(p => +p.netQty).slice(0, 8).concat(P.filter(p => !+p.netQty).slice(0, Math.max(0, 8 - P.filter(p => +p.netQty).length)))));
+  return h + hbN("Read from your Dhan account every 15 seconds while this page is open (holdings every minute). This page only reads: it never places, changes or cancels an order and never changes a setting at Dhan. The kill switch and the P&L exit are set in Dhan's own app."); }
+function mydUs(){
+  const F = MYD.d.usf ? mydObj(MYD.d.usf) : null, H = MYD.d.ush ? mydArr(MYD.d.ush) : null, M = MYD.d.usm ? mydObj(MYD.d.usm) : null; let h = mydErr("usf") + mydErr("ush");
+  if(!F && !H) return h + mydWait("usf");
+  let cost = 0, val = 0; for(const x of H || []){ cost += +x.costValue || (+x.quantity || 0)*(+x.avgCostPrice || 0); val += +x.currentValue || (+x.quantity || 0)*(+x.ltp || 0); }
+  h += "<div class='hbGrid g4'>" + hbK("Available cash", F ? mydUsd(F.availableCash) : "–", F ? "settled " + mydUsd(F.settledCash) + " · unsettled " + mydUsd(F.unsettledCash) : "") + hbK("Margin used", F ? mydUsd(F.marginUtilized) : "–", F ? "cash on account " + mydUsd(F.cashOnAccount) : "") +
+    hbK("US holdings", H ? mydUsd(val) : "–", H ? (H.length + " stock" + (H.length === 1 ? "" : "s") + " · P&L " + (val - cost >= 0 ? "+" : "") + mydUsd(val - cost)) : "", mydCls(val - cost)) + hbK("US market", M && M.status ? escH(String(M.status)) : "–", M ? escH([M.marketOpenTime, M.marketCloseTime].filter(Boolean).join(" to ")) + (M.holidayFlag ? " · holiday" : "") : "") + "</div>";
+  if(H && H.length) h += "<div class='mydW'><div class='hbT mydT h'><div class='hbR h'><b>Stock</b><span class='n'>Qty</span><span class='n'>Avg cost</span><span class='n'>Price</span><span class='n'>Value</span><span class='n'>P&L</span><span class='n'>Day</span></div>" +
+    H.map(x => { const q = +x.quantity || 0, c = +x.costValue || q*(+x.avgCostPrice || 0), v = +x.currentValue || q*(+x.ltp || 0), g = x.gainValue != null ? +x.gainValue : v - c, d = +x.prevClose > 0 && +x.ltp > 0 ? (x.ltp/x.prevClose - 1)*100 : null; return "<div class='hbR'><b>" + escH(String(x.tradingSymbol || x.securityId || "")) + "<small>" + escH(String(x.displayName || "")) + "</small></b><span class='n'>" + mydN(q, q % 1 ? 4 : 0) + "</span><span class='n'>" + mydUsd(x.avgCostPrice) + "</span><span class='n'>" + mydUsd(x.ltp) + "</span><span class='n'>" + mydUsd(v) + "</span><span class='n " + mydCls(g) + "'>" + mydUsd(g) + "</span><span class='n " + mydCls(d) + "'>" + mydPc(d) + "</span></div>"; }).join("") + "</div></div>";
+  else if(H) h += hbEmpty("No US stocks in your Dhan account.");
+  return h + hbN("Dhan's US stocks account (amounts in US dollars), read every minute while this tab is open. The live prices of any US stock are on the US stocks page."); }
+function mydMg(){
+  const M = MYD.mg, F = MYD.d.fund ? mydObj(MYD.d.fund) : null; let h = "<div class='hbRow ohCt'>" + hbP("mydmu", MYD_MG.map(k => [k, oxLab(k)]), M.und) + "</div>";
+  if(!M.futs || M.futsFor !== M.und) return h + hbN(M.err ? "" : "Finding the futures in Dhan's instrument list…") + (M.err ? "<div class='hbN warn'>" + escH(M.err) + "</div>" : "");
+  if(!M.futs.length) return h + "<div class='hbN warn'>" + escH(M.err || "No future found.") + "</div>";
+  const f = M.futs[M.fut];
+  h += "<div class='hbRow ohCt'>" + hbP("mydmf", M.futs.map((x, i) => [i, x.name + " · lot " + mydN(x.lot, 0)]), M.fut) + "</div><div class='hbRow ohCt'>" + hbP("mydms", [["BUY", "Buy"], ["SELL", "Sell"]], M.side) + hbP("mydmp", [["MARGIN", "Carry forward"], ["INTRADAY", "Intraday"]], M.prod) +
+    "<span class='ohIn'><label class='ohLab' style='min-width:0' for='mydLots'>Lots</label><input id='mydLots' type='number' min='1' max='500' step='1' value='" + (M.lotsQ || M.lots) + "' style='width:84px'><button class='hbBtn' data-mydmgo='1'" + (M.busy ? " disabled" : "") + ">" + (M.busy ? "Asking Dhan…" : "Work out the margin") + "</button></span></div>";
+  if(M.err) h += "<div class='hbN warn'>Dhan: " + escH(M.err) + "</div>";
+  const R = M.res; if(R && R.f.id === f.id && R.body.transactionType === M.side && R.body.productType === M.prod && R.body.quantity === Math.max(1, Math.round(M.lots))*f.lot){
+    const r = R.r, tot = +r.totalMargin, lots = R.body.quantity/f.lot, nv = R.ltp > 0 ? R.ltp*R.body.quantity : null;
+    h += "<div class='hbGrid g4'>" + hbK("Margin needed", mydR(tot), lots + " lot" + (lots === 1 ? "" : "s") + " · " + mydR(tot/lots) + " a lot") + hbK("SPAN margin", mydR(r.spanMargin), "exposure " + mydR(r.exposureMargin) + (+r.variableMargin ? " · variable " + mydR(r.variableMargin) : "") + " · leverage " + escH(String(r.leverage || "–"))) +
+      hbK("Contract value", nv ? mydR(nv) : "–", nv && tot > 0 ? "margin is " + (tot/nv*100).toFixed(1) + "% of it, at " + mydN(R.ltp) : "the last price could not be read") +
+      hbK("Your balance", mydR(r.availableBalance != null ? r.availableBalance : F ? mydBal(F) : null), +r.insufficientBalance > 0 ? "short by " + mydR(r.insufficientBalance) : "enough for this", +r.insufficientBalance > 0 ? "dn" : "up") + "</div>";
+    if(r.brokerage != null) h += hbN("Brokerage for this order, as Dhan works it out: " + mydR(r.brokerage) + ". Asked as " + escH(R.body.transactionType) + " " + mydN(R.body.quantity, 0) + " of " + escH(R.f.name) + " (" + escH(R.body.productType) + ")" + (R.body.price ? " at " + mydN(R.body.price) : "") + ".");
+  }
+  return h + hbN("Dhan's margin calculator works out what an order would block; it places nothing. Quantity sent = lots × the lot size in Dhan's instrument list. Futures only here: option margins need the option's own number, which Dhan's lists give only in the full option master."); }
+function hubAcct(){
+  let h = "<div class='bqHead'><div><h2>My Dhan</h2><span>Your Dhan account, read only: funds, positions, holdings, orders, trades, ledger, US account, margin</span></div></div>";
+  if(mydIsGuest()) return h + hbEmpty("This page shows the owner's own Dhan account, so it is not available with the guest sign-in.");
+  if(!bqReady()) return h + hbEmpty("<b>My Dhan needs your Dhan connection.</b><br>" + (typeof DH !== "undefined" && DH.prov === "fyers" ? "The free Fyers data is for prices only: switch India data to Dhan." : "Add your Dhan client ID and access token once."), "<button class='hbBtn' data-dxdh='1'>Open the India data panel</button>");
+  h += "<div class='hbRow ohCt'>" + hbP("mydt", MYD_TABS, MYD.tab) + "<button class='hbBtn' data-mydref='1'>Refresh</button></div>";
+  const t = MYD.tab;
+  if(t === "sum") return h + mydSum();
+  if(t === "pos") return h + mydErr("pos") + (MYD.d.pos == null ? mydWait("pos") : hbC("Positions today", "booked + open P&L as Dhan works it out", mydPosT(mydArr(MYD.d.pos))));
+  if(t === "hold") return h + mydErr("hold") + (MYD.d.hold == null ? mydWait("hold") : hbC("Holdings", "", mydHoldT(mydArr(MYD.d.hold))));
+  if(t === "ord") return h + mydErr("ord") + (MYD.d.ord == null ? mydWait("ord") : hbC("Today's orders", "newest first", mydOrdT(mydArr(MYD.d.ord))));
+  if(t === "trd") return h + mydErr("trd") + (MYD.d.trd == null ? mydWait("trd") : hbC("Today's trades", "", mydTrdT(mydArr(MYD.d.trd), false)));
+  if(t === "hist"){ const to = MYD.ht || mydToday(), from = MYD.hf || mydBack(to, 30); h += mydDates("mydHf", "mydHt", MYD.hfQ || from, MYD.htQ || to, "mydhgo") + mydErr("hist");
+    return h + (MYD.d.hist == null ? mydWait("hist") : hbC("Trades " + escH(from) + " to " + escH(to), "page " + (MYD.hp + 1) + " <button class='hbBtn' data-mydhp='-1'" + (MYD.hp ? "" : " disabled") + ">Newer</button><button class='hbBtn' data-mydhp='1'" + (MYD.d.hist.length ? "" : " disabled") + ">Older</button>", mydTrdT(MYD.d.hist, true))) + hbN("Charges are what Dhan lists for each trade: brokerage, STT, SEBI fee, GST, exchange charges and stamp duty."); }
+  if(t === "led"){ const to = MYD.lt || mydToday(), from = MYD.lf || mydBack(to, 90); h += mydDates("mydLf", "mydLt", MYD.lfQ || from, MYD.ltQ || to, "mydlgo") + mydErr("led");
+    return h + (MYD.d.led == null ? mydWait("led") : hbC("Ledger " + escH(from) + " to " + escH(to), "", mydLedT(MYD.d.led))); }
+  if(t === "us") return h + mydUs();
+  if(t === "mgn") return h + mydMg();
+  return h; }
+
+(function(){
+  if(window.__pane || typeof HUB_PAGES === "undefined" || window.__role === "guest") return;      // the guest sign-in never gets this page
+  try{ const st = document.createElement("style"); st.textContent =
+    ".mydW{overflow-x:auto;-webkit-overflow-scrolling:touch} .mydT{min-width:640px} .mydT .hbR b small{display:block;font-weight:500;color:var(--dim);font-size:11px} .mydT .hbR span small{display:block;color:var(--dim);font-size:10.5px}" +
+    ".mydT.p .hbR{grid-template-columns:minmax(150px,2fr) repeat(7,minmax(0,1fr))} .mydT.h .hbR{grid-template-columns:minmax(150px,2fr) repeat(6,minmax(0,1fr))} .mydT.o .hbR{grid-template-columns:minmax(150px,2fr) repeat(7,minmax(0,1fr))} .mydT.t .hbR{grid-template-columns:minmax(150px,2fr) repeat(5,minmax(0,1fr))} .mydT.t.c .hbR{grid-template-columns:minmax(150px,2fr) repeat(6,minmax(0,1fr))} .mydT.l .hbR{grid-template-columns:minmax(200px,2.6fr) repeat(4,minmax(0,1fr))}" +
+    ".mydT .hbR.tot{border-top:1px solid var(--line);font-weight:600} .mydT .hbR.mydErr{grid-template-columns:minmax(150px,2fr) 1fr} .mydT .hbR.mydErr span{color:var(--down);font-size:11.5px} .mydSt{font-size:11px;font-weight:700}" +
+    "@media (max-width:700px){ .mydT{font-size:11.5px} .mydT .hbR>*{padding:6px 4px} }";
+    document.head.appendChild(st); }catch(e){}
+  if(!HUB_PAGES.some(p => p[0] === "acct")){ const i = HUB_PAGES.findIndex(p => p[0] === "tk"); HUB_PAGES.splice(i >= 0 ? i + 1 : HUB_PAGES.length, 0, ["acct", "My Dhan"]); }
+  try{ if(store.get("hubpage", "") === "acct") HUB.page = "acct"; }catch(e){}
+  try{ const g = LX_HBG.find(x => x[0] === "Markets"); if(g && !g[1].includes("acct")) g[1].push("acct"); }catch(e){}
+  try{ LX_HBI.acct = "<circle cx='12' cy='8' r='4'/><path d='M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6'/>"; }catch(e){}
+  try{ if(typeof U8_DESC !== "undefined") U8_DESC.acct = "Your Dhan account, read only: funds, positions, holdings, orders, trades, ledger, US account, margin"; }catch(e){}
+  try{ if(typeof HELP_PAGES !== "undefined") HELP_PAGES.acct = "My Dhan: your own Dhan account, read only, for the owner's sign-in. Overview (balance, used margin, today's P&L, holdings, kill switch and P&L-exit settings), positions with booked and open P&L, holdings with P&L, today's orders and trades, the trade history with its charges, the ledger, Dhan's US stocks account, and a margin calculator for index and MCX futures. It never places, changes or cancels an order."; }catch(e){}
+  const prev = hubPageHtml; hubPageHtml = function(){ if(HUB.page !== "acct") return prev(); try{ return hubAcct(); }catch(e){ try{ console.warn("My Dhan", e); }catch(x){} return hbEmpty("This page could not be drawn: " + escH(String((e && e.message) || e)).slice(0, 160)); } };
+  const ol = hubLoadPage; hubLoadPage = function(){ ol(); try{ if(HUB.page === "acct") mydLoad(false); }catch(e){} };
+  const typed = e => { const t = e.target; if(!t || !t.id) return; const v = String(t.value || ""); if(t.id === "mydHf") MYD.hfQ = v; else if(t.id === "mydHt") MYD.htQ = v; else if(t.id === "mydLf") MYD.lfQ = v; else if(t.id === "mydLt") MYD.ltQ = v; else if(t.id === "mydLots") MYD.mg.lotsQ = v; };
+  document.addEventListener("input", typed, true); document.addEventListener("change", typed, true);
+  document.addEventListener("click", e => { const t = e.target && e.target.closest ? e.target : null; if(!t || !HUB.open || HUB.page !== "acct") return; let b;
+    if(b = t.closest("[data-mydt]")){ if(MYD_TABS.some(x => x[0] === b.dataset.mydt)){ MYD.tab = b.dataset.mydt; mydSave(); mydRedraw(); mydLoad(false); try{ $("hbBody").scrollTop = 0; }catch(x){} } return; }
+    if(t.closest("[data-mydref]")){ for(const k in MYD.err) MYD.err[k] = ""; mydRedraw(); mydLoad(true); return; }
+    if(t.closest("[data-mydhgo]")){ const a = $("mydHf"), z = $("mydHt"); if(a && z && a.value && z.value && a.value <= z.value){ MYD.hf = a.value; MYD.ht = z.value; MYD.hfQ = MYD.htQ = ""; MYD.hp = 0; MYD.d.hist = null; mydRedraw(); mydHist(true); } else toast("Choose a start date that is not after the end date."); return; }
+    if(b = t.closest("[data-mydhp]")){ MYD.hp = Math.max(0, MYD.hp + (+b.dataset.mydhp)); MYD.d.hist = null; mydRedraw(); mydHist(true); return; }
+    if(t.closest("[data-mydlgo]")){ const a = $("mydLf"), z = $("mydLt"); if(a && z && a.value && z.value && a.value <= z.value){ MYD.lf = a.value; MYD.lt = z.value; MYD.lfQ = MYD.ltQ = ""; MYD.d.led = null; mydRedraw(); mydLed(true); } else toast("Choose a start date that is not after the end date."); return; }
+    if(b = t.closest("[data-mydmu]")){ if(MYD_MG.indexOf(b.dataset.mydmu) >= 0){ MYD.mg.und = b.dataset.mydmu; MYD.mg.fut = 0; MYD.mg.res = null; MYD.mg.err = ""; mydSave(); mydRedraw(); mydMgFuts(); } return; }
+    if(b = t.closest("[data-mydmf]")){ MYD.mg.fut = Math.max(0, +b.dataset.mydmf || 0); MYD.mg.res = null; mydRedraw(); return; }
+    if(b = t.closest("[data-mydms]")){ MYD.mg.side = b.dataset.mydms === "SELL" ? "SELL" : "BUY"; MYD.mg.res = null; mydRedraw(); return; }
+    if(b = t.closest("[data-mydmp]")){ MYD.mg.prod = b.dataset.mydmp === "INTRADAY" ? "INTRADAY" : "MARGIN"; MYD.mg.res = null; mydSave(); mydRedraw(); return; }
+    if(t.closest("[data-mydmgo]")){ const i = $("mydLots"), v = Math.round(+(i ? i.value : MYD.mg.lots)); if(!(v >= 1 && v <= 500)){ toast("Lots: a whole number from 1 to 500."); return; } MYD.mg.lots = v; MYD.mg.lotsQ = ""; mydMgRun(); return; } });
+})();
+
+
+/* ═════════════ .98: US stocks, live from Dhan (Data plan: US Stocks Live Feed) ═════════════
+   Dhan streams US stock prices over its Global Stocks feed (wss://global-stocks-api-feed.dhan.co). A stock is named by its number in Dhan's US instrument list
+   (us-stock-scrip-master.csv, read once a day through the Mac, column SCRIP_CODE). Packets are little-endian: an 11-byte header (segment, security id twice,
+   packet length, message code), then trade (price, volume, times), OHLC, previous close, circuit band, 52-week range and market status.
+   The socket is open only while this page is on screen. Dhan has no US price history over its API, so there is no chart here: live figures only. */
+const USF = window.USF = {list:null, rows:null, busy:false, err:"", ws:null, wsTry:0, live:{}, mkt:null, mktAt:0, msg:"", touch:0, at:0, q:"", conn:"", gen:0};
+const USF_DEF = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "SPY", "QQQ"];
+const USF_URL = "wss://global-stocks-api-feed.dhan.co/", USF_CSV = "api-data/us-stock-scrip-master.csv";
+const USF_LEN = {1:27, 3:27, 29:18, 32:15, 33:19, 36:19, 50:13};
+const USF_BYE = {805:"too many Dhan connections are open", 806:"the US feed is not on this Dhan plan", 807:"the Dhan token has expired", 808:"Dhan did not accept the sign-in", 809:"Dhan did not accept the token"};
+try{ const l = store.get("usf_list", null); USF.syms = Array.isArray(l) && l.length ? l.map(x => String(x).toUpperCase().replace(/[^A-Z0-9.\-]/g, "").slice(0, 12)).filter(Boolean).slice(0, 60) : USF_DEF.slice(); }catch(e){ USF.syms = USF_DEF.slice(); }
+const usfSave = () => { try{ store.set("usf_list", USF.syms); }catch(e){} };
+function usfParseCsv(text){                                              // Dhan's US instrument list → [{id, sym, name, ex}]
+  const lines = String(text || "").split(/\r?\n/); if(lines.length < 2) return [];
+  const H = csvLine(lines[0]).map(x => x.trim().replace(/^\uFEFF/, "").toUpperCase()), ix = (...n) => { for(const x of n){ const i = H.indexOf(x); if(i >= 0) return i; } return -1; };
+  const c = {id:ix("SCRIP_CODE", "SECURITY_ID", "SEM_SMST_SECURITY_ID"), sym:ix("EXCH_SYMBOL", "SYMBOL", "TRADING_SYMBOL"), ts:ix("TRADING_SYMBOL"), ex:ix("CUSTOM_EXCH", "EXCHANGE", "EXCH"), nm:ix("DISPLAY_NAME", "COMPANY_NAME", "SCRIP_NAME", "SECURITY_NAME", "NAME", "SYMBOL_NAME", "SM_SYMBOL_NAME", "DESCRIPTION")};
+  if(c.id < 0 || c.sym < 0) throw new Error("Dhan's US instrument list has an unexpected format (no SCRIP_CODE or EXCH_SYMBOL column).");
+  const out = [], g = (f, i) => i >= 0 && i < f.length ? String(f[i]).trim() : "";
+  for(let i = 1; i < lines.length; i++){ const l = lines[i]; if(!l) continue; const f = csvLine(l), id = g(f, c.id).replace(/\.0+$/, ""), sym = (g(f, c.sym) || g(f, c.ts)).toUpperCase(); if(!/^\d+$/.test(id) || !sym) continue; out.push({id, sym, name:g(f, c.nm), ex:g(f, c.ex)}); }
+  return out; }
+async function usfMaster(){
+  if(USF.rows) return USF.rows; const cached = await dhIdbGet("usm1"); if(cached && cached.rows && cached.rows.length && Date.now() - cached.t < 20*36e5) return USF.rows = cached.rows;
+  let text = null, why = "";
+  for(const u of /^https?:/.test(location.protocol) ? [location.origin + "/dhanus/" + USF_CSV, "https://api-global-stocks.dhan.co/" + USF_CSV] : ["https://api-global-stocks.dhan.co/" + USF_CSV]){
+    try{ const r = await fetch(u, {cache:"no-store"}); if(!r.ok){ why = "HTTP " + r.status; continue; } const t = await r.text(); if(t.length > 200 && !/^\s*</.test(t)){ text = t; break; } why = "an empty answer"; }catch(e){ why = String((e && e.message) || e).slice(0, 80); } }
+  if(!text) throw new Error("Dhan's US instrument list could not be read (" + why + "). It is read through the server: get the newest version of the project, then stop the server and start it again.");
+  const rows = usfParseCsv(text); if(!rows.length) throw new Error("Dhan's US instrument list is empty."); dhIdbSet("usm1", {t:Date.now(), rows}); return USF.rows = rows; }
+function usfPick(rows, sym){                                             // one row for a ticker; NASDAQ and NYSE first when a ticker is listed more than once
+  const hit = rows.filter(r => r.sym === sym); if(!hit.length) return null; const rank = r => /NASDAQ/i.test(r.ex) ? 0 : /^NYSE$/i.test(r.ex) ? 1 : /ARCA/i.test(r.ex) ? 2 : 3; return hit.sort((a, b) => rank(a) - rank(b))[0]; }
+async function usfResolve(){ if(USF.busy) return; USF.busy = true; USF.err = "";
+  try{ const rows = await usfMaster(); USF.list = USF.syms.map(s => usfPick(rows, s) || {id:"", sym:s, name:"", ex:"", miss:true}); USF.gen++; usfConnect(); }catch(e){ USF.err = String((e && e.message) || e).slice(0, 220); }
+  USF.busy = false; usfRedraw(); }
+function usfReq(code, list){ const out = []; for(let i = 0; i < list.length; i += 100){ const L = list.slice(i, i + 100); out.push({requestCode:code, instrumentCount:L.length, instrumentList:L.map(x => ({exchangeSegment:"INX_EQ", securityId:String(x.id)}))}); } return out; }
+function usfParse(buf, live){                                            // one WebSocket message: several packets back to back. Returns the disconnect code if one came
+  const dv = new DataView(buf), n = buf.byteLength; let o = 0, bye = 0, k = 0;
+  while(o + 11 <= n && k++ < 5000){
+    const sid = String(dv.getInt32(o + 1, true)), code = dv.getUint8(o + 10); let len = dv.getUint8(o + 9); if(!len || len < 11) len = USF_LEN[code] || 0; if(!len || o + len > n) break;
+    const L = live[sid] || (live[sid] = {}), f = i => dv.getFloat32(o + i, true), I = i => dv.getInt32(o + i, true);
+    if(code === 1 && len >= 27){ const p = f(11); if(p > 0){ L.ltp = p; L.vol = I(15); L.ltt = I(19); L.lut = I(23); L.at = Date.now(); } }
+    else if(code === 3 && len >= 27){ const op = f(11); if(op > 0 || f(19) > 0){ L.o = op; L.c = f(15); L.h = f(19); L.l = f(23); } }
+    else if(code === 32 && len >= 15){ const v = f(11); if(v > 0) L.pc = v; }
+    else if(code === 33 && len >= 19){ const u = f(11), d = f(15); if(u > 0 || d > 0){ L.uc = u; L.lc = d; } }
+    else if(code === 36 && len >= 19){ const h = f(11), l = f(15); if(h > 0 || l > 0){ L.wh = h; L.wl = l; } }
+    else if(code === 29 && len >= 18){ live.__mkt = {type:String.fromCharCode(dv.getUint8(o + 11), dv.getUint8(o + 12), dv.getUint8(o + 13)).replace(/\0/g, "").trim(), status:I(14), at:Date.now()}; }
+    else if(code === 50 && len >= 13){ bye = dv.getInt16(o + 11, true); break; }
+    o += len; }
+  return bye; }
+function usfClose(){ const w = USF.ws; USF.ws = null; USF.conn = ""; if(w){ try{ w.send(JSON.stringify({requestCode:12})); }catch(e){} try{ w.close(); }catch(e){} } }
+function usfConnect(){
+  usfClose(); const L = (USF.list || []).filter(x => x.id); if(!L.length || !bqReady() || window.__role === "guest") return; const c = dhCred(), gen = USF.gen;
+  let w; try{ w = new WebSocket(USF_URL + "?clientId=" + encodeURIComponent(c.id) + "&token=" + encodeURIComponent(c.token) + "&authType=2&version=2"); }catch(e){ USF.msg = "the browser blocked the connection"; return; }
+  w.binaryType = "arraybuffer"; USF.ws = w; USF.conn = "connecting";
+  w.onopen = () => { USF.conn = "live"; USF.wsTry = 0; USF.msg = ""; try{ for(const m of usfReq(15, L).concat(usfReq(17, L))) w.send(JSON.stringify(m)); }catch(e){} usfRedraw(); };
+  w.onmessage = ev => { if(!(ev.data instanceof ArrayBuffer) || gen !== USF.gen) return; const bye = usfParse(ev.data, USF.live); USF.at = Date.now(); if(USF.live.__mkt) USF.mkt = USF.live.__mkt;
+    if(bye){ USF.msg = USF_BYE[bye] || ("Dhan closed the US feed (" + bye + ")"); USF.wsTry = 9; try{ w.close(); }catch(e){} } };
+  w.onclose = () => { if(USF.ws !== w) return; USF.ws = null; USF.conn = ""; if(gen !== USF.gen) return;
+    if(USF.wsTry >= 6){ if(!USF.msg) USF.msg = "the US feed would not connect (token, plan, or the network)"; usfRedraw(); return; }
+    setTimeout(() => { if(gen === USF.gen && !USF.ws && Date.now() - USF.touch < 20000) usfConnect(); }, Math.min(30000, 1500*Math.pow(2, USF.wsTry++))); usfRedraw(); };
+  w.onerror = () => {}; }
+async function usfMkt(){ if(Date.now() - USF.mktAt < 300e3 || !bqReady()) return; USF.mktAt = Date.now(); try{ USF.mktR = mydObj(await dhGet("/globalstocks/marketstatus", "misc")); }catch(e){ USF.mktR = null; } usfRedraw(); }
+function usfRedraw(){ try{ if(window.__hubReady && HUB.open && HUB.page === "us"){ HUB.last = ""; hubRender(true); } }catch(e){} }
+let USF_TZ = null; try{ USF_TZ = new Intl.DateTimeFormat("en-US", {timeZone:"America/New_York", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false}); }catch(e){}
+const usfT = sec => !(sec > 1e9) ? "–" : USF_TZ ? USF_TZ.format(new Date(sec*1000)) + " NY" : new Date(sec*1000).toLocaleTimeString();
+const usfP = x => x > 0 ? "$" + x.toLocaleString("en-US", {minimumFractionDigits:2, maximumFractionDigits:x < 1 ? 4 : 2}) : "–";
+const usfV = x => !(x > 0) ? "–" : x >= 1e9 ? (x/1e9).toFixed(2) + " B" : x >= 1e6 ? (x/1e6).toFixed(2) + " M" : x >= 1e3 ? (x/1e3).toFixed(1) + " K" : String(x);
+function hubUs(){
+  let h = "<div class='bqHead'><div><h2>US stocks</h2><span>Live US stock prices from Dhan's Global Stocks feed (Data plan): price, change, volume, day and 52-week range</span></div></div>";
+  if(window.__role === "guest") return h + hbEmpty("The US feed uses the owner's Dhan connection, so it is not available with the guest sign-in.");
+  if(!bqReady()) return h + hbEmpty("<b>US stocks need your Dhan connection.</b><br>Add your Dhan client ID and access token once.", "<button class='hbBtn' data-dxdh='1'>Open the India data panel</button>");
+  h += "<div class='hbRow ohCt'><span class='ohIn'><input id='usfAdd' type='text' placeholder='Add a ticker, e.g. AMD' value='" + escH(USF.q) + "' maxlength='12' autocomplete='off' spellcheck='false'><button class='hbBtn' data-usfadd='1'>Add</button></span><button class='hbBtn' data-usfdef='1'>Back to the starter list</button></div>";
+  if(USF.err) return h + "<div class='hbN warn'>" + escH(USF.err) + " <button class='hbBtn' data-usfref='1'>Try again</button></div>";
+  if(!USF.list) return h + hbN("Reading Dhan's US instrument list…");
+  const M = USF.mkt, R = USF.mktR, now = Date.now(), live = USF.conn === "live";
+  h += "<div class='hbGrid g4'>" + hbK("Feed", live ? (USF.at && now - USF.at < 30000 ? "Live" : "Connected") : USF.conn === "connecting" ? "Connecting…" : "Off", USF.msg ? escH(USF.msg) : live ? (USF.at ? "last packet " + Math.round((now - USF.at)/1000) + " s ago" : "waiting for the first prices") : "", USF.msg ? "dn" : live ? "up" : "") +
+    hbK("US market", R && R.status ? escH(String(R.status)) : M ? (M.status === 1 ? "Open" : "Closed") : "–", R ? escH([R.marketOpenTime, R.marketCloseTime].filter(Boolean).join(" to ")) + (R.holidayFlag ? " · holiday" : "") + " (New York time)" : "") +
+    hbK("Stocks", String(USF.list.filter(x => x.id).length), USF.list.some(x => x.miss) ? USF.list.filter(x => x.miss).map(x => x.sym).join(", ") + " not in Dhan's list" : "from Dhan's US list") + hbK("Time in New York", USF_TZ ? USF_TZ.format(new Date()) : "–", "prices are in US dollars") + "</div>";
+  const rows = USF.list.map(x => { const L = USF.live[x.id] || {}, ref = L.pc > 0 ? L.pc : null, ch = L.ltp > 0 && ref ? L.ltp - ref : null, pc = ch != null ? ch/ref*100 : null;
+    return "<div class='hbR'><b>" + escH(x.sym) + "<small>" + escH([x.name, x.ex].filter(Boolean).join(" · ") || (x.miss ? "not in Dhan's US list" : "")) + "</small></b><span class='n'><b>" + usfP(L.ltp) + "</b></span><span class='n " + mydCls(ch) + "'>" + (ch == null ? "–" : (ch > 0 ? "+" : ch < 0 ? "−" : "") + Math.abs(ch).toFixed(2)) + "</span><span class='n " + mydCls(ch) + "'>" + mydPc(pc) + "</span><span class='n'>" + usfV(L.vol) + "</span><span class='n dim'>" + (L.l > 0 && L.h > 0 ? usfP(L.l) + " – " + usfP(L.h) : "–") + "</span><span class='n dim'>" + (L.wl > 0 && L.wh > 0 ? usfP(L.wl) + " – " + usfP(L.wh) : "–") + "</span><span class='n dim'>" + usfT(L.ltt) + "</span><span class='n'><button class='usfX' data-usfx='" + escH(x.sym) + "' aria-label='Remove " + escH(x.sym) + "'>×</button></span></div>"; });
+  h += hbC("Watchlist", USF.list.length + " stocks", "<div class='mydW'><div class='hbT usfT'><div class='hbR h'><b>Stock</b><span class='n'>Price</span><span class='n'>Change</span><span class='n'>Change %</span><span class='n'>Volume</span><span class='n'>Day range</span><span class='n'>52-week range</span><span class='n'>Last trade</span><span class='n'></span></div>" + rows.join("") + "</div></div>");
+  return h + hbN("Change is against the previous close Dhan sends. The feed is open only while this page is on screen (Dhan allows five connections at a time). Dhan's API has no US price history, so these are live figures only; your own US holdings are on My Dhan › US account.");
+}
+
+(function(){
+  if(window.__pane || typeof HUB_PAGES === "undefined" || window.__role === "guest") return;
+  try{ const st = document.createElement("style"); st.textContent =
+    ".usfT{min-width:1000px} .usfT .hbR{grid-template-columns:minmax(150px,1.5fr) minmax(70px,.8fr) minmax(56px,.7fr) minmax(64px,.7fr) minmax(64px,.7fr) minmax(150px,1.5fr) minmax(150px,1.5fr) minmax(90px,.9fr) 34px} .usfT .hbR span.n{white-space:nowrap} .usfT .hbR b small{display:block;font-weight:500;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+    ".usfX{border:0;background:transparent;color:var(--dim);font-size:16px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:6px} .usfX:hover{color:var(--down);background:color-mix(in srgb,var(--down) 12%,transparent)}" +
+    "@media (max-width:700px){ .usfT{font-size:11.5px} .usfT .hbR>*{padding:6px 4px} }";
+    document.head.appendChild(st); }catch(e){}
+  if(!HUB_PAGES.some(p => p[0] === "us")){ const i = HUB_PAGES.findIndex(p => p[0] === "acct"), j = i >= 0 ? i : HUB_PAGES.findIndex(p => p[0] === "tk"); HUB_PAGES.splice(j >= 0 ? j + 1 : HUB_PAGES.length, 0, ["us", "US stocks"]); }
+  try{ if(store.get("hubpage", "") === "us") HUB.page = "us"; }catch(e){}
+  try{ const g = LX_HBG.find(x => x[0] === "Markets"); if(g && !g[1].includes("us")) g[1].push("us"); }catch(e){}
+  try{ LX_HBI.us = "<circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18'/>"; }catch(e){}
+  try{ if(typeof U8_DESC !== "undefined") U8_DESC.us = "Live US stock prices from Dhan: price, change, volume, day and 52-week range"; }catch(e){}
+  try{ if(typeof HELP_PAGES !== "undefined") HELP_PAGES.us = "US stocks: live US stock prices from Dhan's Global Stocks feed (part of the Data plan) for a watchlist you choose: price, change against the previous close, volume, the day's and the 52-week range, and the last trade time in New York. Live only: Dhan's API has no US price history."; }catch(e){}
+  const prev = hubPageHtml; hubPageHtml = function(){ if(HUB.page !== "us") return prev(); try{ return hubUs(); }catch(e){ try{ console.warn("US stocks", e); }catch(x){} return hbEmpty("This page could not be drawn: " + escH(String((e && e.message) || e)).slice(0, 160)); } };
+  const ol = hubLoadPage; hubLoadPage = function(){ ol(); try{ if(HUB.page !== "us" || !HUB.open) return; USF.touch = Date.now(); if(!USF.list && !USF.busy && !USF.err) usfResolve(); else if(USF.list && !USF.ws && USF.wsTry < 6) usfConnect(); usfMkt(); }catch(e){} };
+  setInterval(() => { try{ if(USF.ws && (Date.now() - USF.touch > 20000 || !HUB.open || HUB.page !== "us" || document.hidden)) usfClose(); }catch(e){} }, 5000);      // not on screen: the connection is given back
+  const add = () => { const i = $("usfAdd"), q = String(i ? i.value : USF.q).toUpperCase().replace(/[^A-Z0-9.\-]/g, "").slice(0, 12); if(!q) return; if(USF.syms.indexOf(q) >= 0){ toast(q + " is already in the list."); return; }
+    if(USF.rows && !usfPick(USF.rows, q)){ toast("Dhan's US list has no ticker " + q + "."); return; } if(USF.syms.length >= 60){ toast("The list holds up to 60 stocks."); return; } USF.syms.push(q); USF.q = ""; try{ const el = $("usfAdd"); if(el){ el.value = ""; el.blur(); } }catch(e){} usfSave(); USF.list = null; USF.wsTry = 0; usfRedraw(); usfResolve(); };
+  document.addEventListener("click", e => { const t = e.target && e.target.closest ? e.target : null; if(!t || !HUB.open || HUB.page !== "us") return; let b;
+    if(t.closest("[data-usfadd]")){ add(); return; }
+    if(b = t.closest("[data-usfx]")){ USF.syms = USF.syms.filter(s => s !== b.dataset.usfx); usfSave(); USF.list = null; USF.wsTry = 0; usfRedraw(); usfResolve(); return; }
+    if(t.closest("[data-usfdef]")){ USF.syms = USF_DEF.slice(); usfSave(); USF.list = null; USF.wsTry = 0; usfRedraw(); usfResolve(); return; }
+    if(t.closest("[data-usfref]")){ USF.err = ""; USF.rows = null; USF.list = null; USF.wsTry = 0; usfRedraw(); usfResolve(); return; } });
+  document.addEventListener("input", e => { const t = e.target; if(t && t.id === "usfAdd") USF.q = String(t.value || ""); }, true);
+  document.addEventListener("keydown", e => { const t = e.target; if(e.key === "Enter" && t && t.id === "usfAdd") add(); }, true);
+})();
+
+
+/* ═════════════ .98: Closing auction, live from Dhan (Pro Traders plan: CAS Live Feed) ═════════════
+   NSE's closing auction sets the closing price of the F&O stocks. From 7 December 2026 continuous trading in the cash market runs to 3:30 pm and the auction
+   follows for about ten minutes. During it Dhan streams, per stock, the indicative equilibrium price (IEP, where the auction would clear now), the quantity that
+   would trade there on each side, the imbalance, five levels of the auction's order book and the CAS reference price, and for an index its indicative close.
+   The feed is Dhan's market feed (wss://api-feed.dhan.co, subscribe code 23). This page opens its own connection only while it is on screen during the auction
+   (from 3:10 to 3:50 pm on weekdays) or when you press Connect; packets are read little-endian like the rest of Dhan's feed. */
+const CASX = window.CASX = {syms:null, list:null, busy:false, err:"", ws:null, wsTry:0, d:{}, idx:{}, msg:"", conn:"", at:0, touch:0, gen:0, force:false, open:"", q:"", noIdx:false, n:0};
+const CAS_DEF = ["RELIANCE", "HDFCBANK", "ICICIBANK", "INFY", "TCS", "BHARTIARTL", "SBIN", "ITC", "LT", "AXISBANK", "KOTAKBANK", "BAJFINANCE", "HINDUNILVR", "M&M", "SUNPHARMA"];
+const CAS_IDX = [["13", "NIFTY 50"], ["25", "NIFTY BANK"]];
+try{ const l = store.get("cas_list", null); CASX.syms = Array.isArray(l) && l.length ? l.map(x => String(x).toUpperCase().replace(/[^A-Z0-9&\-]/g, "").slice(0, 20)).filter(Boolean).slice(0, 100) : CAS_DEF.slice(); }catch(e){ CASX.syms = CAS_DEF.slice(); }
+const casSave = () => { try{ store.set("cas_list", CASX.syms); }catch(e){} };
+function casWindow(now){ const d = new Date((now || Date.now()) + 19800e3), wd = d.getUTCDay(), m = d.getUTCHours()*60 + d.getUTCMinutes(); return wd >= 1 && wd <= 5 && m >= 910 && m <= 950; }      // 15:10 to 15:50 India time, Monday to Friday
+function casParse(buf, D, X){                                            // one message → D[security id] = auction figures, X[index name] = indicative close. Returns a disconnect code, if one came
+  const dv = new DataView(buf), n = buf.byteLength; let o = 0, bye = 0, k = 0;
+  while(o + 8 <= n && k++ < 5000){
+    if(o + 33 <= n && dv.getUint16(o, true) === 33 && dv.getUint8(o + 3) <= 8){      // the indicative index packet puts its length first
+      let name = ""; for(let i = 4; i < 25; i++){ const ch = dv.getUint8(o + i); if(!ch) break; name += String.fromCharCode(ch); } name = name.trim();
+      const v = dv.getFloat64(o + 25, true); if(name && isFinite(v) && v > 0) X[name] = {v, at:Date.now()}; o += 33; continue; }
+    const code = dv.getUint8(o), len = dv.getUint16(o + 1, true);
+    if(code === 50){ bye = n >= o + 10 ? dv.getInt16(o + 8, true) : -1; break; }
+    if(len === 128 && o + 128 <= n){
+      const sid = String(dv.getInt32(o + 4, true)), f = i => dv.getFloat32(o + i, true), I = i => dv.getInt32(o + i, true), S = i => dv.getInt16(o + i, true), lv = [];
+      for(let j = 0; j < 5; j++){ const b = 20 + j*20; lv.push({bq:I(b), aq:I(b + 4), bo:S(b + 8), ao:S(b + 10), bp:f(b + 12), ap:f(b + 16)}); }
+      D[sid] = {iep:f(8), buy:I(12), sell:I(16), lv, imb:I(120), ref:f(124), at:Date.now()}; o += 128; continue; }
+    if(len >= 8 && o + len <= n){ o += len; continue; }                   // another packet of the market feed: skipped
+    break; }
+  return bye; }
+async function casResolve(){ if(CASX.busy) return; CASX.busy = true; CASX.err = "";
+  try{ const rows = await dhMasterLoad("NSE_EQ"); CASX.list = CASX.syms.map(s => { const r = rows.find(x => String(x.sym || "").toUpperCase() === s && /^(EQUITY|EQ)$/i.test(String(x.ins || "EQUITY"))) || rows.find(x => String(x.us || "").toUpperCase() === s); return r && +r.id > 0 ? {sym:s, id:String(r.id), name:String(r.disp || r.name || s)} : {sym:s, id:"", name:"", miss:true}; }); }
+  catch(e){ CASX.err = String((e && e.message) || e).slice(0, 220); }
+  CASX.busy = false; casRedraw(); }
+function casClose(){ const w = CASX.ws; CASX.ws = null; CASX.conn = ""; if(w){ try{ w.send(JSON.stringify({RequestCode:12})); }catch(e){} try{ w.close(); }catch(e){} } }
+function casConnect(){
+  casClose(); const L = (CASX.list || []).filter(x => x.id); if(!L.length || !bqReady() || window.__role === "guest") return; const c = dhCred(), gen = ++CASX.gen;
+  let w; try{ w = new WebSocket(DH.WS + "?version=2&token=" + encodeURIComponent(c.token) + "&clientId=" + encodeURIComponent(c.id) + "&authType=2"); }catch(e){ CASX.msg = "the browser blocked the connection"; return; }
+  w.binaryType = "arraybuffer"; CASX.ws = w; CASX.conn = "connecting";
+  w.onopen = () => { CASX.conn = "live"; CASX.wsTry = 0; CASX.msg = "";
+    try{ for(let i = 0; i < L.length; i += 100){ const P = L.slice(i, i + 100); w.send(JSON.stringify({RequestCode:23, InstrumentCount:P.length, InstrumentList:P.map(x => ({ExchangeSegment:"NSE_EQ", SecurityId:x.id}))})); } }catch(e){}
+    if(!CASX.noIdx) setTimeout(() => { try{ if(CASX.ws === w && w.readyState === 1){ CASX.idxSent = Date.now(); w.send(JSON.stringify({RequestCode:23, InstrumentCount:CAS_IDX.length, InstrumentList:CAS_IDX.map(x => ({ExchangeSegment:"IDX_I", SecurityId:x[0]}))})); } }catch(e){} }, 400);
+    casRedraw(); };
+  w.onmessage = ev => { if(!(ev.data instanceof ArrayBuffer) || gen !== CASX.gen) return; const bye = casParse(ev.data, CASX.d, CASX.idx); CASX.at = Date.now(); CASX.n++;
+    if(bye){ if((bye === 814 || bye === 804) && CASX.idxSent && Date.now() - CASX.idxSent < 5000 && !CASX.noIdx){ CASX.noIdx = true; CASX.wsTry = 0; try{ w.close(); }catch(e){} return; }      // Dhan refused the index subscription: again without it
+      CASX.msg = DH_BYE[bye] || ("Dhan closed the auction feed (" + bye + ")"); CASX.wsTry = 9; try{ w.close(); }catch(e){} } };
+  w.onclose = () => { if(CASX.ws !== w) return; CASX.ws = null; CASX.conn = ""; if(gen !== CASX.gen) return;
+    if(CASX.wsTry >= 6){ if(!CASX.msg) CASX.msg = "the auction feed would not connect (token, plan, or the network)"; casRedraw(); return; }
+    setTimeout(() => { if(gen === CASX.gen && !CASX.ws && casWant()) casConnect(); }, Math.min(30000, 1500*Math.pow(2, CASX.wsTry++))); casRedraw(); };
+  w.onerror = () => {}; }
+const casWant = () => Date.now() - CASX.touch < 20000 && HUB.open && HUB.page === "cas" && !document.hidden && (CASX.force || casWindow());
+function casRedraw(){ try{ if(window.__hubReady && HUB.open && HUB.page === "cas"){ HUB.last = ""; hubRender(true); } }catch(e){} }
+let CAS_TZ = null; try{ CAS_TZ = new Intl.DateTimeFormat("en-GB", {timeZone:"Asia/Kolkata", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false}); }catch(e){}
+const casTime = ms => CAS_TZ ? CAS_TZ.format(new Date(ms)) : new Date(ms).toLocaleTimeString();
+const casP = x => x > 0 ? x.toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2}) : "–";
+const casQ = x => x == null || !isFinite(x) ? "–" : Math.abs(x) >= 1e7 ? (x/1e7).toFixed(2) + " Cr" : Math.abs(x) >= 1e5 ? (x/1e5).toFixed(2) + " L" : x.toLocaleString("en-IN");
+function casSide(x){ const b = x.buy || 0, s = x.sell || 0, im = x.imb; if(im) return im > 0 ? ["buy side", "up", Math.abs(im)] : ["sell side", "dn", Math.abs(im)]; if(b > s) return ["buy side", "up", b - s]; if(s > b) return ["sell side", "dn", s - b]; return ["balanced", "", 0]; }
+function hubCas(){
+  let h = "<div class='bqHead'><div><h2>Closing auction</h2><span>NSE's closing auction live from Dhan (Pro Traders plan): where each F&O stock would close, and which side is heavier</span></div></div>";
+  if(window.__role === "guest") return h + hbEmpty("The auction feed uses the owner's Dhan connection, so it is not available with the guest sign-in.");
+  if(!bqReady()) return h + hbEmpty("<b>The closing auction needs your Dhan connection.</b><br>Add your Dhan client ID and access token once.", "<button class='hbBtn' data-dxdh='1'>Open the India data panel</button>");
+  const inW = casWindow(), live = CASX.conn === "live", got = Object.keys(CASX.d).length;
+  h += "<div class='hbRow ohCt'><span class='ohIn'><input id='casAdd' type='text' placeholder='Add an F&O stock, e.g. TATAMOTORS' value='" + escH(CASX.q) + "' maxlength='20' autocomplete='off' spellcheck='false'><button class='hbBtn' data-casadd='1'>Add</button></span>" +
+    (CASX.ws ? "<button class='hbBtn' data-casoff='1'>Disconnect</button>" : "<button class='hbBtn' data-cason='1'>Connect now</button>") + "<button class='hbBtn' data-casdef='1'>Back to the starter list</button></div>";
+  if(CASX.err) return h + "<div class='hbN warn'>" + escH(CASX.err) + " <button class='hbBtn' data-casref='1'>Try again</button></div>";
+  if(!CASX.list) return h + hbN("Finding the stocks in Dhan's NSE list…");
+  const xi = Object.keys(CASX.idx).slice(0, 2), XT = xi.length ? xi.map(k => [k, CASX.idx[k]]) : CAS_IDX.map(x => [x[1], null]);
+  h += "<div class='hbGrid g4'>" + hbK("Auction feed", live ? (CASX.at && Date.now() - CASX.at < 20000 ? "Live" : "Connected") : CASX.conn === "connecting" ? "Connecting…" : "Off", CASX.msg ? escH(CASX.msg) : live ? (got ? got + " stocks reporting" : "waiting for the auction's first figures") : inW ? "connects by itself while this page is open" : "opens by itself from 3:10 to 3:50 pm on weekdays", CASX.msg ? "dn" : live && got ? "up" : "") +
+    XT.map(([nm, v]) => hbK(escH(nm) + " indicative close", v ? casP(v.v) : "–", v ? "from the auction, " + casTime(v.at) + " India time" : "during the auction")).join("") +
+    hbK("Session", inW ? "Auction time" : "Outside the auction", "about 3:30 to 3:40 pm India time, Monday to Friday") + "</div>";
+  const rows = CASX.list.map(x => { const d = x.id ? CASX.d[x.id] : null; if(!d) return "<div class='hbR'><b>" + escH(x.sym) + "<small>" + (x.miss ? "not in Dhan's NSE list" : escH(x.name)) + "</small></b><span class='n dim'>–</span><span class='n dim'>–</span><span class='n dim'>–</span><span class='n dim'>–</span><span class='n dim'>–</span><span class='n dim'>–</span><span class='n dim'>–</span></div>";
+    const ch = d.iep > 0 && d.ref > 0 ? (d.iep/d.ref - 1)*100 : null, s = casSide(d), open = CASX.open === x.id;
+    let r = "<div class='hbR casR" + (open ? " on" : "") + "' data-caso='" + escH(x.id) + "'><b>" + escH(x.sym) + "<small>" + escH(x.name) + "</small></b><span class='n'><b>" + casP(d.iep) + "</b></span><span class='n dim'>" + casP(d.ref) + "</span><span class='n " + mydCls(ch) + "'>" + mydPc(ch) + "</span><span class='n up'>" + casQ(d.buy) + "</span><span class='n dn'>" + casQ(d.sell) + "</span><span class='n " + s[1] + "'>" + (s[2] ? casQ(s[2]) + " " : "") + s[0] + "</span><span class='n dim'>" + (d.lv[0].bp > 0 ? casP(d.lv[0].bp) : "–") + " / " + (d.lv[0].ap > 0 ? casP(d.lv[0].ap) : "–") + "</span></div>";
+    if(open) r += "<div class='hbR casD'><b></b><div><div class='hbT casLv'><div class='hbR h'><span class='n'>Bid orders</span><span class='n'>Bid qty</span><span class='n'>Bid</span><span class='n'>Ask</span><span class='n'>Ask qty</span><span class='n'>Ask orders</span></div>" + d.lv.map(l => "<div class='hbR'><span class='n dim'>" + (l.bo || "–") + "</span><span class='n up'>" + casQ(l.bq) + "</span><span class='n'>" + casP(l.bp) + "</span><span class='n'>" + casP(l.ap) + "</span><span class='n dn'>" + casQ(l.aq) + "</span><span class='n dim'>" + (l.ao || "–") + "</span></div>").join("") + "</div></div></div>";
+    return r; });
+  h += hbC("Stocks in the auction", "tap a row for its five price levels", "<div class='mydW'><div class='hbT casT'><div class='hbR h'><b>Stock</b><span class='n'>IEP</span><span class='n'>Reference</span><span class='n'>IEP vs ref.</span><span class='n'>Buy at IEP</span><span class='n'>Sell at IEP</span><span class='n'>Imbalance</span><span class='n'>Best bid / ask</span></div>" + rows.join("") + "</div></div>");
+  return h + hbN("IEP is the indicative equilibrium price: where the auction would match the most shares if it ended now. Buy and sell at IEP are the quantities on each side at that price, and the imbalance is what is left over on the heavier side. The reference price is the one NSE sets for the auction. All figures are Dhan's, live; the stock's real closing price is fixed when the auction ends (at a random moment in its last minutes). Only F&O stocks take part. From 7 December 2026 NSE runs the auction for about ten minutes after continuous trading ends at 3:30 pm; outside it the feed sends nothing. The page gives the connection back when you leave it.");
+}
+
+(function(){
+  if(window.__pane || typeof HUB_PAGES === "undefined" || window.__role === "guest") return;
+  try{ const st = document.createElement("style"); st.textContent =
+    ".casT{min-width:980px} .casT .hbR{grid-template-columns:minmax(140px,1.5fr) minmax(76px,.8fr) minmax(76px,.8fr) minmax(70px,.7fr) minmax(70px,.7fr) minmax(70px,.7fr) minmax(120px,1.2fr) minmax(150px,1.4fr)} .casT .hbR>span.n{white-space:nowrap} .casT .hbR b small{display:block;font-weight:500;color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+    ".casR{cursor:pointer} .casR:hover,.casR.on{background:color-mix(in srgb,var(--accent,#5b9cf6) 7%,transparent)} .casT .hbR.casD{grid-template-columns:minmax(40px,.4fr) 1fr} .casLv .hbR{grid-template-columns:repeat(6,minmax(0,1fr))}" +
+    "@media (max-width:700px){ .casT{font-size:11.5px} .casT .hbR>*{padding:6px 4px} }";
+    document.head.appendChild(st); }catch(e){}
+  if(!HUB_PAGES.some(p => p[0] === "cas")){ const i = HUB_PAGES.findIndex(p => p[0] === "us"), j = i >= 0 ? i : HUB_PAGES.findIndex(p => p[0] === "tk"); HUB_PAGES.splice(j >= 0 ? j + 1 : HUB_PAGES.length, 0, ["cas", "Closing auction"]); }
+  try{ if(store.get("hubpage", "") === "cas") HUB.page = "cas"; }catch(e){}
+  try{ const g = LX_HBG.find(x => x[0] === "Markets"); if(g && !g[1].includes("cas")) g[1].push("cas"); }catch(e){}
+  try{ LX_HBI.cas = "<path d='M14 3l7 7-3 3-7-7z'/><path d='M11 6l-8 8 3 3 8-8'/><path d='M3 21h11'/>"; }catch(e){}
+  try{ if(typeof U8_DESC !== "undefined") U8_DESC.cas = "NSE's closing auction live from Dhan: indicative closing price, buy and sell at it, imbalance, five levels"; }catch(e){}
+  try{ if(typeof HELP_PAGES !== "undefined") HELP_PAGES.cas = "Closing auction: NSE's closing auction session, live from Dhan's CAS feed (Pro Traders plan), for the F&O stocks you choose and NIFTY and BANK NIFTY: the indicative equilibrium price, the quantity that would trade there on each side, the imbalance, the auction's five price levels and the reference price. It runs for about ten minutes after continuous trading ends at 3:30 pm; the page connects by itself from 3:10 to 3:50 pm on weekdays while it is open."; }catch(e){}
+  const prev = hubPageHtml; hubPageHtml = function(){ if(HUB.page !== "cas") return prev(); try{ return hubCas(); }catch(e){ try{ console.warn("Closing auction", e); }catch(x){} return hbEmpty("This page could not be drawn: " + escH(String((e && e.message) || e)).slice(0, 160)); } };
+  const ol = hubLoadPage; hubLoadPage = function(){ ol(); try{ if(HUB.page !== "cas" || !HUB.open) return; CASX.touch = Date.now(); if(!CASX.list && !CASX.busy && !CASX.err) casResolve(); else if(CASX.list && !CASX.ws && CASX.wsTry < 6 && casWant()) casConnect(); }catch(e){} };
+  setInterval(() => { try{ if(CASX.ws && !casWant()){ casClose(); casRedraw(); } }catch(e){} }, 5000);      // off screen, or the auction is over: the connection is given back
+  const add = async () => { const i = $("casAdd"), q = String(i ? i.value : CASX.q).toUpperCase().replace(/[^A-Z0-9&\-]/g, "").slice(0, 20); if(!q) return; if(CASX.syms.indexOf(q) >= 0){ toast(q + " is already in the list."); return; }
+    try{ const rows = await dhMasterLoad("NSE_EQ"); if(!rows.some(x => String(x.sym || "").toUpperCase() === q)){ toast("Dhan's NSE list has no share called " + q + "."); return; } }catch(e){}
+    if(CASX.syms.length >= 100){ toast("The list holds up to 100 stocks."); return; } CASX.syms.push(q); CASX.q = ""; try{ const el = $("casAdd"); if(el){ el.value = ""; el.blur(); } }catch(e){} casSave(); CASX.list = null; CASX.wsTry = 0; casRedraw(); await casResolve(); if(CASX.ws) casConnect(); };
+  document.addEventListener("click", e => { const t = e.target && e.target.closest ? e.target : null; if(!t || !HUB.open || HUB.page !== "cas") return; let b;
+    if(t.closest("[data-casadd]")){ add(); return; }
+    if(t.closest("[data-cason]")){ CASX.force = true; CASX.msg = ""; CASX.wsTry = 0; CASX.touch = Date.now(); casConnect(); casRedraw(); return; }
+    if(t.closest("[data-casoff]")){ CASX.force = false; casClose(); casRedraw(); return; }
+    if(t.closest("[data-casdef]")){ CASX.syms = CAS_DEF.slice(); casSave(); CASX.list = null; casRedraw(); casResolve().then(() => { if(CASX.ws) casConnect(); }); return; }
+    if(t.closest("[data-casref]")){ CASX.err = ""; CASX.list = null; casRedraw(); casResolve(); return; }
+    if(b = t.closest("[data-caso]")){ CASX.open = CASX.open === b.dataset.caso ? "" : b.dataset.caso; casRedraw(); return; } });
+  document.addEventListener("input", e => { const t = e.target; if(t && t.id === "casAdd") CASX.q = String(t.value || ""); }, true);
+  document.addEventListener("keydown", e => { const t = e.target; if(e.key === "Enter" && t && t.id === "casAdd") add(); }, true);
 })();
 
 /* the last line of the main script: the start-up guard knows the script ran to its end */

@@ -83,6 +83,15 @@ volume profiles and a liquidation heatmap. The program keeps recording while the
 - *Market movers*, *Dhan news* and *Technicals*: Dhan's ranked lists, its headlines with sentiment, and its indicator
   values and pivots, plus a share's fundamentals. These need Dhan's "Data APIs for Pro Traders" plan.
 
+**Dhan account and live feeds.** These use your own Dhan account too.
+- *My Dhan*: your account, read only: funds, positions, holdings, today's orders and trades, trade history with each
+  trade's charges, the ledger, your US account, and a margin calculator for index and MCX futures. It never places,
+  changes or cancels an order, and it does not change the kill switch or any other setting.
+- *US stocks*: live US stock prices from Dhan's Global Stocks feed for a watchlist you choose (price, change, volume,
+  day and 52-week range).
+- *Closing auction*: NSE's closing auction while it runs (about 3:30 to 3:40 pm India time): where each F&O stock would
+  close, which side is heavier, and the five price levels. Needs the "Data APIs for Pro Traders" plan.
+
 **Markets and macro.** Markets, Futures curves, Derivatives, ETF flows, Gold · S&P · Gas, Oil, COMEX & NYMEX,
 Prediction markets, Trending.
 

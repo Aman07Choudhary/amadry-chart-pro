@@ -109,9 +109,10 @@ RESTART = {"at": float(os.environ.get("OC_RESTART_AT") or 0)}      # kept across
 NEWS_MAX_AGE = float(os.environ.get("NEWS_MAX_AGE_S", "900")) * 1000   # the Mac only reads posts that are newer than this
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15"
 ROUTES = {"/dhan/": "https://api.dhan.co/", "/dhanimg/": "https://images.dhan.co/",
+          "/dhanus/": "https://api-global-stocks.dhan.co/",                  # .98: Dhan's US instrument list only (see FYERS_OK)
           "/fyers/": "https://api-t1.fyers.in/api/v3/", "/fyersdata/": "https://api-t1.fyers.in/data/", "/fyerssym/": "https://public.fyers.in/sym_details/"}
 # the Fyers routes only pass the few calls the chart needs (login exchange, history, quotes, market depth, symbol lists), nothing that can trade
-FYERS_OK = {"/fyers/": ("validate-authcode", "profile"), "/fyersdata/": ("history", "quotes", "depth", "market-status"), "/fyerssym/": ("NSE_CM.csv", "BSE_CM.csv", "MCX_COM.csv", "NSE_CD.csv", "NSE_FO.csv", "BSE_FO.csv", "NSE_COM.csv")}
+FYERS_OK = {"/dhanus/": ("api-data/us-stock-scrip-master.csv",), "/fyers/": ("validate-authcode", "profile"), "/fyersdata/": ("history", "quotes", "depth", "market-status"), "/fyerssym/": ("NSE_CM.csv", "BSE_CM.csv", "MCX_COM.csv", "NSE_CD.csv", "NSE_FO.csv", "BSE_FO.csv", "NSE_COM.csv")}
 
 
 def now_ms():
