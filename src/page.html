@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.95", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.96", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* A guest login keeps everything under its own prefix, and the page starts doing that only further down: the start record began under one name and was finished under another,
      so every later start of a guest looked like one that had failed (safe mode, Original chart). The record now uses the guest's own name from the first line on. */
@@ -26140,7 +26140,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.95";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.96";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -34781,13 +34781,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.95", "at": "2026-12-17T08:08:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.96", "at": "2026-12-17T11:02:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.95", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.96", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
@@ -35597,6 +35597,118 @@ function hubOa(){
     if(t.closest("[data-oadh]")){ try{ dhOpenModal("connect"); }catch(x){ try{ dhOpenModal(); }catch(y){} } } });
 })();
 
+
+
+/* ═════════════ .96: option walls and the expiry choice are back in the Walls panel ═════════════
+   Two faults, both older than the last updates:
+   1. A coin that has options could open as its Binance-only ticker (BTC as "BTCUSDT"). That happened when the chart was sent to a Binance symbol while Deribit's
+      market list was not in memory: coming back from an Indian market, from MetaTrader, Yahoo or Databento, or when Deribit answered late. The Binance-only ticker
+      has no option data, so the Walls panel greyed out "Options" and listed no expiry. The choice was also remembered (the stored coin and the chart tabs), so it
+      stayed that way after a reload. Now a Binance ticker whose coin has a Deribit option market always opens that market, and a chart already stuck on the
+      Binance-only ticker is moved over by itself (the option market list is asked for again when it is missing).
+   2. Expiry, This expiry / All expiries, Profile, Change vs, Strikes and Walls live behind one button of the top bar. The Vela layout hides that bar, so the button
+      could not be reached there. The same controls are now inside the Walls panel, above the walls, in every layout. They drive the very same settings. */
+var OWX = window.OWX = {more:false, hold:0, pend:false, fixAt:0, discAt:0, discBusy:false, moved:0};
+try{ OWX.more = !!store.get("owx_more", false); }catch(e){}
+
+function optTwin(p){                                                 // the Deribit option market behind a Binance-only ticker (BTCUSDT → BTC), or ""
+  try{
+    const a = S.assets && S.assets[p]; if(!a || !a.bnOnly || a.mt || a.dh || !/^[A-Z0-9]{2,20}USDT$/.test(a.bnSym || "")) return "";
+    let best = null;
+    for(const d of Object.values(S.assets)){ if(!d || d.bnOnly || d.dh || d.mt || !d.currency || !d.prefix) continue; if(d.prefix.replace(/_(USDC|USDT)$/, "") + "USDT" !== a.bnSym) continue; if(!best || (d.n || 0) > (best.n || 0)) best = d; }
+    return best ? best.prefix : "";
+  }catch(e){ return ""; }
+}
+function owxHasDeribit(){ try{ for(const d of Object.values(S.assets || {})) if(d && !d.bnOnly && !d.dh && !d.mt && d.currency) return true; }catch(e){} return false; }
+async function owxDiscover(){                                        // Deribit's option markets, added to the list in memory (nothing in it is replaced)
+  if(OWX.discBusy) return 0; OWX.discBusy = true; let n = 0;
+  try{
+    const found = {};
+    await Promise.all(["BTC", "ETH", "USDC", "USDT"].map(async cur => {
+      try{ const rows = await rpc("public/get_book_summary_by_currency", {currency:cur, kind:"option"});
+        for(const r of rows || []){ const q = parseName(r.instrument_name || ""); if(!q) continue; const a = found[q.prefix] || (found[q.prefix] = {prefix:q.prefix, currency:cur, linear:q.prefix.includes("_"), label:q.prefix.replace("_", " "), n:0}); a.n++; }
+      }catch(e){}
+    }));
+    for(const k in found) if(!S.assets[k]){ S.assets[k] = found[k]; n++; }
+  }catch(e){}
+  OWX.discBusy = false; return n;
+}
+async function owxHeal(){                                            // a chart that sits on the Binance-only ticker of a coin with options moves to the option market
+  try{
+    if(S.src !== "binance" && S.src !== "deribit") return false; const a = S.assets && S.assets[S.asset]; if(!a || !a.bnOnly || a.mt || a.dh) return false;
+    if(typeof WSX !== "undefined" && WSX.busy) return false;
+    let t = optTwin(S.asset);
+    if(!t && !owxHasDeribit() && ws && ws.readyState === 1 && Date.now() - OWX.discAt > 60000){ OWX.discAt = Date.now(); await owxDiscover(); t = optTwin(S.asset); }
+    if(!t || S.assets[S.asset] !== a || Date.now() - OWX.fixAt < 8000) return false;
+    OWX.fixAt = Date.now(); OWX.moved++; await selectAsset(S.asset); return true;
+  }catch(e){ return false; }
+}
+
+/* ── the option controls inside the Walls panel ── */
+const OWX_SEL = [["metric", "Profile"], ["chgbase", "Change vs"], ["nstrikes", "Strikes"], ["nwalls", "Walls marked"]];
+function owxOpts(id){ const s = $(id); if(!s) return ""; let h = ""; for(const o of s.options){ if(o.disabled && !o.value) continue; h += "<option value='" + escH(o.value) + "'" + (o.value === s.value ? " selected" : "") + (o.disabled ? " disabled" : "") + ">" + escH(o.textContent.replace(/\s{2,}/g, " ")) + "</option>"; } return h; }
+function owxBarHtml(){
+  const ex = $("expiry"), n = ex ? [...ex.options].filter(o => !o.disabled && o.value).length : 0, dh = isDh(), all = S.scope === "all";
+  let h = "<div class='owx'>";
+  if(n){
+    h += "<label class='owxE' title='The expiry the walls, max pain and the expected move are worked out for'><span>Expiry</span><select data-owxsel='expiry' aria-label='Expiry'>" + owxOpts("expiry") + "</select></label>";
+    h += "<div class='owxR'><span class='owxS' role='group' aria-label='Use one expiry, or add up every expiry'><button type='button' data-owxsc='one' class='" + (all ? "" : "on") + "' aria-pressed='" + !all + "'>This expiry</button><button type='button' data-owxsc='all' class='" + (all ? "on" : "") + "' aria-pressed='" + all + "'>All expiries</button></span>" +
+      "<button type='button' class='owxG" + (OWX.more ? " on" : "") + "' data-owx='more' aria-expanded='" + !!OWX.more + "' title='Option settings: what the walls are measured on, the change against, how many strikes and how many walls'>Settings</button></div>";
+    if(OWX.more){ h += "<div class='owxM'>" + OWX_SEL.map(([id, lab]) => "<label><span>" + lab + "</span><select data-owxsel='" + id + "' aria-label='" + lab + "'>" + owxOpts(id) + "</select></label>").join("") + "</div>"; }
+  }
+  if(dh){ const msg = (typeof DH !== "undefined" && DH.optMsg) ? String(DH.optMsg) : "";
+    if(!n) h += "<div class='owxN'>" + escH(msg || "No expiry has arrived for this market yet.") + (typeof DH !== "undefined" && DH.prov === "fyers" ? " Option walls and expiries need the Dhan connection." : "") + "</div>";
+    if(!n || OWX.more) h += "<div class='owxR'><button type='button' class='owxG' data-owx='dh' title='India data: the free Fyers login, or your Dhan connection and its checks'>India data…</button></div>"; }
+  return h + "</div>";
+}
+function owxPaint(){                                                // called right after the option view was written: the controls go on top of it (the source switch is put above them afterwards)
+  const el = $("owall"); if(!el || el.hidden) return; const ow = el.querySelector(".ow"); if(!ow || ow.classList.contains("alt")) return;
+  const a = S.assets && S.assets[S.asset]; if(!a || a.bnOnly) return;
+  for(const old of el.querySelectorAll(".owx")) old.remove();
+  const html = owxBarHtml(); if(html === "<div class='owx'></div>") return;
+  const bar = ow.querySelector(".wkb"); if(bar) bar.insertAdjacentHTML("afterend", html); else ow.insertAdjacentHTML("afterbegin", html);
+}
+function owxSet(id, v){ const s = $(id); if(!s) return; if(![...s.options].some(o => o.value === v && !o.disabled)) return; if(s.value === v && id !== "expiry") return; s.value = v; s.dispatchEvent(new Event("change", {bubbles:true})); }
+function owxHeld(){ try{ const f = document.activeElement, el = $("owall"); return OWX.hold > Date.now() && !!f && !!el && el.contains(f) && f.matches && f.matches("select[data-owxsel]"); }catch(e){ return false; } }
+
+(function(){
+  try{ const st = document.createElement("style"); st.textContent =
+    ".owx{display:flex;flex-direction:column;gap:6px;margin:0 0 2px}" +
+    ".owx select{font:inherit;font-size:12px;height:30px;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);padding:0 6px;cursor:pointer}" +
+    ".owxE{display:flex;align-items:center;gap:8px;margin:0;color:var(--dim);font-size:11.5px;font-weight:600} .owxE select{flex:1 1 auto;width:100%;font-weight:600}" +
+    ".owxR{display:flex;align-items:center;gap:6px;flex-wrap:wrap}" +
+    ".owxS{display:inline-flex;flex:1 1 auto;gap:2px;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}" +
+    ".owxS button{flex:1 1 0;min-height:26px;border:0!important;border-radius:7px!important;background:transparent!important;color:var(--dim)!important;font:inherit;font-size:11.5px!important;font-weight:600!important;padding:0 6px!important;white-space:nowrap;cursor:pointer;box-shadow:none!important;text-align:center!important}" +
+    ".owxS button.on{background:var(--sel)!important;color:var(--fg)!important}" +
+    ".owxG{flex:none;min-height:30px;border:1px solid var(--line)!important;border-radius:8px!important;background:var(--bg)!important;color:var(--dim)!important;font:inherit;font-size:11.5px!important;font-weight:600!important;padding:0 10px!important;cursor:pointer;white-space:nowrap}" +
+    ".owxG:hover,.owxG.on{color:var(--fg)!important} .owxG.on{background:var(--sel)!important}" +
+    ".owxM{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;padding:8px;border:1px solid var(--line);border-radius:9px}" +
+    ".owxM label{display:flex;flex-direction:column;gap:3px;margin:0;min-width:0;color:var(--dim);font-size:10.5px;font-weight:600} .owxM select{width:100%} .owxM label:nth-child(-n+2){grid-column:1 / -1}" +
+    ".owxN{color:var(--dim);font-size:11.5px;line-height:1.45}" +
+    "@media (pointer:coarse){ .owx select{height:36px;font-size:13px} .owxS button{min-height:32px} .owxG{min-height:36px} }";
+    document.head.appendChild(st); }catch(e){}
+
+  /* a coin with options never opens as its Binance-only ticker */
+  try{ const o = selectAsset; selectAsset = function(p){ let t = ""; try{ t = optTwin(p); }catch(e){} return o.call(this, t || p); }; }catch(e){}
+  if(!window.__owxT){ window.__owxT = setInterval(() => { try{ owxHeal(); }catch(e){} }, 4000); }
+
+  /* The controls are written by the option view itself (the innermost step), because the panel's redraw is slowed down by an older part of the page that calls
+     the inner steps directly. While one of the lists is open the option view is left as it is (a redraw would shut the list) and is redrawn when the list closes. */
+  try{ const o = renderOwallOpt; renderOwallOpt = function(){ if(owxHeld()){ OWX.pend = true; return; } const r = o.apply(this, arguments); try{ owxPaint(); }catch(e){ try{ console.warn("walls options", e); }catch(x){} } return r; }; }catch(e){}
+  try{ const o = wkBar; wkBar = function(){ if(owxHeld()) return ""; return o.apply(this, arguments); }; }catch(e){}      // the view was not rewritten: no second source switch on top of it
+  const redraw = () => { try{ window.__inAt = performance.now(); }catch(e){} try{ renderOwall(); }catch(e){} };          // by hand: at once, not at the slowed-down pace
+  const el = $("owall"); if(!el) return;
+  const isSel = t => !!(t && t.matches && t.matches("select[data-owxsel]"));
+  const later = () => { OWX.hold = 0; if(OWX.pend){ OWX.pend = false; setTimeout(redraw, 0); } };
+  el.addEventListener("focusin", e => { if(isSel(e.target)) OWX.hold = Date.now() + 20000; });
+  el.addEventListener("focusout", e => { if(isSel(e.target)) later(); });
+  el.addEventListener("change", e => { const t = e.target; if(!isSel(t)) return; const id = t.dataset.owxsel, v = t.value; OWX.hold = 0; OWX.pend = false; try{ t.blur(); }catch(x){} try{ owxSet(id, v); }catch(x){ try{ console.warn("walls options", x); }catch(y){} } redraw(); });
+  el.addEventListener("click", e => { const t = e.target; if(!t || !t.closest) return; let b;
+    if(b = t.closest("[data-owxsc]")){ owxSet("scope", b.dataset.owxsc); try{ if(typeof ui2Tick === "function") ui2Tick(); }catch(x){} redraw(); return; }
+    if(b = t.closest("[data-owx='more']")){ OWX.more = !OWX.more; try{ store.set("owx_more", OWX.more); }catch(x){} redraw(); return; }
+    if(b = t.closest("[data-owx='dh']")){ try{ const d = $("dhBtn"); if(d) d.click(); }catch(x){} return; } });
+  redraw();
+})();
 
 /* the last line of the main script: the start-up guard knows the script ran to its end */
 try{ window.__bm && window.__bm("end"); }catch(e){}
