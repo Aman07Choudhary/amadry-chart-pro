@@ -15,8 +15,10 @@ there is no account to create with us, and your settings and keys stay on your c
 ## Start it in three steps
 
 1. **Download.** Open the [Releases page](https://github.com/Aman07Choudhary/amadry-chart-pro/releases/latest) and
-   download `amadry-chart-pro-1.0.0.zip`.
-2. **Unzip it** (double-click the zip). You get a folder called `amadry-chart-pro`. Put it wherever you like.
+   download `amadry-chart-pro-1.0.0.zip`. (If that page shows nothing, press the green **Code** button on the
+   project's main page and choose **Download ZIP**.)
+2. **Unzip it** (double-click the zip). You get a folder whose name starts with `amadry-chart-pro`. Put it wherever
+   you like.
 3. **Double-click the start file** in that folder:
 
    | Your computer | Double-click |
