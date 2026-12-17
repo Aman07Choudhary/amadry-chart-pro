@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.96", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.97", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* A guest login keeps everything under its own prefix, and the page starts doing that only further down: the start record began under one name and was finished under another,
      so every later start of a guest looked like one that had failed (safe mode, Original chart). The record now uses the guest's own name from the first line on. */
@@ -26140,7 +26140,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.96";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.97";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -34781,13 +34781,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.96", "at": "2026-12-17T11:02:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.97", "at": "2026-12-17T12:05:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.96", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.97", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
@@ -35708,6 +35708,565 @@ function owxHeld(){ try{ const f = document.activeElement, el = $("owall"); retu
     if(b = t.closest("[data-owx='more']")){ OWX.more = !OWX.more; try{ store.set("owx_more", OWX.more); }catch(x){} redraw(); return; }
     if(b = t.closest("[data-owx='dh']")){ try{ const d = $("dhBtn"); if(d) d.click(); }catch(x){} return; } });
   redraw();
+})();
+
+
+/* ═════════════ .97: Option history (Dhan's expired-options data, with charts) ═════════════
+   Dhan's Data plan carries the candles of expired option contracts for the last five years, kept "rolling": you do not name a contract, you name where it sits.
+   A series is: a market (an NSE or BSE index, or a stock with options), the weekly or monthly expiry (the nearest, the next, the one after), a strike counted from
+   the money (ATM, ATM+1 … ATM+10, ATM−1 … ATM−10) and call or put. For every candle Dhan gives open, high, low, close, volume, open interest, implied volatility,
+   the spot price and the strike the series sat on at that moment. Candles: 1, 5, 15, 25 and 60 minutes.
+   This page fetches a series one calendar month at a time with your own Dhan token, hands every month to the Mac (data/opthist), and draws it. A month that is over
+   is fetched once, ever; after that every device reads it from the Mac. Nothing is estimated: a candle Dhan does not have is a gap. */
+const OPH = window.OPH = {und:"NIFTY", stk:null, stkQ:"", flag:"WEEK", code:1, off:0, side:"B", iv:"5", range:"1M", from:"", to:"", tab:"chart", data:null, key:"", busy:false, stop:false, prog:null, err:"", warn:"",
+  mem:new Map(), dayWin:false, variant:0, stat:null, statAt:0, bulk:null, bn:3, by:1, plot:null, study:null, ivd:null, srvOld:false};
+const OPH_IDX = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+const OPH_IV = [["1", "1 min"], ["5", "5 min"], ["15", "15 min"], ["25", "25 min"], ["60", "1 hour"]];
+const OPH_RANGE = [["1D", 1], ["1W", 7], ["1M", 31], ["3M", 92], ["6M", 183], ["1Y", 366], ["2Y", 731], ["5Y", 1826]];
+const OPH_TABS = [["chart", "Chart"], ["decay", "Time decay"], ["ivh", "IV history"], ["table", "Table"], ["arch", "Archive"]];
+const OPH_COLS = ["t", "o", "h", "l", "c", "v", "iv", "oi", "sp", "k"];
+const OPH_IST = 19800;                                                    // India time is UTC + 5:30, in seconds
+try{ const s = store.get("oh", null); if(s && typeof s === "object"){ for(const k of ["und", "flag", "code", "off", "side", "iv", "range", "from", "to", "tab", "bn", "by"]) if(s[k] != null) OPH[k] = s[k]; if(s.stk && s.stk.sym && s.stk.id) OPH.stk = {sym:String(s.stk.sym), id:String(s.stk.id), name:String(s.stk.name || "")}; } }catch(e){}
+function ohSave(){ try{ store.set("oh", {und:OPH.und, stk:OPH.stk, flag:OPH.flag, code:OPH.code, off:OPH.off, side:OPH.side, iv:OPH.iv, range:OPH.range, from:OPH.from, to:OPH.to, tab:OPH.tab, bn:OPH.bn, by:OPH.by}); }catch(e){} }
+
+/* ── names, months and days (all in India time) ── */
+const ohTag = off => off === 0 ? "A" : off > 0 ? "Ap" + off : "Am" + (-off);
+const ohTagWord = off => off === 0 ? "ATM" : off > 0 ? "ATM+" + off : "ATM−" + (-off);
+const ohKey = (S, side, ym) => S.und + "." + S.flag[0] + S.code + "." + side + "." + ohTag(S.off) + "." + S.iv + "." + ym;
+const ohP2 = n => (n < 10 ? "0" : "") + n;
+function ohYmd(sec){ const d = new Date((sec + OPH_IST)*1000); return d.getUTCFullYear() + "-" + ohP2(d.getUTCMonth() + 1) + "-" + ohP2(d.getUTCDate()); }
+const ohYm = sec => ohYmd(sec).slice(0, 7);
+const ohDaySec = ymd => Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10))/1000 - OPH_IST;      // the start of that India day, as a UTC second
+function ohNextYm(ym){ let y = +ym.slice(0, 4), m = +ym.slice(5, 7) + 1; if(m > 12){ m = 1; y++; } return y + "-" + ohP2(m); }
+function ohMonths(fromSec, toSec){ const out = []; let ym = ohYm(fromSec); const end = ohYm(Math.max(fromSec, toSec - 1)); for(let i = 0; i < 80 && ym <= end; i++){ out.push(ym); ym = ohNextYm(ym); } return out; }
+function ohMonthFull(ym, nowSec){ return nowSec >= ohDaySec(ohNextYm(ym) + "-01") + 86400; }      // the month is over, and so is the first day after it (the last day's candles are final)
+function ohAddDays(ymd, n){ const d = new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)) + n*864e5); return d.getUTCFullYear() + "-" + ohP2(d.getUTCMonth() + 1) + "-" + ohP2(d.getUTCDate()); }
+function ohWeekday(ymd){ return new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10))).getUTCDay(); }
+function ohRangeSec(nowSec){                                             // [from, to) of the chosen range, in UTC seconds
+  if(OPH.range === "X" && /^\d{4}-\d\d-\d\d$/.test(OPH.from) && /^\d{4}-\d\d-\d\d$/.test(OPH.to) && OPH.from <= OPH.to) return [ohDaySec(OPH.from), Math.min(nowSec + 60, ohDaySec(OPH.to) + 86400)];
+  const r = OPH_RANGE.find(x => x[0] === OPH.range) || OPH_RANGE[2]; const today = ohDaySec(ohYmd(nowSec)); return [Math.max(today - (r[1] - 1)*86400 - (r[1] === 1 && ohWeekday(ohYmd(nowSec)) % 6 === 0 ? 2*86400 : 0), nowSec - 5*366*86400), nowSec + 60];
+}
+
+/* ── Dhan's answer → one piece (ten columns) ── */
+function ohShift(ts){                                                    // Dhan's stamps are read as real UTC seconds unless they only make sense as India wall-clock time
+  let a = 0, b = 0; const n = Math.min(ts.length, 60);
+  for(let i = 0; i < n; i++){ const t = +ts[i]; if(!isFinite(t)) continue; const mA = (((t + OPH_IST) % 86400) + 86400) % 86400/60, mB = ((t % 86400) + 86400) % 86400/60; if(mA >= 555 && mA <= 930) a++; if(mB >= 555 && mB <= 930) b++; }
+  return b > a ? OPH_IST : 0;
+}
+function ohParse(resp, side){
+  const D = resp && resp.data && typeof resp.data === "object" ? resp.data : resp || {}; let d = side === "P" ? (D.pe || D.PE || D.ce) : (D.ce || D.CE || D.pe); if(!d || !Array.isArray(d.timestamp)) d = D && Array.isArray(D.timestamp) ? D : null;
+  const out = {}; for(const c of OPH_COLS) out[c] = []; if(!d) return out;
+  const sh = ohShift(d.timestamp), src = {o:d.open, h:d.high, l:d.low, c:d.close, v:d.volume, iv:d.iv, oi:d.oi || d.open_interest, sp:d.spot, k:d.strike}, n = d.timestamp.length, rows = [];
+  const num = (a, i) => { if(!Array.isArray(a) || a[i] == null) return null; const x = +a[i]; return isFinite(x) ? x : null; };
+  for(let i = 0; i < n; i++){ const t = Math.round(+d.timestamp[i]) - sh; if(!isFinite(t) || t <= 0) continue; const c = num(src.c, i); if(c == null) continue; rows.push([t, i]); }
+  rows.sort((x, y) => x[0] - y[0]); let last = -1;
+  for(const [t, i] of rows){ if(t === last) continue; last = t; out.t.push(t); for(const c of OPH_COLS) if(c !== "t") out[c].push(num(src[c], i)); }
+  return out;
+}
+function ohCut(p, fromSec, toSec){ const out = {}; for(const c of OPH_COLS) out[c] = []; for(let i = 0; i < p.t.length; i++){ if(p.t[i] < fromSec || p.t[i] >= toSec) continue; for(const c of OPH_COLS) out[c].push(p[c][i]); } return out; }
+function ohJoin(list){ const out = {}; for(const c of OPH_COLS) out[c] = []; let last = -1; for(const p of list){ if(!p || !p.t) continue; for(let i = 0; i < p.t.length; i++){ if(p.t[i] <= last) continue; last = p.t[i]; for(const c of OPH_COLS) out[c].push(p[c] ? p[c][i] : null); } } return out; }
+
+/* ── the series in use, and its number at Dhan ── */
+function ohSeries(){ const stock = OPH.und === "STK" && OPH.stk; return {und:stock ? OPH.stk.sym : OPH.und, flag:OPH.flag, code:+OPH.code, off:+OPH.off, iv:String(OPH.iv), stock:!!stock}; }
+async function ohIds(S){                                                 // {sid, seg, ins} for Dhan's request
+  if(S.stock) return {sid:String(OPH.stk.id), seg:"NSE_FNO", ins:"OPTSTK"};
+  const u = OX_U[S.und]; if(!u) throw new Error("Unknown market " + S.und); const R = await oxResolve(S.und); return {sid:String(R.ids[0]), seg:u.ex === "BSE" ? "BSE_FNO" : "NSE_FNO", ins:"OPTIDX"};
+}
+function ohBody(S, ids, side, from, to, variant){
+  const b = {exchangeSegment:ids.seg, interval:S.iv, securityId:ids.sid, instrument:ids.ins, expiryFlag:S.flag, expiryCode:String(S.code), strike:S.off === 0 ? "ATM" : "ATM" + (S.off > 0 ? "+" : "-") + Math.abs(S.off), drvOptionType:side === "P" ? "PUT" : "CALL",
+    requiredData:["open", "high", "low", "close", "iv", "volume", "strike", "oi", "spot"], fromDate:from, toDate:to};
+  if(variant === 1){ b.securityId = +ids.sid; b.expiryCode = +S.code; }      // the form Dhan's older documentation shows: numbers
+  if(variant === 2){ b.securityId = +ids.sid; b.expiryCode = +S.code; b.interval = +S.iv; }
+  return b;
+}
+const ohNoData = e => !!e && !e.auth && !e.rate && !e.net && (e.dh === "DH-907" || /no data|not found|no record/i.test(String(e.message || "")));
+async function ohCall(S, ids, side, from, to){                          // one request; Dhan's two ways of writing the numbers are both tried once and the working one is remembered
+  let lastErr = null;
+  for(let k = 0; k < 3; k++){ const v = (OPH.variant + k) % 3;
+    for(let tryN = 0; tryN < 4; tryN++){
+      try{ const r = await dhPost("/charts/rollingoption", ohBody(S, ids, side, from, to, v), "data"); OPH.variant = v; return ohParse(r, side); }
+      catch(e){ lastErr = e; if(e && e.rate && tryN < 3){ await dhSleep(1500*(tryN + 1)); continue; } if(ohNoData(e)){ OPH.variant = v; return ohParse(null, side); } break; }
+    }
+    if(!(lastErr && lastErr.dh === "DH-905")) break;                       // only "bad parameter" is worth asking again in the other form
+  }
+  throw lastErr;
+}
+async function ohFetchMonth(S, ids, side, ym, nowSec, byDay){            // a whole month from Dhan, as one piece
+  const m0 = ym + "-01", m1 = ohNextYm(ym) + "-01", today = ohYmd(nowSec), parts = [], day = byDay || OPH.dayWin; let wins;
+  if(day){ wins = []; for(let d = m0; d < m1 && d <= today; d = ohAddDays(d, 1)){ const wd = ohWeekday(d); if(wd !== 0 && wd !== 6) wins.push([d, ohAddDays(d, 1)]); } }
+  else wins = [[m0, ym + "-16"], [ym + "-16", m1]].filter(w => w[0] <= today);
+  for(const w of wins){
+    try{ parts.push(await ohCall(S, ids, side, w[0], w[1])); if(byDay) OPH.dayWin = true; }      // Dhan took a single day where it refused two weeks: one day at a time from here on
+    catch(e){ if(e && e.dh === "DH-905" && !day){ try{ return await ohFetchMonth(S, ids, side, ym, nowSec, true); }catch(e2){ if(e2 && e2.dh !== "DH-905") throw e2; }
+        throw Object.assign(e, {message:"Dhan does not have this series (it refused the request as a bad parameter). Strikes beyond ATM±3 exist only for the nearest index expiry, weekly expiries only for some indices, and stock options only as monthly."}); } throw e; }
+    if(OPH.stop) throw Object.assign(new Error("stopped"), {stopped:true});
+  }
+  const p = ohCut(ohJoin(parts.sort((a, b) => (a.t[0] || 0) - (b.t[0] || 0))), ohDaySec(m0), ohDaySec(m1)); p.full = ohMonthFull(ym, nowSec); p.n = p.t.length; p.at = Date.now(); return p;
+}
+
+/* ── the Mac's archive ── */
+async function ohSrvGet(keys){ const out = {}; if(OPH.srvOld || !/^https?:/.test(location.protocol)) return out;
+  for(let i = 0; i < keys.length; i += 12){ try{ const r = await fetch(location.origin + "/rec/oh/get?k=" + encodeURIComponent(keys.slice(i, i + 12).join(",")), {cache:"no-store", headers:bfHdr()}); if(r.status === 404){ OPH.srvOld = true; return out; } if(!r.ok) continue; const j = await r.json(); if(j && j.d) for(const k in j.d) if(j.d[k] && Array.isArray(j.d[k].t)) out[k] = j.d[k]; }catch(e){} }
+  return out; }
+async function ohSrvPut(key, p){ if(OPH.srvOld || window.__role === "guest" || !/^https?:/.test(location.protocol)) return false;
+  try{ const d = {full:!!p.full}; for(const c of OPH_COLS) d[c] = p[c]; const r = await fetch(location.origin + "/rec/oh/put", {method:"POST", headers:bfHdr(), body:JSON.stringify({k:key, d})}); if(r.status === 404){ OPH.srvOld = true; return false; } return r.ok; }catch(e){ return false; } }
+async function ohStat(force){ if(!force && OPH.stat && Date.now() - OPH.statAt < 20000) return OPH.stat; OPH.statAt = Date.now();
+  try{ const r = await fetch(location.origin + "/rec/oh/stat", {cache:"no-store", headers:bfHdr()}); if(r.status === 404){ OPH.srvOld = true; OPH.stat = {old:true}; } else if(!r.ok){ let j = {}; try{ j = await r.json(); }catch(e){} OPH.stat = {err:String(j.error || ("the Mac answered " + r.status)).slice(0, 120)}; } else OPH.stat = await r.json(); }catch(e){ OPH.stat = {err:String((e && e.message) || e).slice(0, 120)}; }
+  return OPH.stat; }
+function ohMemPut(k, p){ OPH.mem.delete(k); OPH.mem.set(k, p); let rows = 0; for(const v of OPH.mem.values()) rows += v.t ? v.t.length : 0; const cap = ohRowCap()*3; for(const key of OPH.mem.keys()){ if(rows <= cap || OPH.mem.size <= 4) break; const v = OPH.mem.get(key); rows -= v.t ? v.t.length : 0; OPH.mem.delete(key); } }      // what the page keeps in memory is limited: the oldest pieces go first (they are on the Mac anyway)
+function ohRowCap(){ try{ return innerWidth < 700 || (window.matchMedia && matchMedia("(pointer:coarse)").matches) ? 110000 : 260000; }catch(e){ return 260000; } }      // candles per side one chart may hold: less on a phone or tablet
+function ohRowsEst(fromSec, toSec, iv){ return Math.ceil((toSec - fromSec)/86400*5/7*375/(+iv || 1)); }
+const ohFresh = (p, nowMs) => !!p && (p.full || nowMs - (p.at || 0) < 6*60e3);
+const ohCanFetch = () => bqReady() && window.__role !== "guest";
+
+/* one side of a series over [from, to): memory, then the Mac, then Dhan */
+async function ohLoadSide(S, side, fromSec, toSec, onStep, opt){
+  const nowSec = Math.floor(Date.now()/1000), months = ohMonths(fromSec, toSec), keys = months.map(ym => ohKey(S, side, ym)), need = [], pieces = {}, miss = [];
+  for(let i = 0; i < months.length; i++){ const p = OPH.mem.get(keys[i]); if(ohFresh(p, Date.now())) pieces[keys[i]] = p; else need.push(i); }
+  if(need.length){ const got = await ohSrvGet(need.map(i => keys[i])); for(const i of need){ const p = got[keys[i]]; if(p){ if(!(opt && opt.noMem)) ohMemPut(keys[i], p); pieces[keys[i]] = p; } } }
+  let ids = null;
+  for(let i = 0; i < months.length; i++){ const k = keys[i], have = pieces[k];
+    if(ohFresh(have, Date.now())){ if(onStep) onStep(1, 0); continue; }
+    if(!ohCanFetch()){ if(!have) miss.push(months[i]); if(onStep) onStep(1, 0); continue; }
+    try{ if(!ids) ids = await ohIds(S); const p = await ohFetchMonth(S, ids, side, months[i], nowSec); pieces[k] = p; if(!(opt && opt.noMem)) ohMemPut(k, p); ohSrvPut(k, p).then(ok => { if(ok) OPH.statAt = 0; }); if(onStep) onStep(1, 1); }
+    catch(e){ if(have){ pieces[k] = have; if(onStep) onStep(1, 0); if(e && e.stopped) throw e; OPH.warn = "Dhan could not be asked for the newest candles (" + String((e && e.message) || e).slice(0, 90) + "), so the last stored ones are shown."; } else throw e; }
+    if(OPH.stop) throw Object.assign(new Error("stopped"), {stopped:true});
+  }
+  const out = ohCut(ohJoin(keys.map(k => pieces[k])), fromSec, toSec); out.miss = miss; return out;
+}
+
+/* ── numbers for the studies ── */
+function ohDaily(p){                                                     // one row per India day: the last candle's close, IV, OI, spot and strike; the day's first open; high, low, volume
+  const out = []; let cur = null;
+  for(let i = 0; i < p.t.length; i++){ const d = ohYmd(p.t[i]); if(!cur || cur.d !== d){ cur = {d, t:p.t[i], o:p.o[i] != null ? p.o[i] : p.c[i], h:-Infinity, l:Infinity, v:0}; out.push(cur); }
+    if(p.h[i] != null) cur.h = Math.max(cur.h, p.h[i]); if(p.l[i] != null) cur.l = Math.min(cur.l, p.l[i]); cur.v += p.v[i] || 0; cur.c = p.c[i]; if(p.iv[i] != null && p.iv[i] > 0) cur.iv = p.iv[i]; if(p.oi[i] != null) cur.oi = p.oi[i]; if(p.sp[i] != null) cur.sp = p.sp[i]; if(p.k[i] != null) cur.k = p.k[i]; }
+  for(const r of out){ if(!isFinite(r.h)) r.h = r.c; if(!isFinite(r.l)) r.l = r.c; } return out;
+}
+function ohStraddleDays(C, P){                                           // days on which both the call and the put have a close: the straddle (call + put) at the open and at the close
+  const pm = new Map(P.map(r => [r.d, r])), out = []; for(const c of C){ const p = pm.get(c.d); if(!p || c.c == null || p.c == null || !(c.c + p.c > 0)) continue; out.push({d:c.d, t:c.t, open:(c.o || c.c) + (p.o || p.c), close:c.c + p.c, call:c.c, put:p.c, sp:c.sp || p.sp || 0, iv:c.iv && p.iv ? (c.iv + p.iv)/2 : (c.iv || p.iv || null)}); } return out;
+}
+function ohExpiryDays(days, flag){                                       // the days on which the nearest expiry ended: the straddle is worth little at the close and far more at the next open (the series moved on to the next expiry)
+  const out = [], minGap = flag === "MONTH" ? 12 : 3; let last = -99;
+  for(let i = 0; i < days.length - 1; i++){ const a = days[i], b = days[i + 1]; if(i - last < minGap) continue; if(b.open > a.close*1.8 && b.open - a.close > 0.0015*(a.sp || b.sp || 0)){ out.push(i); last = i; } }
+  return out;
+}
+function ohDecay(days, flag){                                            // per number of trading days left: the average straddle as a share of spot, and of call and put
+  const ex = ohExpiryDays(days, flag), by = new Map(), maxD = flag === "MONTH" ? 22 : 6; let cycles = 0;
+  for(let e = 0; e < ex.length; e++){ const end = ex[e], start = e ? ex[e - 1] + 1 : Math.max(0, end - maxD); if(end - start < (flag === "MONTH" ? 8 : 2)) continue; cycles++;
+    for(let i = Math.max(start, end - maxD); i <= end; i++){ const r = days[i], dte = end - i; if(!(r.sp > 0)) continue; let b = by.get(dte); if(!b){ b = {dte, n:0, s:0, c:0, p:0, list:[]}; by.set(dte, b); } const pct = r.close/r.sp*100; b.n++; b.s += pct; b.c += r.call/r.sp*100; b.p += r.put/r.sp*100; b.list.push(pct); } }
+  const rows = [...by.values()].sort((a, b) => b.dte - a.dte).map(b => { const l = b.list.slice().sort((x, y) => x - y); return {dte:b.dte, n:b.n, avg:b.s/b.n, call:b.c/b.n, put:b.p/b.n, med:l.length % 2 ? l[(l.length - 1)/2] : (l[l.length/2 - 1] + l[l.length/2])/2}; });
+  return {rows, cycles, expiries:ex.map(i => days[i].d)};
+}
+function ohRank(vals){                                                   // where the last value stands in the list: rank between low and high (0 to 100), and the share of values at or below it
+  const v = vals.filter(x => x != null && isFinite(x) && x > 0); if(v.length < 2) return null; const cur = v[v.length - 1], lo = Math.min(...v), hi = Math.max(...v);
+  return {cur, lo, hi, n:v.length, rank:hi > lo ? (cur - lo)/(hi - lo)*100 : 50, pct:v.filter(x => x <= cur).length/v.length*100};
+}
+function ohCsv(D){                                                       // the loaded series as a spreadsheet file
+  const sides = D.sides, head = ["time_IST"]; for(const s of sides) for(const c of ["open", "high", "low", "close", "volume", "oi", "iv", "spot", "strike"]) head.push((s === "C" ? "call_" : "put_") + c);
+  const ts = new Set(); for(const s of sides) for(const t of D[s].t) ts.add(t); const all = [...ts].sort((a, b) => a - b), idx = {}; for(const s of sides){ idx[s] = new Map(); D[s].t.forEach((t, i) => idx[s].set(t, i)); }
+  const lines = [head.join(",")], f = x => x == null ? "" : String(x);
+  for(const t of all){ const d = new Date((t + OPH_IST)*1000), row = [d.getUTCFullYear() + "-" + ohP2(d.getUTCMonth() + 1) + "-" + ohP2(d.getUTCDate()) + " " + ohP2(d.getUTCHours()) + ":" + ohP2(d.getUTCMinutes())];
+    for(const s of sides){ const i = idx[s].get(t), p = D[s]; for(const c of ["o", "h", "l", "c", "v", "oi", "iv", "sp", "k"]) row.push(i == null ? "" : f(p[c][i])); } lines.push(row.join(",")); }
+  return lines.join("\n") + "\n";
+}
+
+/* ── loading what the page shows ── */
+const ohSidesOf = side => side === "C" ? ["C"] : side === "P" ? ["P"] : ["C", "P"];
+function ohWantKey(){ const S = ohSeries(), r = ohRangeSec(Math.floor(Date.now()/60000)*60); return [S.und, S.flag, S.code, S.off, S.iv, OPH.side, ohYmd(r[0]), OPH.range === "X" ? OPH.to : OPH.range, OPH.tab === "decay" || OPH.tab === "ivh" ? OPH.tab : "main"].join("|"); }
+function ohRedraw(){ try{ if(window.__hubReady && HUB.open && HUB.page === "oh"){ HUB.last = ""; hubRender(true); } }catch(e){} }
+async function ohLoad(force){
+  if(OPH.busy || OPH.bulk) return; const key = ohWantKey(); if(!force && OPH.key === key && (OPH.data || OPH.err)) return;
+  OPH.busy = true; OPH.stop = false; OPH.stopped = false; OPH.err = ""; OPH.warn = ""; OPH.prog = {done:0, total:0, dhan:0}; const S = ohSeries(), nowSec = Math.floor(Date.now()/1000);
+  try{
+    const study = OPH.tab === "decay" || OPH.tab === "ivh"; let from, to; [from, to] = ohRangeSec(nowSec);
+    const S2 = study ? Object.assign({}, S, {off:0, iv:"60"}) : S, sides = study ? ["C", "P"] : ohSidesOf(OPH.side);
+    if(study){ const min = (OPH.tab === "ivh" ? 366 : 183)*86400; if(to - from < min) from = to - min; }      // a study needs many expiries: at least six months, and a year for the IV rank
+    if(!study){ const est = ohRowsEst(from, to, S2.iv), cap = ohRowCap(); if(est > cap) throw new Error("That is about " + est.toLocaleString("en-IN") + " candles for each side, more than this " + (cap < 200000 ? "phone or tablet" : "browser") + " should hold in one chart (" + cap.toLocaleString("en-IN") + "). Choose a larger candle or fewer dates: for example 5-minute candles for 5 years, or 1-minute candles for " + (cap < 200000 ? "1 year" : "2 years") + ". The Archive tab can still download the whole set to the Mac."); }
+    OPH.prog.total = ohMonths(from, to).length*sides.length; ohRedraw();
+    const D = {sides, S:S2, from, to, at:Date.now(), miss:[]};
+    for(const s of sides){ D[s] = await ohLoadSide(S2, s, from, to, (d, dh) => { OPH.prog.done += d; OPH.prog.dhan += dh; if(dh || OPH.prog.done % 4 === 0) ohRedraw(); }); for(const m of D[s].miss || []) if(D.miss.indexOf(m) < 0) D.miss.push(m); }
+    if(study){ const days = ohStraddleDays(ohDaily(D.C), ohDaily(D.P)); if(OPH.tab === "decay") OPH.study = {key, S:S2, days, res:ohDecay(days, S2.flag), miss:D.miss, from, to}; else OPH.ivd = {key, S:S2, days, miss:D.miss, from, to}; }
+    else OPH.data = D;
+    OPH.key = key;
+  }catch(e){ if(!(e && e.stopped)){ OPH.err = String((e && e.message) || e).slice(0, 220); OPH.key = key; } else { OPH.key = key; OPH.stopped = true; } }
+  OPH.busy = false; OPH.prog = null; ohRedraw();
+}
+
+/* ── drawing: stacked panels over one time axis (candles are placed side by side, so nights and weekends take no room) ── */
+const ohNum = (x, d) => x == null || !isFinite(x) ? "–" : Math.abs(x) >= 1e7 ? (x/1e7).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2}) + " Cr" : Math.abs(x) >= 1e5 ? (x/1e5).toFixed(2) + " L" : x.toLocaleString("en-IN", {minimumFractionDigits:d == null ? 2 : d, maximumFractionDigits:d == null ? 2 : d});
+const ohInt = x => ohNum(x, 0);
+function ohWhen(sec, long){ const d = new Date((sec + OPH_IST)*1000), mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]; return d.getUTCDate() + " " + mon + (long ? " " + d.getUTCFullYear() : "") + (long === 2 ? "" : " " + ohP2(d.getUTCHours()) + ":" + ohP2(d.getUTCMinutes())); }
+function ohPlotHtml(P){                                                  // P = {x:[sec], panels:[{title, h, series:[{name, y:[], cls, axis:"l"|"r", kind:"line"|"bar", dash}], fmt, fmtR}]}
+  const w = Math.max(300, Math.round(HUB.bw || 900)), L = 54, R = P.panels.some(p => p.series.some(s => s.axis === "r")) ? 54 : 12, n = P.x.length, pw = w - L - R; let y0 = 6, g = "", H = 0;
+  const X = i => L + (n <= 1 ? pw/2 : (i + .5)/n*pw), step = Math.max(1, Math.ceil(n/Math.max(200, pw*1.5)));
+  P.geo = {w, L, R, pw, n, tops:[]};
+  for(const p of P.panels){ const ph = p.h || 150; y0 += 16; P.geo.tops.push([y0, ph]);
+    for(const ax of ["l", "r"]){ const ss = p.series.filter(s => (s.axis || "l") === ax); if(!ss.length) continue; let lo = Infinity, hi = -Infinity;
+      for(const s of ss){ if(s.kind === "bar"){ s._b = []; for(let i = 0; i < n; i += step){ let v = 0; for(let j = i; j < Math.min(n, i + step); j++) v += s.y[j] || 0; s._b.push([i, v]); if(v > hi) hi = v; if(v < lo) lo = v; } continue; }
+        for(const v of s.y){ if(v == null || !isFinite(v)) continue; if(v < lo) lo = v; if(v > hi) hi = v; } }
+      if(!isFinite(lo)){ lo = 0; hi = 1; } if(ss.some(s => s.kind === "bar")) lo = Math.min(0, lo); if(hi === lo){ hi += Math.abs(hi)*.05 + 1; lo -= Math.abs(lo)*.05; } const pad = (hi - lo)*.06, pos = lo >= 0; if(!ss.some(s => s.kind === "bar")) lo -= pad; if(pos && lo < 0) lo = 0; hi += pad;
+      const Y = v => y0 + ph - (v - lo)/(hi - lo)*ph, fmt = ax === "l" ? (p.fmt || ohNum) : (p.fmtR || ohNum);
+      for(let i = 0; i <= 3; i++){ const v = lo + (hi - lo)*i/3, y = Y(v); if(ax === "l") g += "<line class='gl' x1='" + L + "' x2='" + (w - R) + "' y1='" + y.toFixed(1) + "' y2='" + y.toFixed(1) + "'/>"; g += "<text x='" + (ax === "l" ? L - 5 : w - R + 5) + "' y='" + (y + 3).toFixed(1) + "' text-anchor='" + (ax === "l" ? "end" : "start") + "'>" + fmt(v) + "</text>"; }
+      for(const s of ss){
+        if(s.kind === "bar"){ const bw = Math.max(1, pw/Math.ceil(n/step) - 1); let d = ""; for(const [i, v] of s._b){ if(!(v > 0)) continue; const y = Y(v); d += "M" + (X(Math.min(n - 1, i + (step - 1)/2)) - bw/2).toFixed(1) + " " + (y0 + ph).toFixed(1) + "V" + y.toFixed(1) + "h" + bw.toFixed(1) + "V" + (y0 + ph).toFixed(1) + "z"; } g += "<path class='ohB " + (s.cls || "") + "' d='" + d + "'/>"; continue; }
+        let d = "", pen = false;
+        for(let i = 0; i < n; i += step){ let mn = Infinity, mx = -Infinity, first = null, last = null; for(let j = i; j < Math.min(n, i + step); j++){ const v = s.y[j]; if(v == null || !isFinite(v)) continue; if(first == null) first = v; last = v; if(v < mn) mn = v; if(v > mx) mx = v; }
+          if(first == null){ pen = false; continue; } const x = X(Math.min(n - 1, i + (step - 1)/2)).toFixed(1); d += (pen ? "L" : "M") + x + " " + Y(first).toFixed(1); if(step > 1){ d += "L" + x + " " + Y(mn).toFixed(1) + "L" + x + " " + Y(mx).toFixed(1) + "L" + x + " " + Y(last).toFixed(1); } pen = true; }
+        g += "<path class='ohL " + (s.cls || "") + (s.dash ? " dash" : "") + "' d='" + d + "'/>"; } }
+    g += "<text class='fg' x='" + L + "' y='" + (y0 - 5) + "'>" + escH(p.title) + "</text>"; y0 += ph + 8; }
+  H = y0 + 6; let lastLab = "", ticks = ""; const every = Math.max(1, Math.round(n/(w < 560 ? 4 : 8)));
+  for(let i = 0; i < n; i += every){ const lab = ohWhen(P.x[i], false).replace(/ \d\d:\d\d$/, m => P.span < 4*86400 ? m : ""); if(lab === lastLab) continue; lastLab = lab; ticks += "<text x='" + X(i).toFixed(1) + "' y='" + (H + 6) + "' text-anchor='middle'>" + lab + "</text>"; }
+  return "<svg class='hbSvg ohSvg' viewBox='0 0 " + w + " " + (H + 12) + "' width='" + w + "' height='" + (H + 12) + "' style='max-width:100%;touch-action:pan-y'>" + g + ticks + "<line class='ohX' x1='0' x2='0' y1='6' y2='" + (H - 6) + "' visibility='hidden'/></svg>";
+}
+function ohReadout(i){                                                   // the line under the pointer and the figures of that candle
+  const P = OPH.plot; if(!P || !(i >= 0) || i >= P.x.length) return ""; let h = "<b>" + ohWhen(P.x[i], true) + "</b>";
+  for(const p of P.panels) for(const s of p.series){ const v = s.y[i]; if(v == null) continue; h += " <span class='" + (s.cls || "") + "'>" + escH(s.name) + " <b>" + ((s.axis === "r" ? p.fmtR : p.fmt) || ohNum)(v) + "</b></span>"; } return h;
+}
+
+/* ── the page ── */
+function ohHead(){ return "<div class='bqHead'><div><h2>Option history</h2><span>Expired-options candles from Dhan: premium, IV, open interest and volume of a strike that follows the money, up to five years back</span></div></div>"; }
+function ohMarketName(){ return OPH.und === "STK" && OPH.stk ? OPH.stk.sym : (OX_U[OPH.und] ? oxLab(OPH.und) : OPH.und); }
+function ohControls(){
+  const idx = OPH_IDX.map(k => [k, oxLab(k)]).concat([["STK", OPH.stk ? OPH.stk.sym : "Stock…"]]);
+  let h = "<div class='hbRow ohCt'>" + hbP("ohu", idx, OPH.und) + (OPH.und === "STK" ? "<span class='ohIn'><input id='ohStk' type='text' placeholder='NSE symbol, e.g. RELIANCE' value='" + escH(OPH.stkQ || (OPH.stk ? OPH.stk.sym : "")) + "' maxlength='20' autocomplete='off' spellcheck='false'><button class='hbBtn' data-ohstk='1'>Use</button></span>" : "") + "</div>";
+  h += "<div class='hbRow ohCt'>" + hbP("ohf", [["WEEK", "Weekly"], ["MONTH", "Monthly"]], OPH.flag) + hbP("ohc", [[1, "Nearest expiry"], [2, "Next"], [3, "Far"]], OPH.code) +
+    "<span class='hbP ohStep'><button data-ohk='-1' aria-label='One strike lower'>−</button><button data-ohk='0' class='on' title='The strike, counted from the money. Tap to go back to ATM'>" + ohTagWord(OPH.off) + "</button><button data-ohk='1' aria-label='One strike higher'>+</button></span>" +
+    hbP("ohs", [["C", "Call"], ["P", "Put"], ["B", "Both"], ["S", "Straddle"]], OPH.side) + "</div>";
+  h += "<div class='hbRow ohCt'>" + hbP("ohi", OPH_IV, OPH.iv) + hbP("ohr", OPH_RANGE.map(r => [r[0], r[0]]).concat([["X", "Dates"]]), OPH.range) +
+    (OPH.range === "X" ? "<span class='ohIn'><input id='ohFrom' type='date' value='" + escH(OPH.fromQ || OPH.from) + "' aria-label='From'><input id='ohTo' type='date' value='" + escH(OPH.toQ || OPH.to) + "' aria-label='To'><button class='hbBtn' data-ohdates='1'>Show</button></span>" : "") + "</div>";
+  return h + "<div class='hbRow ohCt'>" + hbP("oht", OPH_TABS, OPH.tab) + "</div>";
+}
+function ohProg(){ const p = OPH.prog; if(!OPH.busy || !p) return ""; const pc = p.total ? Math.round(p.done/p.total*100) : 0;
+  return "<div class='hbN'>Loading " + escH(ohMarketName()) + ": month " + Math.min(p.total, p.done + 1) + " of " + p.total + (p.dhan ? " · " + p.dhan + " fetched from Dhan, the rest from the Mac" : "") + " <button class='hbBtn' data-ohstop='1'>Stop</button><div class='ohBar'><i style='width:" + pc + "%'></i></div></div>"; }
+function ohNotes(miss){ let h = "";
+  if(OPH.err) h += "<div class='hbN warn'>" + (/^That is about/.test(OPH.err) ? "" : "Dhan: ") + escH(OPH.err) + " <button class='hbBtn' data-ohref='1'>Try again</button></div>";
+  if(OPH.warn) h += "<div class='hbN warn'>" + escH(OPH.warn) + "</div>";
+  if(miss && miss.length) h += "<div class='hbN warn'>" + miss.length + " month" + (miss.length > 1 ? "s are" : " is") + " not in the Mac's archive yet (" + escH(miss.slice(0, 4).join(", ")) + (miss.length > 4 ? "…" : "") + "). " + (window.__role === "guest" ? "Only the owner's sign-in can fetch them from Dhan." : "They are fetched from Dhan once your Dhan connection is on.") + "</div>";
+  return h; }
+function ohSeriesWord(S){ return (S.flag === "WEEK" ? "weekly" : "monthly") + " " + ["", "nearest", "next", "far"][S.code] + " expiry"; }
+function ohChartTab(){
+  const D = OPH.data; if(!D) return OPH.busy ? "" : hbN("Choose a series above."); const sides = D.sides, both = sides.length === 2, strad = OPH.side === "S";
+  const base = both ? (D.C.t.length >= D.P.t.length ? D.C : D.P) : D[sides[0]], n = base.t.length; if(!n) return ohNotes(D.miss) + hbEmpty("Dhan has no candles for this series in the chosen dates.<br>Weekly options exist only for some indices and years, strikes beyond ATM±3 only for the nearest index expiry, and stock options have monthly expiries only.");
+  const al = s => { if(D[s] === base) return D[s]; const m = new Map(D[s].t.map((t, i) => [t, i])), o = {}; for(const c of OPH_COLS) o[c] = base.t.map(t => { const i = m.get(t); return i == null ? null : D[s][c][i]; }); return o; };
+  const C = sides.indexOf("C") >= 0 ? al("C") : null, Pp = sides.indexOf("P") >= 0 ? al("P") : null, one = C || Pp;
+  const add = (a, b) => a.map((v, i) => v != null && b[i] != null ? v + b[i] : null), avg = (a, b) => a.map((v, i) => v != null && b[i] != null ? (v + b[i])/2 : (v != null ? v : b[i]));
+  const sp = base.sp, kk = base.k, panels = [];
+  if(strad && C && Pp) panels.push({title:"Straddle (call + put) · spot on the right", h:190, series:[{name:"Straddle", y:add(C.c, Pp.c), cls:"sA"}, {name:"Spot", y:sp, cls:"sS", axis:"r"}], fmtR:ohInt});
+  else panels.push({title:"Premium" + (both ? " · call and put" : "") + " · spot and strike on the right", h:190, series:[].concat(C ? [{name:"Call", y:C.c, cls:"su"}] : [], Pp ? [{name:"Put", y:Pp.c, cls:"sd"}] : [], [{name:"Spot", y:sp, cls:"sS", axis:"r"}, {name:"Strike", y:kk, cls:"sK", axis:"r", dash:true}]), fmtR:ohInt});
+  panels.push({title:"Implied volatility %", h:110, series:strad && C && Pp ? [{name:"IV", y:avg(C.iv, Pp.iv), cls:"sA"}] : [].concat(C ? [{name:"Call IV", y:C.iv, cls:"su"}] : [], Pp ? [{name:"Put IV", y:Pp.iv, cls:"sd"}] : [])});
+  panels.push({title:"Open interest", h:110, series:[].concat(C ? [{name:"Call OI", y:C.oi, cls:"su"}] : [], Pp ? [{name:"Put OI", y:Pp.oi, cls:"sd"}] : []), fmt:ohInt});
+  panels.push({title:"Volume", h:80, series:[{name:"Volume", y:both ? add(C.v.map(v => v || 0), Pp.v.map(v => v || 0)) : one.v, cls:"sV", kind:"bar"}], fmt:ohInt});
+  const P = OPH.plot = {x:base.t, panels, span:base.t[n - 1] - base.t[0]};
+  const px = strad && C && Pp ? add(C.c, Pp.c) : one.c, pv = px.filter(v => v != null), first = pv[0], last = pv[pv.length - 1], hi = Math.max(...pv), lo = Math.min(...pv), ivs = (strad && C && Pp ? avg(C.iv, Pp.iv) : one.iv).filter(v => v != null && v > 0);
+  const lastOf = a => { for(let i = a.length - 1; i >= 0; i--) if(a[i] != null) return a[i]; return null; };
+  let h = ohNotes(D.miss) + "<div class='hbGrid g4'>" +
+    hbK(strad ? "Straddle now" : both ? "Call now" : "Premium now", ohNum(last), (last >= first ? "+" : "") + ohNum(last - first) + " (" + (first ? ((last/first - 1)*100).toFixed(1) : "0") + "%) over the period", last >= first ? "up" : "dn") +
+    hbK("High / low", ohNum(hi) + " / " + ohNum(lo), "of the closes shown") +
+    hbK("IV now", ivs.length ? ivs[ivs.length - 1].toFixed(1) + "%" : "–", ivs.length ? "between " + Math.min(...ivs).toFixed(1) + "% and " + Math.max(...ivs).toFixed(1) + "% in the period" : "Dhan sent no IV here") +
+    hbK("Spot · strike", ohInt(lastOf(sp)) + " · " + ohInt(lastOf(kk)), n.toLocaleString("en-IN") + " candles · " + ohWhen(base.t[0], 2) + " to " + ohWhen(base.t[n - 1], 2)) + "</div>";
+  h += hbC(escH(ohMarketName()) + " · " + ohSeriesWord(D.S) + " · " + ohTagWord(D.S.off) + " · " + (OPH_IV.find(x => x[0] === D.S.iv) || ["", ""])[1], "<span id='ohRead' class='ohRead'>Point at the chart for the figures of one candle</span>", "<div class='ohWrap'>" + ohPlotHtml(P) + "</div>" +
+    "<div class='hbLeg ohLeg'>" + (C ? "<span><i class='su'></i>Call</span>" : "") + (Pp ? "<span><i class='sd'></i>Put</span>" : "") + "<span><i class='sS'></i>Spot</span><span><i class='sK'></i>Strike the series sits on</span></div>");
+  return h + hbN("The strike is not fixed: the series always sits " + (D.S.off === 0 ? "at the money" : Math.abs(D.S.off) + " strike" + (Math.abs(D.S.off) > 1 ? "s " : " ") + (D.S.off > 0 ? "above" : "below") + " the money") + ", so when the spot moves by a strike the series steps to the next strike (the dashed line), and when the expiry ends it moves on to the next expiry (the premium jumps up). That is how Dhan stores expired options. Candles are placed side by side: nights and weekends take no room.");
+}
+function ohDecayTab(){
+  const T = OPH.study; if(!T || T.key !== OPH.key) return OPH.busy ? "" : hbN("Working out the study…"); const R = T.res, wk = T.S.flag === "WEEK";
+  if(!R.rows.length || R.cycles < 2) return ohNotes(T.miss) + hbEmpty("Too few finished expiries in these dates to measure time decay (" + R.cycles + " found from " + T.days.length + " days with both a call and a put).<br>Choose a longer range (6M or more).");
+  const rows = R.rows.filter(r => r.n >= Math.max(2, Math.round(R.cycles*.5)) && r.dte <= (wk ? 5 : 21)), by = new Map(rows.map(r => [r.dte, r])), top = rows[0];
+  const w = Math.max(300, Math.round(HUB.bw || 900)), L = 46, Rr = 12, hh = 190, T0 = 14, ph = hh - T0 - 26, mx = Math.max(...rows.map(r => r.avg))*1.12, bw = (w - L - Rr)/rows.length; let g = "";
+  for(let i = 0; i <= 3; i++){ const v = mx*i/3, y = T0 + ph - v/mx*ph; g += "<line class='gl' x1='" + L + "' x2='" + (w - Rr) + "' y1='" + y.toFixed(1) + "' y2='" + y.toFixed(1) + "'/><text x='" + (L - 5) + "' y='" + (y + 3).toFixed(1) + "' text-anchor='end'>" + v.toFixed(2) + "%</text>"; }
+  rows.forEach((r, i) => { const x = L + i*bw + bw*.18, y = T0 + ph - r.avg/mx*ph; g += "<rect class='ohDb' x='" + x.toFixed(1) + "' y='" + y.toFixed(1) + "' width='" + (bw*.64).toFixed(1) + "' height='" + (T0 + ph - y).toFixed(1) + "' rx='3'/><text class='fg' x='" + (x + bw*.32).toFixed(1) + "' y='" + (y - 4).toFixed(1) + "' text-anchor='middle'>" + r.avg.toFixed(2) + "</text><text x='" + (x + bw*.32).toFixed(1) + "' y='" + (hh - 8) + "' text-anchor='middle'>" + (r.dte === 0 ? "expiry" : r.dte + "d") + "</text>"; });
+  const say = []; const two = d => { const a = by.get(d), b = by.get(d - 2); return a && b ? {d, a:a.avg, b:b.avg, lost:(1 - b.avg/a.avg)*100} : null; };
+  for(const d of (wk ? [4, 3, 2] : [10, 5, 3, 2])){ const x = two(d); if(x) say.push("<li>Bought with <b>" + d + " trading days</b> left and held two days: an at-the-money straddle was worth <b>" + x.a.toFixed(2) + "%</b> of the spot at the first close and <b>" + x.b.toFixed(2) + "%</b> two closes later, so time took about <b>" + x.lost.toFixed(0) + "%</b> of the premium when the price ended where it began.</li>"); }
+  const one = d => { const a = by.get(d), b = by.get(d - 1); return a && b ? (1 - b.avg/a.avg)*100 : null; }, fast = rows.map(r => [r.dte, one(r.dte)]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1])[0];
+  if(fast) say.push("<li>The fastest single day: from <b>" + fast[0] + "</b> to <b>" + (fast[0] - 1) + "</b> day" + (fast[0] - 1 === 1 ? "" : "s") + " left the straddle lost about <b>" + fast[1].toFixed(0) + "%</b> of its value.</li>");
+  let h = ohNotes(T.miss) + "<div class='hbGrid g4'>" + hbK("Expiries measured", String(R.cycles), ohWhen(T.days[0].t, 2) + " to " + ohWhen(T.days[T.days.length - 1].t, 2)) + hbK("Straddle with " + top.dte + " days left", top.avg.toFixed(2) + "%", "of the spot, average at the close") +
+    hbK("On expiry day", by.get(0) ? by.get(0).avg.toFixed(2) + "%" : "–", "what is left at the last close") + hbK("Series", escH(ohMarketName()), ohSeriesWord(T.S) + " · at the money") + "</div>";
+  h += hbC("What time takes from an at-the-money straddle", "average of " + R.cycles + " expiries", "<ul class='oaRd'>" + say.join("") + "</ul>");
+  h += hbC("Straddle price by trading days left", "% of the spot, average at the close", "<svg class='hbSvg' viewBox='0 0 " + w + " " + hh + "' width='" + w + "' height='" + hh + "' style='max-width:100%'>" + g + "</svg>");
+  h += hbC("The numbers", "each row: that many trading days before the expiry", "<div class='hbT ohT'><div class='hbR h'><b>Days left</b><span class='n'>Straddle % of spot</span><span class='n'>Median</span><span class='n'>Call %</span><span class='n'>Put %</span><span class='n'>Lost in the next day</span><span class='n'>Expiries</span></div>" +
+    rows.map(r => { const l = one(r.dte); return "<div class='hbR'><b>" + (r.dte === 0 ? "Expiry day" : r.dte) + "</b><span class='n'>" + r.avg.toFixed(2) + "</span><span class='n dim'>" + r.med.toFixed(2) + "</span><span class='n'>" + r.call.toFixed(2) + "</span><span class='n'>" + r.put.toFixed(2) + "</span><span class='n'>" + (l == null ? "–" : l.toFixed(0) + "%") + "</span><span class='n dim'>" + r.n + "</span></div>"; }).join("") + "</div>");
+  return h + hbN("How this is measured: for every trading day the last hourly candle's close of the at-the-money call and put of the " + ohSeriesWord(T.S) + " is added up and divided by the spot. An expiry is recognised where the straddle is nearly worthless at one close and far higher at the next open (the series has moved to the next expiry); the " + R.cycles + " found here ended on " + escH(R.expiries.slice(-4).join(", ")) + (R.expiries.length > 4 ? " and earlier" : "") + ". The at-the-money strike follows the spot, so the fall from one row to the next is what time alone took on average; a real position also gains or loses with the move of the price. Past averages, not a forecast.");
+}
+function ohIvTab(){
+  const T = OPH.ivd; if(!T || T.key !== OPH.key) return OPH.busy ? "" : hbN("Working out the history…"); const days = T.days.filter(d => d.iv > 0); if(days.length < 5) return ohNotes(T.miss) + hbEmpty("Dhan sent too few days with an implied volatility for this series.");
+  const yr = days.slice(-250), R = ohRank(yr.map(d => d.iv)), P = {x:days.map(d => d.t), panels:[{title:"At-the-money IV % at the close (call and put averaged) · spot on the right", h:200, series:[{name:"IV", y:days.map(d => d.iv), cls:"sA"}, {name:"Spot", y:days.map(d => d.sp), cls:"sS", axis:"r"}], fmtR:ohInt}], span:1e9}; OPH.plot = P;
+  const word = R.rank >= 70 ? "high: options are expensive against the last year" : R.rank <= 30 ? "low: options are cheap against the last year" : "in the middle of the last year's range";
+  let h = ohNotes(T.miss) + "<div class='hbGrid g4'>" + hbK("IV now", R.cur.toFixed(1) + "%", "last close in the data, " + ohWhen(days[days.length - 1].t, 2)) + hbK("IV rank", R.rank.toFixed(0), word, R.rank >= 70 ? "dn" : R.rank <= 30 ? "up" : "") + hbK("IV percentile", R.pct.toFixed(0) + "%", "of the last " + R.n + " days closed at or below today") + hbK("Low / high", R.lo.toFixed(1) + "% / " + R.hi.toFixed(1) + "%", "last " + R.n + " trading days") + "</div>";
+  h += hbC(escH(ohMarketName()) + " · " + ohSeriesWord(T.S) + " · at the money", "<span id='ohRead' class='ohRead'>Point at the chart for one day</span>", "<div class='ohWrap'>" + ohPlotHtml(P) + "</div>");
+  h += hbC("The last 15 days", "", "<div class='hbT ohT'><div class='hbR h'><b>Day</b><span class='n'>IV %</span><span class='n'>Straddle</span><span class='n'>% of spot</span><span class='n'>Spot</span></div>" + days.slice(-15).reverse().map(d => "<div class='hbR'><b>" + ohWhen(d.t, 2) + "</b><span class='n'>" + d.iv.toFixed(1) + "</span><span class='n'>" + ohNum(d.close) + "</span><span class='n'>" + (d.sp ? (d.close/d.sp*100).toFixed(2) : "–") + "</span><span class='n dim'>" + ohInt(d.sp) + "</span></div>").join("") + "</div>");
+  return h + hbN("This is the implied volatility of the at-the-money options of the " + ohSeriesWord(T.S) + ", as Dhan recorded it. Its time to expiry changes through the cycle (the nearest expiry has from a few weeks down to zero days left), so it is not the same figure as a constant 30-day volatility such as India VIX: just before an expiry it can jump. Rank and percentile use the last 250 trading days in the data.");
+}
+function ohTableTab(){
+  const D = OPH.data; if(!D) return OPH.busy ? "" : hbN("Choose a series above."); const s = D.sides[0], p = D[s], q = D.sides[1] ? D[D.sides[1]] : null, n = p.t.length; if(!n) return ohNotes(D.miss) + hbEmpty("No candles in the chosen dates.");
+  const qm = q ? new Map(q.t.map((t, i) => [t, i])) : null, rows = []; for(let i = n - 1; i >= Math.max(0, n - 200); i--){ const j = qm ? qm.get(p.t[i]) : null;
+    rows.push("<div class='hbR'><b>" + ohWhen(p.t[i], true) + "</b><span class='n'>" + ohNum(p.c[i]) + "</span>" + (q ? "<span class='n'>" + (j == null ? "–" : ohNum(q.c[j])) + "</span>" : "") + "<span class='n'>" + (p.iv[i] ? p.iv[i].toFixed(1) : "–") + "</span><span class='n'>" + ohInt(p.oi[i]) + "</span><span class='n'>" + ohInt(p.v[i]) + "</span><span class='n dim'>" + ohInt(p.sp[i]) + "</span><span class='n dim'>" + ohInt(p.k[i]) + "</span></div>"); }
+  return ohNotes(D.miss) + hbC("The newest 200 of " + n.toLocaleString("en-IN") + " candles", "<button class='hbBtn' data-ohcsv='1'>Download all as CSV</button>", "<div class='hbT ohT" + (q ? " two" : "") + "'><div class='hbR h'><b>Time (India)</b><span class='n'>" + (s === "C" ? "Call" : "Put") + " close</span>" + (q ? "<span class='n'>Put close</span>" : "") + "<span class='n'>IV %</span><span class='n'>Open interest</span><span class='n'>Volume</span><span class='n'>Spot</span><span class='n'>Strike</span></div>" + rows.join("") + "</div>") +
+    hbN("The file has every candle of the chosen dates with open, high, low, close, volume, open interest, IV, spot and strike" + (q ? " for the call and the put" : "") + ". It opens in Excel, Numbers and Google Sheets. IV, OI and volume in the table are the " + (s === "C" ? "call's" : "put's") + ".");
+}
+function ohBulkPlan(){ const S = ohSeries(), nowSec = Math.floor(Date.now()/1000), from = nowSec - OPH.by*366*86400, months = ohMonths(from, nowSec), list = []; for(let o = -OPH.bn; o <= OPH.bn; o++) for(const side of ["C", "P"]) list.push({S:Object.assign({}, S, {off:o}), side}); return {S, list, months, from, to:nowSec, pieces:list.length*months.length}; }
+function ohArchTab(){
+  const st = OPH.stat, B = OPH.bulk, plan = ohBulkPlan(); let h = "";
+  if(!st) h += hbN("Asking the Mac what it has stored…"); else if(st.old) h += "<div class='hbN warn'>The archive needs the newest server.py: stop the server, get the newest version of the project and start it again. Until then every chart is fetched from Dhan each time.</div>"; else if(st.err) h += "<div class='hbN warn'>The Mac did not answer: " + escH(st.err) + "</div>";
+  else{ const mb = st.bytes/1e6; h += "<div class='hbGrid g4'>" + hbK("Stored on the Mac", (st.n || 0).toLocaleString("en-IN") + " months", "one piece = one month of one series") + hbK("Size", mb >= 1000 ? (mb/1000).toFixed(2) + " GB" : mb.toFixed(1) + " MB", "the archive stops growing at " + Math.round(st.max/1e9) + " GB") + hbK("Series", String((st.series || []).length), "market · expiry · side · strike · candle") + hbK("Folder", "data/opthist", "in the site's folder on the Mac") + "</div>";
+    if((st.series || []).length) h += hbC("What is stored", "", "<div class='hbT ohT'><div class='hbR h'><b>Series</b><span class='n'>Months</span><span class='n'>From</span><span class='n'>To</span><span class='n'>Size</span></div>" + st.series.slice(0, 300).map(e => { const a = e.s.split("."); return "<div class='hbR'><b>" + escH(a[0]) + " · " + (a[1][0] === "W" ? "weekly " : "monthly ") + a[1][1] + " · " + (a[2] === "C" ? "call" : "put") + " · " + escH(a[3] === "A" ? "ATM" : a[3].replace("Ap", "ATM+").replace("Am", "ATM−")) + " · " + a[4] + " min</b><span class='n'>" + e.months + "</span><span class='n dim'>" + e.from + "</span><span class='n dim'>" + e.to + "</span><span class='n'>" + (e.bytes/1e6).toFixed(2) + " MB</span></div>"; }).join("") + "</div>"); }
+  const can = ohCanFetch(), secs = plan.pieces*2*0.45;
+  let c = "<div class='hbRow ohCt'><span class='ohLab'>Strikes each side of the money</span>" + hbP("ohbn", [[0, "ATM only"], [1, "±1"], [2, "±2"], [3, "±3"], [5, "±5"], [10, "±10"]], OPH.bn) + "</div><div class='hbRow ohCt'><span class='ohLab'>How far back</span>" + hbP("ohby", [[1, "1 year"], [2, "2 years"], [3, "3 years"], [5, "5 years"]], OPH.by) + "</div>";
+  c += "<p class='ohP'>This fetches <b>" + escH(ohMarketName()) + " · " + ohSeriesWord(plan.S) + " · " + (OPH_IV.find(x => x[0] === plan.S.iv) || ["", ""])[1] + " candles</b>, calls and puts, " + (OPH.bn ? "ATM and " + OPH.bn + " strike" + (OPH.bn > 1 ? "s" : "") + " each side" : "at the money") + ", for the last " + OPH.by + " year" + (OPH.by > 1 ? "s" : "") + ": <b>" + plan.pieces.toLocaleString("en-IN") + " monthly pieces</b>, about " + (plan.pieces*2).toLocaleString("en-IN") + " requests to Dhan (its limit is 100,000 a day) and roughly " + (secs < 90 ? Math.round(secs) + " seconds" : Math.round(secs/60) + " minutes") + ". Months already on the Mac are skipped. Market, expiry and candle size are the ones chosen at the top of this page." + (OPH.bn > 3 && (plan.S.code !== 1 || plan.S.stock) ? " Dhan keeps strikes beyond ATM±3 only for the nearest index expiry, so the outer strikes will come back empty here." : "") + "</p>";
+  if(B){ const pc = B.total ? Math.round(B.done/B.total*100) : 0; c += "<div class='hbN'>" + (B.end ? (B.err ? "Stopped: " + escH(B.err) : B.stopped ? "Stopped." : "Finished.") : "Working…") + " " + B.done + " of " + B.total + " pieces · " + B.dhan + " fetched from Dhan · " + B.had + " were already stored" + (B.empty ? " · " + B.empty + " came back empty" : "") + (B.end ? " <button class='hbBtn' data-ohbulkx='1'>OK</button>" : " <button class='hbBtn' data-ohstop='1'>Stop</button>") + "<div class='ohBar'><i style='width:" + pc + "%'></i></div></div>"; }
+  else c += can ? "<button class='hbBtn' data-ohbulk='1'>Download this set to the Mac</button>" : "<div class='hbN warn'>" + (window.__role === "guest" ? "Only the owner's sign-in can fetch from Dhan." : "Fetching needs your Dhan connection.") + "</div>";
+  return h + hbC("Download a set", "fills the archive in one go", c) + hbN("Every chart you open on this page stores its months on the Mac by itself; this button is for filling a whole set at once, for example before testing a strategy on past expiries. A finished month is fetched once and never again. The current month is refreshed when you look at it.");
+}
+async function ohBulkRun(){
+  if(OPH.bulk && !OPH.bulk.end || OPH.busy) return; const plan = ohBulkPlan(), B = OPH.bulk = {total:plan.pieces, done:0, dhan:0, had:0, empty:0, end:false, err:"", stopped:false}; OPH.stop = false; ohRedraw();
+  try{ for(const it of plan.list){ const before = B.dhan; const p = await ohLoadSide(it.S, it.side, plan.from, plan.to, (d, dh) => { B.done += d; B.dhan += dh; if(!dh) B.had += d; if(B.done % 3 === 0) ohRedraw(); }, {noMem:true}); if(B.dhan > before && !p.t.length) B.empty += B.dhan - before; if(OPH.stop) throw Object.assign(new Error("stopped"), {stopped:true}); } }
+  catch(e){ if(e && e.stopped) B.stopped = true; else B.err = String((e && e.message) || e).slice(0, 200); }
+  B.end = true; OPH.stop = false; OPH.statAt = 0; try{ await ohStat(true); }catch(e){} ohRedraw();
+}
+function hubOh(){
+  let h = ohHead() + ohControls();
+  if(!bqReady() && OPH.tab !== "arch"){ const fy = typeof DH !== "undefined" && DH.prov === "fyers";
+    h += "<div class='hbN warn'>" + (fy ? "The free Fyers data has no option history: switch India data to Dhan. " : "Your Dhan connection is off, so only months already stored on the Mac can be shown. ") + "<button class='hbBtn' data-ohdh='1'>Open the India data panel</button></div>"; }
+  h += ohProg(); if(OPH.busy && !(OPH.tab === "chart" && OPH.data) && OPH.tab !== "arch") return h;
+  if(OPH.stopped && !OPH.busy && OPH.tab !== "arch") return h + "<div class='hbN'>Loading was stopped before it finished. <button class='hbBtn' data-ohref='1'>Load again</button></div>";
+  if(OPH.err && OPH.tab !== "arch" && !(OPH.tab === "chart" && OPH.data)) return h + ohNotes(null);
+  return h + (OPH.tab === "decay" ? ohDecayTab() : OPH.tab === "ivh" ? ohIvTab() : OPH.tab === "table" ? ohTableTab() : OPH.tab === "arch" ? ohArchTab() : ohChartTab());
+}
+
+(function(){
+  if(window.__pane || typeof HUB_PAGES === "undefined") return;
+  try{ const st = document.createElement("style"); st.textContent =
+    ".ohCt{align-items:center;gap:8px;flex-wrap:wrap} .ohIn{display:inline-flex;gap:6px;align-items:center} .ohIn input{height:32px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);font:inherit;font-size:12.5px;padding:0 9px;min-width:0} .ohIn input[type=text]{width:210px}" +
+    ".ohStep button{min-width:34px} .ohStep button.on{min-width:74px;cursor:pointer} .ohLab{font-size:12px;color:var(--dim);font-weight:600;min-width:190px}" +
+    ".ohWrap{overflow:hidden} .ohSvg{display:block;cursor:crosshair} .ohSvg .ohL{fill:none;stroke-width:1.5;stroke-linejoin:round} .ohSvg .ohL.dash{stroke-dasharray:4 3;stroke-width:1} .ohSvg .ohX{stroke:var(--fg);stroke-width:1;opacity:.45;pointer-events:none}" +
+    ".ohSvg .sA{stroke:var(--accent,#5b9cf6)} .ohSvg .sS{stroke:var(--dim);opacity:.75} .ohSvg .sK{stroke:#f9a825;opacity:.8} .ohSvg .ohB{fill:var(--dim);opacity:.45;stroke:none} .hbSvg .ohDb{fill:var(--accent,#5b9cf6);opacity:.75}" +
+    ".ohRead{font-size:11.5px;color:var(--dim);font-weight:500;text-align:right} .ohRead b{color:var(--fg);font-weight:700} .ohRead .su b{color:var(--up)} .ohRead .sd b{color:var(--down)} .ohRead span{margin-left:8px;white-space:nowrap}" +
+    ".ohLeg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle} .ohLeg i.su{background:var(--up)} .ohLeg i.sd{background:var(--down)} .ohLeg i.sS{background:var(--dim)} .ohLeg i.sK{background:#f9a825} .ohLeg span{margin-right:14px;font-size:11.5px;color:var(--dim)}" +
+    ".ohBar{height:5px;border-radius:3px;background:color-mix(in srgb,var(--fg) 12%,transparent);margin-top:8px;overflow:hidden} .ohBar i{display:block;height:100%;background:var(--accent,#5b9cf6);border-radius:3px;transition:width .3s}" +
+    ".ohT .hbR{grid-template-columns:minmax(120px,1.5fr) repeat(6,minmax(0,1fr))} .ohT.two .hbR{grid-template-columns:minmax(120px,1.5fr) repeat(7,minmax(0,1fr))} .ohP{font-size:13px;line-height:1.6;margin:10px 0 12px;color:var(--fg)}" +
+    "@media (max-width:700px){ .ohIn input[type=text]{width:150px} .ohLab{min-width:0;width:100%} .ohT{font-size:11.5px} .ohT .hbR{grid-template-columns:minmax(78px,1.3fr) repeat(6,minmax(0,1fr))} .ohT.two .hbR{grid-template-columns:minmax(78px,1.3fr) repeat(7,minmax(0,1fr))} .ohT .hbR>*{padding:6px 3px} .ohRead span{margin-left:5px} }";
+    document.head.appendChild(st); }catch(e){}
+  if(!HUB_PAGES.some(p => p[0] === "oh")){ const i = HUB_PAGES.findIndex(p => p[0] === "bq"); HUB_PAGES.splice(i >= 0 ? i + 1 : HUB_PAGES.length, 0, ["oh", "Option history"]); }
+  try{ if(store.get("hubpage", "") === "oh") HUB.page = "oh"; }catch(e){}
+  try{ const g = LX_HBG.find(x => x[0] === "Markets"); if(g && !g[1].includes("oh")){ const i = g[1].indexOf("bq"); g[1].splice(i >= 0 ? i + 1 : g[1].length, 0, "oh"); } }catch(e){}
+  try{ LX_HBI.oh = "<path d='M3 12a9 9 0 1 0 3-6.7'/><path d='M3 4v5h5'/><path d='M12 7v5l3 2'/>"; }catch(e){}
+  try{ if(typeof U8_DESC !== "undefined") U8_DESC.oh = "Expired-options candles from Dhan, five years back: premium, IV, OI, time decay, kept on the Mac"; }catch(e){}
+  try{ if(typeof HELP_PAGES !== "undefined") HELP_PAGES.oh = "Option history: Dhan's expired-options data, up to five years back, for NSE and BSE index options and stock options. Choose the market, the weekly or monthly expiry (nearest, next, far), a strike counted from the money (ATM, ATM+1 … ATM+10, ATM−1 … ATM−10), call, put, both or the straddle, the candle size (1 minute to 1 hour) and the dates. Tabs: the chart (premium with spot and strike, IV, open interest, volume), Time decay (what an at-the-money straddle is worth with each number of days left, measured over the past expiries), IV history with rank and percentile, a table with a CSV download, and the archive on the Mac, where every fetched month is kept so it is downloaded only once."; }catch(e){}
+  const oh0 = hubPageHtml; hubPageHtml = function(){ if(HUB.page !== "oh") return oh0(); try{ return hubOh(); }catch(e){ try{ console.warn("option history", e); }catch(x){} return hbEmpty("This page could not be drawn: " + escH(String((e && e.message) || e)).slice(0, 160)); } };
+  const ol = hubLoadPage; hubLoadPage = function(){ ol(); if(HUB.page !== "oh") return; try{ if(OPH.tab === "arch"){ ohStat(false).then(ohRedraw); } else if(!OPH.busy && OPH.key !== ohWantKey()) ohLoad(false); }catch(e){} };
+  const set = () => { ohSave(); OPH.err = ""; OPH.warn = ""; OPH.stopped = false; if(OPH.busy) OPH.stop = true; ohRedraw(); const go = () => { if(OPH.busy){ setTimeout(go, 150); return; } if(OPH.tab === "arch") ohStat(true).then(ohRedraw); else ohLoad(false); }; go(); };
+  document.addEventListener("click", e => { const t = e.target && e.target.closest ? e.target : null; if(!t || !(HUB.open && HUB.page === "oh")) return; let b;
+    if(b = t.closest("[data-ohu]")){ const u = b.dataset.ohu; if(u === "STK" || OPH_IDX.indexOf(u) >= 0){ OPH.und = u; if(u === "STK" && OPH.flag === "WEEK") OPH.flag = "MONTH"; if(u === "STK" && !OPH.stk){ ohSave(); ohRedraw(); return; } set(); } return; }
+    if(b = t.closest("[data-ohf]")){ if(b.dataset.ohf === "WEEK" || b.dataset.ohf === "MONTH"){ OPH.flag = b.dataset.ohf; set(); } return; }
+    if(b = t.closest("[data-ohc]")){ const v = +b.dataset.ohc; if(v >= 1 && v <= 3){ OPH.code = v; set(); } return; }
+    if(b = t.closest("[data-ohk]")){ const d = +b.dataset.ohk, v = d === 0 ? 0 : Math.max(-10, Math.min(10, OPH.off + d)); if(v !== OPH.off){ OPH.off = v; set(); } return; }
+    if(b = t.closest("[data-ohs]")){ if("CPBS".indexOf(b.dataset.ohs) >= 0){ OPH.side = b.dataset.ohs; set(); } return; }
+    if(b = t.closest("[data-ohi]")){ if(OPH_IV.some(x => x[0] === b.dataset.ohi)){ OPH.iv = b.dataset.ohi; set(); } return; }
+    if(b = t.closest("[data-ohr]")){ const r = b.dataset.ohr; if(r === "X"){ OPH.range = "X"; if(!OPH.to){ const now = Math.floor(Date.now()/1000); OPH.to = ohYmd(now); OPH.from = ohYmd(now - 30*86400); } ohSave(); ohRedraw(); return; } if(OPH_RANGE.some(x => x[0] === r)){ OPH.range = r; set(); } return; }
+    if(t.closest("[data-ohdates]")){ const a = $("ohFrom"), z = $("ohTo"); if(a && z && a.value && z.value && a.value <= z.value){ OPH.from = a.value; OPH.to = z.value; OPH.fromQ = OPH.toQ = ""; OPH.range = "X"; set(); } else toast("Choose a start date that is not after the end date."); return; }
+    if(b = t.closest("[data-oht]")){ if(OPH_TABS.some(x => x[0] === b.dataset.oht)){ OPH.tab = b.dataset.oht; set(); try{ $("hbBody").scrollTop = 0; }catch(x){} } return; }
+    if(b = t.closest("[data-ohbn]")){ OPH.bn = Math.max(0, Math.min(10, +b.dataset.ohbn || 0)); ohSave(); ohRedraw(); return; }
+    if(b = t.closest("[data-ohby]")){ OPH.by = Math.max(1, Math.min(5, +b.dataset.ohby || 1)); ohSave(); ohRedraw(); return; }
+    if(t.closest("[data-ohstop]")){ OPH.stop = true; return; }
+    if(t.closest("[data-ohref]")){ OPH.err = ""; OPH.stopped = false; OPH.key = ""; ohRedraw(); ohLoad(true); return; }
+    if(t.closest("[data-ohbulk]")){ ohBulkRun(); return; }
+    if(t.closest("[data-ohbulkx]")){ OPH.bulk = null; ohRedraw(); return; }
+    if(t.closest("[data-ohcsv]")){ try{ const D = OPH.data; if(!D) return; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([ohCsv(D)], {type:"text/csv"})); a.download = [D.S.und, D.S.flag === "WEEK" ? "weekly" : "monthly", D.S.code, ohTag(D.S.off), D.S.iv + "min", ohYmd(D.from), ohYmd(D.to - 61)].join("_") + ".csv"; document.body.appendChild(a); a.click(); setTimeout(() => { try{ URL.revokeObjectURL(a.href); a.remove(); }catch(x){} }, 4000); }catch(x){ toast("The file could not be made: " + ((x && x.message) || x)); } return; }
+    if(t.closest("[data-ohstk]")){ const inp = $("ohStk"), q = String(inp ? inp.value : "").toUpperCase().replace(/[^A-Z0-9&-]/g, "").slice(0, 20); if(!q) return; OPH.stkQ = q; ohRedraw();
+      (async () => { try{ const rows = await dhMasterLoad("NSE_EQ"), hit = rows.find(r => String(r.sym || "").toUpperCase() === q && /^(EQUITY|EQ)$/i.test(String(r.ins || "EQUITY"))) || rows.find(r => String(r.us || r.sym || "").toUpperCase() === q); if(!hit || !(+hit.id > 0)){ toast("Dhan's NSE list has no share called " + q + "."); return; }
+          OPH.stk = {sym:q.replace(/[^A-Z0-9]/g, "").slice(0, 16), id:String(hit.id), name:String(hit.disp || hit.name || q)}; OPH.und = "STK"; OPH.flag = "MONTH"; OPH.stkQ = ""; set(); }catch(x){ toast("The share could not be looked up: " + ((x && x.message) || x)); } })(); return; }
+    if(t.closest("[data-ohdh]")){ try{ dhOpenModal("connect"); }catch(x){ try{ dhOpenModal(); }catch(y){} } } });
+  const typed = e => { const t = e.target; if(!t) return; if(t.id === "ohStk") OPH.stkQ = String(t.value || ""); else if(t.id === "ohFrom") OPH.fromQ = String(t.value || ""); else if(t.id === "ohTo") OPH.toQ = String(t.value || ""); };      // what is typed is kept while the page redraws itself
+  document.addEventListener("input", typed, true); document.addEventListener("change", typed, true);
+  document.addEventListener("keydown", e => { const t = e.target; if(e.key === "Enter" && t && t.id === "ohStk"){ const b = document.querySelector("[data-ohstk]"); if(b) b.click(); } }, true);
+  const point = e => { const svg = e.target && e.target.closest ? e.target.closest(".ohSvg") : null, P = OPH.plot; if(!svg || !P || !P.geo) return; const r = svg.getBoundingClientRect(), G = P.geo, x = (e.clientX - r.left)/r.width*G.w, i = Math.max(0, Math.min(G.n - 1, Math.floor((x - G.L)/G.pw*G.n)));
+    const ln = svg.querySelector(".ohX"), X = G.L + (i + .5)/G.n*G.pw; if(ln){ ln.setAttribute("x1", X.toFixed(1)); ln.setAttribute("x2", X.toFixed(1)); ln.setAttribute("visibility", "visible"); } const rd = $("ohRead"); if(rd) rd.innerHTML = ohReadout(i); };
+  document.addEventListener("pointermove", point, {passive:true}); document.addEventListener("pointerdown", point, {passive:true});
+})();
+
+
+/* ═════════════ .97: three more pages from Dhan's data plans: Market movers, Dhan news, Technicals and company info ═════════════
+   All three are plain questions to Dhan with your own token (POST /data/marketmovers, /data/newsheadline, /data/technical, /data/companyinfo) and show the answer
+   as Dhan gives it. Market movers, news and technical data belong to the "Data APIs for Pro Traders" plan; company info to the Data APIs plan. Nothing is worked
+   out here except the plain readings next to an indicator (above or below the price, overbought or oversold), and those say so. */
+function dxErr(e){ const m = String((e && e.message) || e || "").slice(0, 200); if(e && (e.dh === "DH-902" || e.plan) || /subscri|not subscribed|806/i.test(m)) return "Dhan says this needs a plan your account does not have (market movers, news and technical data are part of “Data APIs for Pro Traders”). " + m; return m; }
+function dxNeed(what){ const fy = typeof DH !== "undefined" && DH.prov === "fyers"; return hbEmpty("<b>" + what + " needs your Dhan connection.</b><br>" + (fy ? "The free Fyers data does not have it: switch India data to Dhan." : "Add your Dhan client ID and access token once."), "<button class='hbBtn' data-dxdh='1'>Open the India data panel</button>"); }
+const dxN = (x, d) => x == null || x === "" || !isFinite(+x) ? "–" : (+x).toLocaleString("en-IN", {minimumFractionDigits:d == null ? 2 : d, maximumFractionDigits:d == null ? 2 : d});
+const dxBig = x => x == null || !isFinite(+x) ? "–" : Math.abs(+x) >= 1e7 ? (+x/1e7).toLocaleString("en-IN", {minimumFractionDigits:2, maximumFractionDigits:2}) + " Cr" : Math.abs(+x) >= 1e5 ? (+x/1e5).toFixed(2) + " L" : (+x).toLocaleString("en-IN", {maximumFractionDigits:0});
+const dxPct = x => x == null || !isFinite(+x) ? "–" : (+x > 0 ? "+" : "") + (+x).toFixed(2) + "%";
+const dxCls = x => +x > 0 ? "up" : +x < 0 ? "dn" : "";
+async function dxStock(q){ q = String(q || "").toUpperCase().replace(/[^A-Z0-9&-]/g, "").slice(0, 20); if(!q) return null; const rows = await dhMasterLoad("NSE_EQ"), hit = rows.find(r => String(r.sym || "").toUpperCase() === q && /^(EQUITY|EQ)$/i.test(String(r.ins || "EQUITY"))) || rows.find(r => String(r.us || r.sym || "").toUpperCase() === q); return hit && +hit.id > 0 ? {sym:q, id:String(hit.id), name:String(hit.disp || hit.name || q)} : null; }
+function dxRedraw(pg){ try{ if(window.__hubReady && HUB.open && HUB.page === pg){ HUB.last = ""; hubRender(true); } }catch(e){} }
+
+/* ── Market movers ── */
+const MM = window.MM = {grp:"opt", seg:"NSE_FNO", ins:"OPTIDX", cat:"HIGHEST_OI", exp:"", uni:"NIFTY_50", limit:20, d:null, key:"", at:0, busy:false, err:"", exps:{}};
+const MM_GRP = [["opt", "Options"], ["fut", "Futures"], ["eq", "Stocks"]];
+const MM_INS = {opt:[["NSE_FNO", "OPTIDX", "NSE index options"], ["NSE_FNO", "OPTSTK", "NSE stock options"], ["BSE_FNO", "OPTIDX", "BSE index options"], ["MCX_COMM", "OPTFUT", "MCX options"]],
+  fut:[["NSE_FNO", "FUTIDX", "NSE index futures"], ["NSE_FNO", "FUTSTK", "NSE stock futures"], ["BSE_FNO", "FUTIDX", "BSE index futures"], ["MCX_COMM", "FUTCOM", "MCX futures"]], eq:[["NSE_EQ", "EQUITY", "NSE"], ["BSE_EQ", "EQUITY", "BSE"]]};
+const MM_CAT = {opt:[["HIGHEST_OI", "Highest OI"], ["OI_GAINERS", "OI gainers"], ["OI_LOSERS", "OI losers"], ["TOP_VOLUME", "Top volume"]], fut:[["OI_GAINERS", "OI gainers"], ["OI_LOSERS", "OI losers"], ["TOP_VOLUME", "Top volume"]], eq:[["PRICE_GAINERS", "Price gainers"], ["PRICE_LOSERS", "Price losers"]]};
+const MM_UNI = ["ALL", "FNO_STOCKS", "NIFTY_50", "NIFTY_BANK", "FINNIFTY", "NIFTY_MIDCAP", "NIFTY_NEXT_50", "NIFTY_SMALLCAP_50", "NIFTY_MIDCAP_50", "NIFTY_100", "NIFTY_200", "NIFTY_500", "NIFTY_MIDCAP_100", "NIFTY_MIDCAP_150", "NIFTY_SMALLCAP_100", "NIFTY_SMALLCAP_250", "NIFTY_MICROCAP_250", "NIFTY_AUTO", "NIFTY_PRIVATE_BANK", "NIFTY_FMCG", "NIFTY_ENERGY", "NIFTY_INFRA", "NIFTY_IT", "NIFTY_MEDIA", "NIFTY_METAL", "NIFTY_MNC", "NIFTY_PHARMA", "NIFTY_PSU_BANK", "NIFTY_REALTY", "NIFTY_SERVICES_SECTOR", "NIFTY_CONSUMPTION"];
+try{ const s = store.get("mm", null); if(s && typeof s === "object") for(const k of ["grp", "seg", "ins", "cat", "exp", "uni", "limit"]) if(s[k] != null) MM[k] = s[k]; }catch(e){}
+function mmFix(){ if(!MM_INS[MM.grp]) MM.grp = "opt"; if(!MM_INS[MM.grp].some(x => x[0] === MM.seg && x[1] === MM.ins)){ MM.seg = MM_INS[MM.grp][0][0]; MM.ins = MM_INS[MM.grp][0][1]; } if(!MM_CAT[MM.grp].some(x => x[0] === MM.cat)) MM.cat = MM_CAT[MM.grp][0][0]; if(MM_UNI.indexOf(MM.uni) < 0) MM.uni = "NIFTY_50"; if([10, 20, 50, 100].indexOf(+MM.limit) < 0) MM.limit = 20; }
+const mmSave = () => { try{ store.set("mm", {grp:MM.grp, seg:MM.seg, ins:MM.ins, cat:MM.cat, exp:MM.exp, uni:MM.uni, limit:MM.limit}); }catch(e){} };
+const mmExpSrc = () => MM.seg === "MCX_COMM" ? "CRUDEOIL" : MM.seg === "BSE_FNO" ? "SENSEX" : "NIFTY";      // whose expiry dates are offered: the segment's busiest option market
+function mmBody(){ mmFix(); const b = {exchangeSegment:MM.seg, instrument:[MM.ins], category:MM.cat, limit:+MM.limit}; if(MM.grp === "eq") b.universe = MM.uni; else b.expiry = MM.exp; return b; }
+function mmRows(r){ const a = r && Array.isArray(r.data) ? r.data : r && r.data && Array.isArray(r.data.data) ? r.data.data : Array.isArray(r) ? r : []; return a.filter(x => x && typeof x === "object"); }
+async function mmLoad(force){
+  if(MM.busy || !bqReady()) return; mmFix(); MM.busy = true;
+  try{
+    if(MM.grp !== "eq"){ const src = mmExpSrc(); if(!MM.exps[src]){ try{ const E = await oxExps(src), now = Date.now(); MM.exps[src] = E.list.filter(e => oxTs(src, e) > now - 36e5).slice(0, 8); }catch(e){ MM.exps[src] = []; } }
+      if(!/^\d{4}-\d\d-\d\d$/.test(MM.exp) || (MM.exps[src].length && MM.exps[src].indexOf(MM.exp) < 0 && !MM.expTyped)) MM.exp = MM.exps[src][0] || ""; if(!MM.exp) throw new Error("Choose an expiry date first."); }
+    const body = mmBody(), key = JSON.stringify(body); if(!force && MM.key === key && Date.now() - MM.at < 55e3){ MM.busy = false; return; }
+    const r = await dhPost("/data/marketmovers", body, "data"); MM.d = mmRows(r); MM.key = key; MM.at = Date.now(); MM.err = "";
+  }catch(e){ MM.err = dxErr(e); MM.key = JSON.stringify(mmBody()); MM.at = Date.now(); if(e && (e.auth || e.dh === "DH-902")) MM.d = null; }
+  MM.busy = false; dxRedraw("mm");
+}
+function hubMm(){
+  mmFix(); let h = "<div class='bqHead'><div><h2>Market movers</h2><span>Dhan's ranked lists: options, futures and stocks by open interest, its change, volume and price</span></div></div>"; if(!bqReady()) return h + dxNeed("Market movers");
+  h += "<div class='hbRow ohCt'>" + hbP("mmg", MM_GRP, MM.grp) + hbP("mmi", MM_INS[MM.grp].map(x => [x[0] + "|" + x[1], x[2]]), MM.seg + "|" + MM.ins) + "</div><div class='hbRow ohCt'>" + hbP("mmc", MM_CAT[MM.grp], MM.cat) + hbP("mml", [[10, "Top 10"], [20, "20"], [50, "50"], [100, "100"]], MM.limit) + "</div>";
+  if(MM.grp === "eq") h += "<div class='hbRow ohCt'><span class='ohIn'><label class='ohLab' style='min-width:0' for='mmUni'>Stocks of</label><select id='mmUni'>" + MM_UNI.map(u => "<option value='" + u + "'" + (u === MM.uni ? " selected" : "") + ">" + u.replace(/_/g, " ") + "</option>").join("") + "</select></span></div>";
+  else{ const L = MM.exps[mmExpSrc()] || []; h += "<div class='hbRow ohCt'>" + (L.length ? hbP("mme", L.map(e => [e, e.slice(8) + " " + ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+e.slice(5, 7)]]), MM.exp) : "") + "<span class='ohIn'><input id='mmExp' type='date' value='" + escH(MM.expQ || MM.exp) + "' aria-label='Expiry date'><button class='hbBtn' data-mmexp='1'>Use this expiry</button></span></div>"; }
+  if(MM.err) h += "<div class='hbN warn'>Dhan: " + escH(MM.err) + " <button class='hbBtn' data-mmref='1'>Try again</button></div>";
+  const d = MM.d; if(!d) return h + (MM.err ? "" : hbN("Asking Dhan…")); if(!d.length) return h + hbEmpty("Dhan returned an empty list for this choice" + (MM.grp === "eq" ? "." : " and expiry " + escH(MM.exp) + ".<br>Each list holds the contracts of one expiry date: choose a date on which this kind of contract expires."));
+  const opt = MM.grp === "opt", eq = MM.grp === "eq", nm = x => escH(String(x.displayName || x.tradingSymbol || x.securityId || "")), sub = x => eq ? escH(String(x.tradingSymbol || "")) : (x.expiry ? escH(String(x.expiry).slice(0, 10)) : "") + (+x.strikePrice ? " · " + dxN(x.strikePrice, 0) : "");
+  const head = eq ? ["LTP", "Change", "Change %", "Volume", "Traded value"] : opt ? ["LTP", "Change %", "Volume", "Open interest", "OI change", "Underlying", "Put/call"] : ["LTP", "Change %", "Volume", "Open interest", "OI change", "Premium to spot"];
+  const row = (x, i) => "<div class='hbR'><b>" + (i + 1) + ". " + nm(x) + "<small>" + sub(x) + "</small></b><span class='n'>" + dxN(x.ltp) + "</span>" + (eq ? "<span class='n " + dxCls(x.change) + "'>" + dxN(x.change) + "</span>" : "") + "<span class='n " + dxCls(x.changePercent) + "'>" + dxPct(x.changePercent) + "</span><span class='n'>" + dxBig(x.volume) + "</span>" +
+    (eq ? "<span class='n'>" + dxBig(x.tradedValue) + "</span>" : "<span class='n'>" + dxBig(x.openInterest) + "</span><span class='n " + dxCls(x.openInterestChange) + "'>" + dxBig(x.openInterestChange) + " <small>" + dxPct(x.openInterestChangePercent) + "</small></span>" + (opt ? "<span class='n dim'>" + dxN(x.underlyingLtp) + "</span><span class='n dim'>" + (+x.putCallRatio ? (+x.putCallRatio).toFixed(2) : "–") + "</span>" : "<span class='n " + dxCls(x.premiumDiscount) + "'>" + dxPct(x.premiumDiscountPercent) + "</span>")) + "</div>";
+  h += hbC((MM_CAT[MM.grp].find(x => x[0] === MM.cat) || ["", ""])[1] + " · " + (MM_INS[MM.grp].find(x => x[0] === MM.seg && x[1] === MM.ins) || ["", "", ""])[2] + (eq ? " · " + MM.uni.replace(/_/g, " ") : " · expiry " + escH(MM.exp)), d.length + " rows · " + new Date(MM.at).toLocaleTimeString(), "<div class='mmW'><div class='hbT mmT c" + head.length + "'><div class='hbR h'><b>" + (eq ? "Stock" : "Contract") + "</b>" + head.map(x => "<span class='n'>" + x + "</span>").join("") + "</div>" + d.map(row).join("") + "</div></div>");
+  return h + hbN("The ranking is Dhan's, read every minute while this page is open. " + (eq ? "Price gainers and losers are measured against the previous close." : "An options or futures list covers one expiry date at a time. OI change is against the previous day's close. “OI gainers” with a rising price usually means new longs, with a falling price new shorts; the list itself does not say which.") + " It describes the market; it places no orders.");
+}
+
+/* ── Dhan news ── */
+const DNW = window.DNW = {cat:"ALL", uni:"", limit:30, d:null, key:"", at:0, busy:false, err:""};
+const DNW_CAT = ["ALL", "COMPANIES", "EQUITY_MARKETS", "DEBT_MARKETS", "IPO", "GLOBAL", "INDIAN_ECONOMY", "GLOBAL_ECONOMY", "CURRENCY", "COMMODITIES", "CRYPTOCURRENCIES", "GOVERNMENT_POLICY_AND_REGULATION", "INFRASTRUCTURE", "INTERNATIONAL_TRADE", "INVESTMENT_IDEAS", "REAL_ESTATE", "STARTUPS", "TECHNOLOGY", "MUTUAL_FUNDS"];
+const dnWord = c => c === "ALL" ? "All" : c === "GOVERNMENT_POLICY_AND_REGULATION" ? "Policy" : c === "IPO" ? "IPO" : c.charAt(0) + c.slice(1).toLowerCase().replace(/_/g, " ");
+try{ const s = store.get("dn", null); if(s && typeof s === "object"){ if(DNW_CAT.indexOf(s.cat) >= 0) DNW.cat = s.cat; if(["", "PORTFOLIO", "WATCHLIST"].indexOf(s.uni) >= 0) DNW.uni = s.uni; } }catch(e){}
+function dnBody(){ const b = {dhanClientId:String((dhCred() || {}).id || ""), categories:[DNW.cat], limit:Math.max(1, Math.min(50, +DNW.limit || 30))}; if(DNW.uni) b.universe = DNW.uni; return b; }
+function dnRows(r){ const a = r && r.data && Array.isArray(r.data.latestNews) ? r.data.latestNews : r && Array.isArray(r.latestNews) ? r.latestNews : r && Array.isArray(r.data) ? r.data : [];
+  return a.filter(x => x && typeof x === "object").map(x => { const o = x.newsObject && typeof x.newsObject === "object" ? x.newsObject : x; return {title:String(o.title || x.title || "").trim(), text:String(o.text || x.text || "").trim(), sent:String(o.overallSentiment || x.overallSentiment || "").toUpperCase(), cat:String(x.category || ""), sub:String(x.subCategory || ""), at:String(x.publishDate || ""), stock:String(x.stockName || ""), sym:String(x.displaySymbol || x.smSymbol || "")}; }).filter(x => x.title || x.text); }
+async function dnLoad(force){
+  if(DNW.busy || !bqReady()) return; const body = dnBody(), key = JSON.stringify(body); if(!force && DNW.key === key && Date.now() - DNW.at < 110e3) return; DNW.busy = true;
+  try{ const r = await dhPost("/data/newsheadline", body, "data"); DNW.d = dnRows(r); DNW.err = ""; }catch(e){ DNW.err = dxErr(e); if(e && (e.auth || e.dh === "DH-902")) DNW.d = null; }
+  DNW.key = key; DNW.at = Date.now(); DNW.busy = false; dxRedraw("dn");
+}
+function hubDn(){
+  let h = "<div class='bqHead'><div><h2>Dhan news</h2><span>Dhan's market headlines with their sentiment tag, newest first</span></div></div>"; if(!bqReady()) return h + dxNeed("Dhan news");
+  h += "<div class='hbRow ohCt'>" + hbP("dnc", DNW_CAT.map(c => [c, dnWord(c)]), DNW.cat) + "</div><div class='hbRow ohCt'>" + hbP("dnu", [["", "Everything"], ["PORTFOLIO", "My Dhan holdings"], ["WATCHLIST", "My Dhan watchlist"]], DNW.uni) + "</div>";
+  if(DNW.err) h += "<div class='hbN warn'>Dhan: " + escH(DNW.err) + " <button class='hbBtn' data-dnref='1'>Try again</button></div>";
+  const d = DNW.d; if(!d) return h + (DNW.err ? "" : hbN("Asking Dhan…")); if(!d.length) return h + hbEmpty("No headlines for this choice right now.");
+  const cnt = {POSITIVE:0, NEGATIVE:0, NEUTRAL:0}; for(const x of d){ const k = /POS|BULL/.test(x.sent) ? "POSITIVE" : /NEG|BEAR/.test(x.sent) ? "NEGATIVE" : "NEUTRAL"; x.k = k; cnt[k]++; }
+  h += "<div class='hbGrid g4'>" + hbK("Headlines", String(d.length), "the newest " + d.length + ", read at " + new Date(DNW.at).toLocaleTimeString()) + hbK("Tagged positive", String(cnt.POSITIVE), "by Dhan", cnt.POSITIVE > cnt.NEGATIVE ? "up" : "") + hbK("Tagged negative", String(cnt.NEGATIVE), "by Dhan", cnt.NEGATIVE > cnt.POSITIVE ? "dn" : "") + hbK("Neutral", String(cnt.NEUTRAL), "or without a tag") + "</div>";
+  h += "<div class='dnL'>" + d.map(x => "<article class='dnA " + (x.k === "POSITIVE" ? "p" : x.k === "NEGATIVE" ? "n" : "") + "'><header><span class='dnS'>" + (x.k === "POSITIVE" ? "Positive" : x.k === "NEGATIVE" ? "Negative" : "Neutral") + "</span>" + (x.sym ? "<b>" + escH(x.sym) + "</b>" : "") + "<small>" + escH([dnWord(x.cat || ""), x.sub].filter(Boolean).join(" · ")) + "</small><time>" + escH(x.at.slice(0, 16)) + "</time></header>" + (x.title ? "<h4>" + escH(x.title) + "</h4>" : "") + (x.text && x.text !== x.title ? "<p>" + escH(x.text) + "</p>" : "") + "</article>").join("") + "</div>";
+  return h + hbN("Headlines, summaries and the positive / negative / neutral tag are Dhan's, as its News Headlines API sends them (times as Dhan writes them, India time). Read every two minutes while this page is open. “My Dhan holdings” and “My Dhan watchlist” ask Dhan for the news of the shares in your Dhan account.");
+}
+
+/* ── Technicals and company info ── */
+const TKX = window.TKX = {und:"NIFTY", stk:null, stkQ:"", tf:"D", d:null, ltp:null, co:null, key:"", at:0, busy:false, err:"", coErr:""};
+const TKX_IDX = ["NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"];
+const TKX_TF = [["1", "1 min"], ["5", "5 min"], ["15", "15 min"], ["D", "Daily"]];
+const TKX_MA = [5, 10, 20, 50, 100, 200];
+const TKX_IND = TKX_MA.map(n => "SMA_" + n).concat(TKX_MA.map(n => "EMA_" + n), ["RSI_14", "MACD_HIST", "STOCH", "STOCHRSI_14", "ATR_14", "ADX_14", "UO", "ROC", "WILLR", "PIVOT_CLASSIC", "PIVOT_FIBONACCI", "PIVOT_CAMARILLA"]);
+try{ const s = store.get("tk", null); if(s && typeof s === "object"){ if(TKX_IDX.indexOf(s.und) >= 0 || s.und === "STK") TKX.und = s.und; if(TKX_TF.some(x => x[0] === s.tf)) TKX.tf = s.tf; if(s.stk && s.stk.sym && s.stk.id) TKX.stk = {sym:String(s.stk.sym), id:String(s.stk.id), name:String(s.stk.name || "")}; } }catch(e){}
+const tkSave = () => { try{ store.set("tk", {und:TKX.und, tf:TKX.tf, stk:TKX.stk}); }catch(e){} };
+function tkVal(x){                                                       // one indicator's answer as a number, or as named numbers (pivots)
+  if(x == null) return null; if(typeof x === "number") return isFinite(x) ? x : null; if(typeof x === "string") return isFinite(+x) && x.trim() !== "" ? +x : null;
+  if(typeof x === "object"){ if(x.value != null && typeof x.value !== "object") return tkVal(x.value); const src = x.value && typeof x.value === "object" ? x.value : x, o = {}; let n = 0; for(const k in src){ const v = tkVal(src[k]); if(typeof v === "number"){ o[k] = v; n++; } } return n ? o : null; }
+  return null; }
+function tkRead(name, v, px){                                            // a plain reading of one figure: [word, class]
+  if(typeof v !== "number") return ["", ""];
+  if(/^(SMA|EMA)_/.test(name)) return px > 0 ? (px > v ? ["price above", "up"] : px < v ? ["price below", "dn"] : ["at the price", ""]) : ["", ""];
+  if(name === "RSI_14") return v >= 70 ? ["overbought", "dn"] : v <= 30 ? ["oversold", "up"] : v >= 55 ? ["upper half", "up"] : v <= 45 ? ["lower half", "dn"] : ["neutral", ""];
+  if(name === "MACD_HIST") return v > 0 ? ["above its signal line", "up"] : v < 0 ? ["below its signal line", "dn"] : ["on its signal line", ""];
+  if(name === "STOCH" || name === "STOCHRSI_14"){ const s = name === "STOCHRSI_14" && Math.abs(v) <= 1.5 ? v*100 : v; return s >= 80 ? ["overbought", "dn"] : s <= 20 ? ["oversold", "up"] : ["neutral", ""]; }
+  if(name === "ADX_14") return v >= 25 ? ["a trend is on (it does not say which way)", ""] : ["no clear trend", ""];
+  if(name === "UO") return v >= 70 ? ["overbought", "dn"] : v <= 30 ? ["oversold", "up"] : ["neutral", ""];
+  if(name === "ROC") return v > 0 ? ["higher than 12 candles ago", "up"] : v < 0 ? ["lower than 12 candles ago", "dn"] : ["unchanged", ""];
+  if(name === "WILLR") return v >= -20 ? ["overbought", "dn"] : v <= -80 ? ["oversold", "up"] : ["neutral", ""];
+  if(name === "ATR_14") return px > 0 ? [(v/px*100).toFixed(2) + "% of the price per candle", ""] : ["average range of a candle", ""];
+  return ["", ""]; }
+function tkTally(D, px){ let up = 0, dn = 0, nn = 0; for(const k in D){ if(/^PIVOT|^ATR|^ADX/.test(k)) continue; const r = tkRead(k, D[k], px); if(!r[0]) continue; if(r[1] === "up") up++; else if(r[1] === "dn") dn++; else nn++; } return {up, dn, nn}; }
+async function tkIds(){ if(TKX.und === "STK"){ if(!TKX.stk) throw new Error("Type an NSE share symbol first."); return {sid:TKX.stk.id, seg:"NSE_EQ", ins:"EQUITY", stock:true}; } const R = await oxResolve(TKX.und); return {sid:String(R.ids[0]), seg:"IDX_I", ins:"INDEX", stock:false}; }
+function tkLtp(r, ids){ try{ const d = (r && r.data) || r || {}, s = d[ids.seg] || {}, x = s[ids.sid] || s[+ids.sid]; const v = x && (x.last_price != null ? x.last_price : x.ltp); return isFinite(+v) && +v > 0 ? +v : null; }catch(e){ return null; } }
+async function tkLoad(force){
+  if(TKX.busy || !bqReady()) return; const key = TKX.und + "|" + (TKX.stk ? TKX.stk.id : "") + "|" + TKX.tf; if(!force && TKX.key === key && Date.now() - TKX.at < (TKX.tf === "D" ? 300e3 : 55e3)) return; TKX.busy = true; const same = TKX.key === key;
+  try{ const ids = await tkIds(); if(!same){ TKX.d = null; TKX.co = null; TKX.coErr = ""; TKX.ltp = null; }
+    const r = await dhPost("/data/technical", {securityId:ids.sid, exchangeSegment:ids.seg, instrument:ids.ins, timeframe:TKX.tf, indicators:TKX_IND}, "data"), src = (r && r.data && typeof r.data === "object" ? r.data : r) || {}, D = {}; for(const k of TKX_IND){ const v = tkVal(src[k]); if(v != null) D[k] = v; }
+    TKX.d = D; TKX.err = "";
+    try{ const q = {}; q[ids.seg] = [+ids.sid]; TKX.ltp = tkLtp(await dhPost("/marketfeed/ltp", q, "quote"), ids); }catch(e){}
+    if(ids.stock && !TKX.co){ try{ const c = await dhPost("/data/companyinfo", {securityId:ids.sid, exchangeSegment:"NSE_EQ", instrument:"EQUITY", metrics:["CO", "RATIOS", "SHP"]}, "data"); TKX.co = (c && c.data && typeof c.data === "object" ? c.data : c) || {}; }catch(e){ TKX.coErr = dxErr(e); } }
+  }catch(e){ TKX.err = dxErr(e); if(!same) TKX.d = null; }
+  TKX.key = key; TKX.at = Date.now(); TKX.busy = false; dxRedraw("tk");
+}
+function tkCo(){ const C = TKX.co || {}, co = C.CO || {}, ra = C.RATIOS || {}, sh = C.SHP || {}, has = o => Object.keys(o).length > 0, v = (o, k, suf) => o[k] == null || o[k] === "" ? "–" : escH(String(o[k])) + (suf || ""); let h = "";
+  if(TKX.coErr && !has(co) && !has(ra) && !has(sh)) return "<div class='hbN warn'>Company info: " + escH(TKX.coErr) + "</div>";
+  if(has(co)) h += hbC("Company", escH([co.SECTOR, co.INDUSTRY].filter(Boolean).join(" · ")), "<div class='hbGrid g4'>" + hbK("Market cap", v(co, "MARKET_CAP"), "₹ crore, as Dhan gives it") + hbK("EPS", v(co, "EPS"), "earnings per share") + hbK("Book value", v(co, "BOOK_VALUE"), "per share") + hbK("Dividend yield", v(co, "DIVIDEND_YIELD", "%"), "") + hbK("EBITDA", v(co, "EBITDA"), "₹ crore") + hbK("52-week high", v(co, "FIFTY_TWO_WEEK_HIGH"), "") + hbK("52-week low", v(co, "FIFTY_TWO_WEEK_LOW"), "") + "</div>");
+  if(has(ra)){ const R = [["PE_RATIO", "P/E"], ["PE_TO_SECTOR_PE", "P/E against the sector's"], ["PB_RATIO", "P/B"], ["INDUSTRY_PB_RATIO", "Industry P/B"], ["ROE", "ROE %"], ["ROCE", "ROCE %"], ["DEBT_TO_EQUITY", "Debt to equity"], ["INDUSTRY_DEBT_TO_EQUITY", "Industry debt to equity"], ["INDUSTRY_EPS", "Industry EPS"], ["INDUSTRY_CURRENT_RATIO", "Industry current ratio"], ["INDUSTRY_DIVIDEND_YIELD", "Industry dividend yield %"], ["INDUSTRY_OPERATING_MARGIN", "Industry operating margin %"]];
+    h += hbC("Ratios", "", "<div class='hbT tkT2'>" + R.filter(x => ra[x[0]] != null).map(x => "<div class='hbR'><b>" + x[1] + "</b><span class='n'>" + v(ra, x[0]) + "</span></div>").join("") + Object.keys(ra).filter(k => !R.some(x => x[0] === k)).map(k => "<div class='hbR'><b>" + escH(k.replace(/_/g, " ").toLowerCase()) + "</b><span class='n'>" + v(ra, k) + "</span></div>").join("") + "</div>"); }
+  if(has(sh)){ const per = String(sh.REPORTING_PERIOD || ""), S = [["PROMOTER_HOLDING", "Promoters"], ["FII_HOLDING", "FII", "CHANGE_IN_FII_HOLDING"], ["DII_HOLDING", "DII", "CHANGE_IN_DII_HOLDING"], ["PUBLIC_HOLDING", "Public"]];
+    h += hbC("Who owns it", per.length === 6 ? "reported for " + per.slice(4) + "/" + per.slice(0, 4) : "", "<div class='hbT tkT3'><div class='hbR h'><b>Holder</b><span class='n'>Share %</span><span class='n'>Change</span></div>" + S.filter(x => sh[x[0]] != null).map(x => "<div class='hbR'><b>" + x[1] + "</b><span class='n'>" + v(sh, x[0]) + "</span><span class='n " + (x[2] ? dxCls(sh[x[2]]) : "") + "'>" + (x[2] && sh[x[2]] != null ? v(sh, x[2]) : "–") + "</span></div>").join("") + "</div>"); }
+  return h; }
+function hubTk(){
+  let h = "<div class='bqHead'><div><h2>Technicals</h2><span>Dhan's indicator values for an index or a share, as of the last closed candle; for a share also its fundamentals</span></div></div>"; if(!bqReady()) return h + dxNeed("Technical data");
+  h += "<div class='hbRow ohCt'>" + hbP("tku", TKX_IDX.map(k => [k, oxLab(k)]).concat([["STK", TKX.stk ? TKX.stk.sym : "Share…"]]), TKX.und) + (TKX.und === "STK" ? "<span class='ohIn'><input id='tkStk' type='text' placeholder='NSE symbol, e.g. RELIANCE' value='" + escH(TKX.stkQ || (TKX.stk ? TKX.stk.sym : "")) + "' maxlength='20' autocomplete='off' spellcheck='false'><button class='hbBtn' data-tkstk='1'>Use</button></span>" : "") + "</div><div class='hbRow ohCt'>" + hbP("tkt", TKX_TF, TKX.tf) + "</div>";
+  if(TKX.err) h += "<div class='hbN warn'>Dhan: " + escH(TKX.err) + " <button class='hbBtn' data-tkref='1'>Try again</button></div>";
+  const D = TKX.d; if(!D) return h + (TKX.err || (TKX.und === "STK" && !TKX.stk) ? (TKX.und === "STK" && !TKX.stk ? hbN("Type the NSE symbol of a share and press Use.") : "") : hbN("Asking Dhan…"));
+  if(!Object.keys(D).length) return h + hbEmpty("Dhan returned no indicator values for this choice.") + (TKX.und === "STK" ? tkCo() : "");
+  const px = TKX.ltp, T = tkTally(D, px), name = TKX.und === "STK" ? TKX.stk.sym : oxLab(TKX.und);
+  h += "<div class='hbGrid g4'>" + hbK(escH(name), px ? dxN(px) : "–", px ? "last price" : "the last price could not be read, so averages are shown without above / below") + hbK("Readings up", String(T.up), "price above an average, or an oscillator in oversold / rising", T.up > T.dn ? "up" : "") + hbK("Readings down", String(T.dn), "price below an average, or overbought / falling", T.dn > T.up ? "dn" : "") + hbK("Neutral", String(T.nn), (TKX_TF.find(x => x[0] === TKX.tf) || ["", ""])[1] + " candles") + "</div>";
+  const ma = k => { const s = D["SMA_" + k], e = D["EMA_" + k], rs = tkRead("SMA_" + k, s, px), re = tkRead("EMA_" + k, e, px); return "<div class='hbR'><b>" + k + "</b><span class='n'>" + (typeof s === "number" ? dxN(s) : "–") + "</span><span class='n " + rs[1] + "'>" + rs[0] + "</span><span class='n'>" + (typeof e === "number" ? dxN(e) : "–") + "</span><span class='n " + re[1] + "'>" + re[0] + "</span></div>"; };
+  h += hbC("Moving averages", "simple and exponential", "<div class='hbT tkT5'><div class='hbR h'><b>Period</b><span class='n'>SMA</span><span class='n'></span><span class='n'>EMA</span><span class='n'></span></div>" + TKX_MA.map(ma).join("") + "</div>");
+  const O = [["RSI_14", "RSI (14)"], ["MACD_HIST", "MACD histogram (12, 26, 9)"], ["STOCH", "Stochastic (9, 6)"], ["STOCHRSI_14", "Stochastic RSI (14)"], ["WILLR", "Williams %R (14)"], ["UO", "Ultimate oscillator (7, 14, 28)"], ["ROC", "Rate of change (12)"], ["ADX_14", "ADX (14)"], ["ATR_14", "ATR (14)"]];
+  h += hbC("Oscillators and trend", "", "<div class='hbT tkT3'><div class='hbR h'><b>Indicator</b><span class='n'>Value</span><span class='n'>Reading</span></div>" + O.filter(x => D[x[0]] != null).map(x => { const v = D[x[0]], r = tkRead(x[0], v, px); return "<div class='hbR'><b>" + x[1] + "</b><span class='n'>" + (typeof v === "number" ? dxN(v) : escH(Object.keys(v).map(k => k + " " + dxN(v[k])).join(" · "))) + "</span><span class='n " + r[1] + "'>" + r[0] + "</span></div>"; }).join("") + "</div>");
+  const pv = [["PIVOT_CLASSIC", "Classic"], ["PIVOT_FIBONACCI", "Fibonacci"], ["PIVOT_CAMARILLA", "Camarilla"]].filter(x => D[x[0]] != null);
+  if(pv.length){ const ord = k => { const m = /^([prs])\D*(\d*)/i.exec(k) || []; const t = (m[1] || "").toLowerCase(); return t === "r" ? -(+m[2] || 0) : t === "s" ? (+m[2] || 0) : 0; };
+    h += hbC("Pivot levels", "from the previous session", "<div class='hbGrid g3'>" + pv.map(x => { const v = D[x[0]]; return "<div class='hbK'><small>" + x[1] + "</small>" + (typeof v === "number" ? "<b>" + dxN(v) + "</b>" : "<div class='tkPv'>" + Object.keys(v).sort((a, b) => ord(a) - ord(b) || (v[b] - v[a])).map(k => "<span><i>" + escH(k.toUpperCase()) + "</i><b class='" + (px ? (v[k] > px ? "dn" : v[k] < px ? "up" : "") : "") + "'>" + dxN(v[k]) + "</b></span>").join("") + "</div>") + "</div>"; }).join("") + "</div>"); }
+  if(TKX.und === "STK") h += tkCo();
+  return h + hbN("The values are Dhan's (its Technical Data API), as of the latest closed " + (TKX.tf === "D" ? "daily" : TKX.tf + "-minute") + " candle. The words next to them are the textbook readings (price above or below an average; overbought above 70 or 80, oversold below 30 or 20; MACD above or below its signal line). They describe where the indicator stands, they are not a call to buy or sell, and indicators often disagree with each other." + (TKX.und === "STK" ? " Company figures are Dhan's Company Info API, as strings exactly as it sends them." : ""));
+}
+
+(function(){
+  if(window.__pane || typeof HUB_PAGES === "undefined") return;
+  try{ const st = document.createElement("style"); st.textContent =
+    ".ohCt select{height:32px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);font:inherit;font-size:12.5px;padding:0 8px;max-width:240px}" +
+    ".mmT .hbR b small{display:block;font-weight:500;color:var(--dim);font-size:11px} .mmT .hbR span small{color:var(--dim);font-weight:500;margin-left:3px} .mmT.c5 .hbR{grid-template-columns:minmax(150px,2.2fr) repeat(5,minmax(0,1fr))} .mmT.c6 .hbR{grid-template-columns:minmax(150px,2.2fr) repeat(6,minmax(0,1fr))} .mmT.c7 .hbR{grid-template-columns:minmax(150px,2.2fr) repeat(7,minmax(0,1fr))}" +
+    ".dnL{display:grid;gap:10px} .dnA{border:1px solid var(--line);border-left:3px solid var(--dim);border-radius:12px;background:var(--panel);padding:12px 16px} .dnA.p{border-left-color:var(--up)} .dnA.n{border-left-color:var(--down)} .dnA header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;font-size:11.5px;color:var(--dim)} .dnA header b{color:var(--fg)} .dnA time{margin-left:auto}" +
+    ".dnS{font-weight:700;font-size:10.5px;text-transform:uppercase;letter-spacing:.03em} .dnA.p .dnS{color:var(--up)} .dnA.n .dnS{color:var(--down)} .dnA h4{margin:6px 0 0;font-size:14px;line-height:1.4;color:var(--fg)} .dnA p{margin:5px 0 0;font-size:12.5px;line-height:1.55;color:var(--dim)}" +
+    ".tkT5 .hbR{grid-template-columns:minmax(60px,.6fr) repeat(4,minmax(0,1fr))} .tkT3 .hbR{grid-template-columns:minmax(150px,1.6fr) minmax(0,1fr) minmax(0,1.6fr)} .tkT2 .hbR{grid-template-columns:minmax(150px,1.6fr) minmax(0,1fr)} .tkPv{display:grid;gap:4px;margin-top:6px} .tkPv span{display:flex;justify-content:space-between;font-size:12.5px} .tkPv i{font-style:normal;color:var(--dim);font-weight:600} .hbK .tkPv b{font-size:13px}" +
+    "@media (max-width:700px){ .mmW{overflow-x:auto;-webkit-overflow-scrolling:touch} .mmT{font-size:11.5px;min-width:560px} .mmT.c7{min-width:700px} .mmT .hbR>*{padding:6px 4px} .tkT5,.tkT3{font-size:11.5px} .dnA{padding:10px 12px} }";
+    document.head.appendChild(st); }catch(e){}
+  const PG = [["mm", "Market movers", hubMm, "<path d='M3 17l5-5 4 3 8-9'/><path d='M15 6h5v5'/>", "Dhan's ranked lists: top options, futures and stocks by OI, OI change, volume, price", "Market movers: Dhan's ranked lists. Options (highest open interest, OI gainers, OI losers, top volume), futures (OI gainers and losers, top volume) and stocks (price gainers and losers, within NIFTY 50, a sector index, all F&O stocks…). Options and futures lists cover one expiry date at a time. Needs Dhan's Data APIs for Pro Traders plan."],
+    ["dn", "Dhan news", hubDn, "<path d='M4 5h13v14H6a2 2 0 0 1-2-2z'/><path d='M17 9h3v8a2 2 0 0 1-2 2'/><path d='M7 9h7M7 12h7M7 15h4'/>", "Dhan's market headlines with sentiment, 19 categories, your Dhan holdings or watchlist", "Dhan news: Dhan's market headlines with a short summary and Dhan's own positive / negative / neutral tag, in 19 categories (companies, equity and debt markets, IPOs, economy, currency, commodities, policy…), or only for the shares in your Dhan holdings or watchlist. Needs Dhan's Data APIs for Pro Traders plan."],
+    ["tk", "Technicals", hubTk, "<path d='M3 20h18'/><path d='M4 15l4-5 4 3 4-7 4 4'/><circle cx='8' cy='10' r='1.2'/><circle cx='16' cy='6' r='1.2'/>", "Dhan's indicator values and pivots for an index or share, plus a share's fundamentals", "Technicals: Dhan's indicator values for an index or an NSE share on 1, 5 and 15 minute and daily candles: simple and exponential moving averages (5 to 200), RSI, MACD histogram, stochastic, stochastic RSI, Williams %R, ultimate oscillator, rate of change, ADX, ATR and three kinds of pivot levels. For a share also Dhan's company info: market cap, sector, EPS, ratios against the industry and the shareholding pattern. Technical data needs the Data APIs for Pro Traders plan."]];
+  for(const [k, nm, fn, ico, desc, help] of PG){
+    if(!HUB_PAGES.some(p => p[0] === k)){ const i = HUB_PAGES.findIndex(p => p[0] === "oh"), j = i >= 0 ? i : HUB_PAGES.findIndex(p => p[0] === "bq"); HUB_PAGES.splice(j >= 0 ? j + 1 : HUB_PAGES.length, 0, [k, nm]); }
+    try{ if(store.get("hubpage", "") === k) HUB.page = k; }catch(e){}
+    try{ const g = LX_HBG.find(x => x[0] === "Markets"); if(g && !g[1].includes(k)) g[1].push(k); }catch(e){}
+    try{ LX_HBI[k] = ico; }catch(e){} try{ if(typeof U8_DESC !== "undefined") U8_DESC[k] = desc; }catch(e){} try{ if(typeof HELP_PAGES !== "undefined") HELP_PAGES[k] = help; }catch(e){}
+    const prev = hubPageHtml; hubPageHtml = function(){ if(HUB.page !== k) return prev(); try{ return fn(); }catch(e){ try{ console.warn(nm, e); }catch(x){} return hbEmpty("This page could not be drawn: " + escH(String((e && e.message) || e)).slice(0, 160)); } };
+  }
+  const ol = hubLoadPage; hubLoadPage = function(){ ol(); try{ if(HUB.page === "mm") mmLoad(false); else if(HUB.page === "dn") dnLoad(false); else if(HUB.page === "tk"){ if(TKX.und !== "STK" || TKX.stk) tkLoad(false); } }catch(e){} };
+  document.addEventListener("click", e => { const t = e.target && e.target.closest ? e.target : null; if(!t || !HUB.open) return; let b; const pg = HUB.page;
+    if(t.closest("[data-dxdh]")){ try{ dhOpenModal("connect"); }catch(x){ try{ dhOpenModal(); }catch(y){} } return; }
+    if(pg === "mm"){ const go = () => { mmFix(); mmSave(); MM.err = ""; MM.d = null; MM.key = ""; dxRedraw("mm"); mmLoad(true); };
+      if(b = t.closest("[data-mmg]")){ if(MM_INS[b.dataset.mmg]){ MM.grp = b.dataset.mmg; MM.expTyped = false; go(); } return; }
+      if(b = t.closest("[data-mmi]")){ const a = b.dataset.mmi.split("|"); MM.seg = a[0]; MM.ins = a[1]; MM.expTyped = false; go(); return; }
+      if(b = t.closest("[data-mmc]")){ MM.cat = b.dataset.mmc; go(); return; }
+      if(b = t.closest("[data-mml]")){ MM.limit = +b.dataset.mml; go(); return; }
+      if(b = t.closest("[data-mme]")){ MM.exp = b.dataset.mme; MM.expTyped = false; go(); return; }
+      if(t.closest("[data-mmexp]")){ const i = $("mmExp"); if(i && /^\d{4}-\d\d-\d\d$/.test(i.value)){ MM.exp = i.value; MM.expQ = ""; MM.expTyped = true; go(); } return; }
+      if(t.closest("[data-mmref]")){ go(); return; } }
+    if(pg === "dn"){ const go = () => { try{ store.set("dn", {cat:DNW.cat, uni:DNW.uni}); }catch(x){} DNW.err = ""; DNW.d = null; DNW.key = ""; dxRedraw("dn"); dnLoad(true); };
+      if(b = t.closest("[data-dnc]")){ if(DNW_CAT.indexOf(b.dataset.dnc) >= 0){ DNW.cat = b.dataset.dnc; go(); } return; }
+      if(b = t.closest("[data-dnu]")){ DNW.uni = b.dataset.dnu; go(); return; }
+      if(t.closest("[data-dnref]")){ go(); return; } }
+    if(pg === "tk"){ const go = () => { tkSave(); TKX.err = ""; dxRedraw("tk"); if(TKX.und !== "STK" || TKX.stk) tkLoad(true); };
+      if(b = t.closest("[data-tku]")){ const u = b.dataset.tku; if(u === "STK" || TKX_IDX.indexOf(u) >= 0){ TKX.und = u; TKX.key = ""; TKX.d = null; go(); } return; }
+      if(b = t.closest("[data-tkt]")){ if(TKX_TF.some(x => x[0] === b.dataset.tkt)){ TKX.tf = b.dataset.tkt; go(); } return; }
+      if(t.closest("[data-tkref]")){ TKX.key = ""; go(); return; }
+      if(t.closest("[data-tkstk]")){ const i = $("tkStk"), q = i ? i.value : ""; TKX.stkQ = q; (async () => { try{ const s = await dxStock(q); if(!s){ toast("Dhan's NSE list has no share called " + String(q).toUpperCase().slice(0, 20) + "."); return; } TKX.stk = s; TKX.und = "STK"; TKX.stkQ = ""; TKX.key = ""; TKX.d = null; TKX.co = null; go(); }catch(x){ toast("The share could not be looked up: " + ((x && x.message) || x)); } })(); return; } } });
+  document.addEventListener("change", e => { const t = e.target; if(t && t.id === "mmUni" && HUB.open && HUB.page === "mm" && MM_UNI.indexOf(t.value) >= 0){ MM.uni = t.value; mmSave(); MM.d = null; MM.key = ""; dxRedraw("mm"); mmLoad(true); } }, true);
+  const typed = e => { const t = e.target; if(!t) return; if(t.id === "tkStk") TKX.stkQ = String(t.value || ""); else if(t.id === "mmExp") MM.expQ = String(t.value || ""); };
+  document.addEventListener("input", typed, true); document.addEventListener("change", typed, true);
+  document.addEventListener("keydown", e => { const t = e.target; if(e.key === "Enter" && t && t.id === "tkStk"){ const b = document.querySelector("[data-tkstk]"); if(b) b.click(); } }, true);
 })();
 
 /* the last line of the main script: the start-up guard knows the script ran to its end */

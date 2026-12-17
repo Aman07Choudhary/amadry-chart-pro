@@ -8693,6 +8693,127 @@ class Comex:
 comex = Comex()
 
 
+# ───────────── .97: the option-history archive ─────────────
+# Dhan's expired-options data (the candles of an option that is kept "rolling": the at-the-money strike, or a fixed number of strikes away, of the nearest weekly
+# or monthly expiry) is fetched by the owner's page with the owner's own Dhan token, one calendar month per piece, and handed to this server. The server keeps each
+# piece as one small compressed file in data/opthist, so a month is downloaded from Dhan once and every device reads it from the Mac afterwards.
+# A piece is named  MARKET.SERIES.SIDE.STRIKE.CANDLE.MONTH , for example  NIFTY.W1.C.A.5.2026-11  (NIFTY, nearest weekly expiry, calls, at the money, 5-minute
+# candles, November 2026);  M2 = the next monthly expiry,  Ap2 = two strikes above the money,  Am3 = three below. Nothing in it is personal.
+OH_KEY_RE = re.compile(r"^[A-Z0-9]{2,16}\.[WM][123]\.[CP]\.(?:A|A[pm](?:10|[1-9]))\.(?:1|5|15|25|60)\.20\d\d-(?:0[1-9]|1[0-2])$")
+OH_COLS = ("t", "o", "h", "l", "c", "v", "iv", "oi", "sp", "k")
+OH_MAX_ROWS = 14000                                                  # a month of one-minute candles is about 8,600 rows
+OH_MAX_MB = float(os.environ.get("OC_OH_MAX_MB", "6000"))            # the whole archive stops growing here
+
+
+class OptHist:
+    def __init__(self):
+        self.dir = os.path.join(DATA, "opthist")
+        self.lk = threading.Lock()
+        self._stat = None
+        self._stat_at = 0.0
+
+    def path(self, key):
+        return os.path.join(self.dir, key + ".json.gz")
+
+    def get(self, key):
+        if not OH_KEY_RE.match(str(key or "")):
+            return None
+        try:
+            with gzip.open(self.path(key), "rt", encoding="utf-8") as fh:
+                d = json.load(fh)
+            return d if isinstance(d, dict) and isinstance(d.get("t"), list) else None
+        except Exception:
+            return None
+
+    @staticmethod
+    def clean(d):
+        """the piece as it is stored, or raises ValueError: ten columns of the same length, numbers only (a gap is null)"""
+        if not isinstance(d, dict):
+            raise ValueError("not a piece")
+        n = None
+        out = {}
+        for c in OH_COLS:
+            col = d.get(c)
+            if not isinstance(col, list):
+                raise ValueError("column %s is missing" % c)
+            if n is None:
+                n = len(col)
+            if len(col) != n or n > OH_MAX_ROWS:
+                raise ValueError("columns of different length, or too many rows")
+            vals = []
+            for x in col:
+                if x is None:
+                    vals.append(None)
+                elif isinstance(x, bool) or not isinstance(x, (int, float)) or x != x or x in (float("inf"), float("-inf")):
+                    raise ValueError("column %s holds something that is not a number" % c)
+                else:
+                    vals.append(x)
+            out[c] = vals
+        if any(x is None for x in out["t"]) or any(b <= a for a, b in zip(out["t"], out["t"][1:])):
+            raise ValueError("the times are not in order")
+        out["n"] = n or 0
+        out["full"] = bool(d.get("full"))
+        return out
+
+    def put(self, key, d):
+        if not OH_KEY_RE.match(str(key or "")):
+            return False, "bad piece name"
+        try:
+            piece = self.clean(d)
+        except ValueError as e:
+            return False, str(e)
+        with self.lk:
+            old = self.get(key)
+            if old and old.get("full") and (not piece["full"] or piece["n"] < int(old.get("n") or 0)):
+                return True, "kept"                                 # a finished month is never replaced by a smaller or unfinished one
+            if self.stat(True)["bytes"] > OH_MAX_MB * 1e6:
+                return False, "the option-history archive on the Mac is full (%d MB)" % int(OH_MAX_MB)
+            piece["at"] = now_ms()
+            try:
+                os.makedirs(self.dir, exist_ok=True)
+                tmp = self.path(key) + ".tmp"
+                with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=6) as fh:
+                    json.dump(piece, fh, separators=(",", ":"))
+                os.replace(tmp, self.path(key))
+            except OSError as e:
+                return False, "could not write the piece (%s)" % str(e)[:80]
+            self._stat = None
+        return True, ""
+
+    def stat(self, quick=False):
+        """how much is stored: pieces, bytes, and one line per series (its months and size)"""
+        if self._stat is not None and time.time() - self._stat_at < (60 if quick else 15):
+            return self._stat
+        ser = {}
+        n = total = 0
+        try:
+            names = os.listdir(self.dir)
+        except OSError:
+            names = []
+        for nm in names:
+            if not nm.endswith(".json.gz") or not OH_KEY_RE.match(nm[:-8]):
+                continue
+            try:
+                sz = os.path.getsize(os.path.join(self.dir, nm))
+            except OSError:
+                continue
+            key = nm[:-8]
+            s, ym = key.rsplit(".", 1)
+            e = ser.setdefault(s, {"s": s, "months": 0, "from": ym, "to": ym, "bytes": 0})
+            e["months"] += 1
+            e["bytes"] += sz
+            e["from"] = min(e["from"], ym)
+            e["to"] = max(e["to"], ym)
+            n += 1
+            total += sz
+        self._stat = {"n": n, "bytes": total, "max": int(OH_MAX_MB * 1e6), "series": sorted(ser.values(), key=lambda e: e["s"])}
+        self._stat_at = time.time()
+        return self._stat
+
+
+opthist = OptHist()
+
+
 def no_nan(o):
     """browsers cannot read NaN in JSON: missing numbers travel as null"""
     if isinstance(o, float):
@@ -20281,6 +20402,19 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_json(vol.get(g("wait") != "0"))
         if path == "/rec/outlook":
             return self.send_json(outlook.get(g("wait") != "0"))
+        if path in ("/rec/oh/get", "/rec/oh/stat"):                        # .97: the option-history archive (up to 12 piece names, comma separated)
+            if self.via_funnel():                                          # through the public link only a signed-in owner or guest reads it; on the home network it is open like the other data
+                guest = (self.headers.get("X-Store-Role") or "").strip().lower() == "guest"
+                st = gstore if guest else pstore
+                if not st.d["token"]:
+                    return self.send_json({"error": "through the public link this needs the page sign-in"}, 403)
+                okay, why = st.auth(self.headers.get("X-Store-Token") or "", True)
+                if not okay:
+                    return self.send_json({"error": why}, 401 if why == "locked" else 403)
+            if path == "/rec/oh/stat":
+                return self.send_json(dict(opthist.stat(), ok=True, v=1))
+            keys = [k for k in (g("k") or "").split(",") if k][:12]
+            return self.send_json({"ok": True, "v": 1, "d": {k: opthist.get(k) for k in keys if OH_KEY_RE.match(k)}})
         if path == "/rec/optx":                                            # .95: for the Option analysis page: who holds NSE's index futures and options, India VIX, and the recorded volatility
             o = outlook.get(False)
             sr = o.get("src") or {}
@@ -20647,6 +20781,12 @@ class H(http.server.SimpleHTTPRequestHandler):
                 if ok:
                     oirec.iv_save()
                 return self.send_json({"ok": True} if ok else {"error": "bad market name or figure"}, 200 if ok else 400)
+            if self.path.split("?")[0] == "/rec/oh/put":                 # .97: the owner's page hands over one month of option history it fetched from Dhan
+                o = self.owner_body(6000000)
+                if o is None:
+                    return
+                ok, why = opthist.put(o.get("k"), o.get("d"))
+                return self.send_json({"ok": True, "kept": why == "kept"} if ok else {"error": why}, 200 if ok else 400)
             if self.path.split("?")[0] == "/rec/aimaster":
                 return self.aimaster_post()
             if not self.proxy():
