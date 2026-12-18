@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.98", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.99", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* A guest login keeps everything under its own prefix, and the page starts doing that only further down: the start record began under one name and was finished under another,
      so every later start of a guest looked like one that had failed (safe mode, Original chart). The record now uses the guest's own name from the first line on. */
@@ -5109,7 +5109,10 @@ function analyse(){
   const ch = S.chains[S.expiry]; S.an = null;
   if(!ch || !ch.rows.length || !ch.under){ renderOwall(); return; }
   const one = ch.rows, under = ch.under, f = S.metric === "vol" ? "Vol" : "Oi", all = S.scope === "all";
-  const rows = all ? aggregate(Object.values(S.chains).filter(c => c.ts > Date.now())) : one;
+  const live = all ? Object.values(S.chains).filter(c => c.ts > Date.now()) : [ch];
+  let PF = null; try{ PF = opfChartSet(live, under, ch); }catch(e){ PF = null; }          // .99: the premium filter: the cheap sides emptied (null when it is off)
+  const rows = all ? aggregate(PF ? PF.chains : live) : (PF ? PF.by.get(ch) : one);
+  if(PF && all){ const A0 = new Map(aggregate(live).map(r => [r.k, r])); for(const r of rows){ const o = A0.get(r.k); r.o = o; if(o){ r.cCut = (o.cOi > 0 || o.cVol > 0) && !r.cOi && !r.cVol; r.pCut = (o.pOi > 0 || o.pVol > 0) && !r.pOi && !r.pVol; } } }
   if(!rows.length){ renderOwall(); return; }
   let atm = 0; rows.forEach((r,i) => { if(Math.abs(r.k-under) < Math.abs(rows[atm].k-under)) atm = i; });
   const n = Math.min(S.nStrikes, rows.length), half = Math.floor(n/2);
@@ -5121,7 +5124,7 @@ function analyse(){
     if(r["c"+f] > 0 && (!res || r["c"+f] > res["c"+f])) res = r;
     maxV = Math.max(maxV, r["c"+f], r["p"+f]);
     const b = CM.get(r.k);
-    r.cChg = b ? b[0] : 0; r.pChg = b ? b[1] : 0;
+    r.cChg = b && !r.cCut ? b[0] : 0; r.pChg = b && !r.pCut ? b[1] : 0;
     maxChg = Math.max(maxChg, Math.abs(r.cChg), Math.abs(r.pChg));
   }
   let pain=null, best=Infinity, tc=0, tp=0;           // max pain belongs to one expiry: always the selected one
@@ -5131,13 +5134,14 @@ function analyse(){
     if(v < best){ best = v; pain = a.k; }
   }
   for(const a of rows){ tc += a.cOi; tp += a.pOi; }
+  let tc0 = tc, tp0 = tp; if(PF){ tc0 = 0; tp0 = 0; for(const c of live) for(const a of c.rows){ tc0 += a.cOi; tp0 += a.pOi; } }
   if(tc + tp === 0) pain = null;
   let a1 = 0; one.forEach((r,i) => { if(Math.abs(r.k-under) < Math.abs(one[a1].k-under)) a1 = i; });
   const A = one[a1]; let move = null;
   if(A.cMark != null && A.pMark != null) move = (A.cMark + A.pMark) * (S.assets[S.asset].linear ? 1 : under);
   const iv = A.cIv && A.pIv ? (A.cIv + A.pIv)/2 : (A.cIv || A.pIv || null);
   let step = Infinity; for(let i=1;i<win.length;i++) step = Math.min(step, win[i].k - win[i-1].k);
-  S.an = {ch, win, under, f, sup:sup&&sup.k, res:res&&res.k, pain, move, iv, maxV, maxChg, cb:CB, step:isFinite(step)?step:under*0.01, tc, tp, all};
+  S.an = {ch, win, under, f, sup:sup&&sup.k, res:res&&res.k, pain, move, iv, maxV, maxChg, cb:CB, step:isFinite(step)?step:under*0.01, tc, tp, all, pf:PF ? PF.info : null, pfBy:PF ? PF.by : null, tc0, tp0};
   model(); renderOwall();
 }
 /* Option-seller model. Sellers of calls above price / puts below price hedge with the underlying.
@@ -5157,7 +5161,7 @@ function model(){
     const T = Math.max((ch.ts - now)/yr, 0.3/365); let atm = null;
     for(const r of ch.rows) if(!atm || Math.abs(r.k-under) < Math.abs(atm.k-under)) atm = r;
     const ivA = atm ? (atm.cIv || atm.pIv || 60) : 60;
-    for(const r of ch.rows){
+    for(const r of (an.pfBy && an.pfBy.get(ch)) || ch.rows){
       const wc = r.k >= under ? r["c"+f] : 0, wp = r.k <= under ? r["p"+f] : 0; if(!(wc > 0 || wp > 0)) continue;
       opts.push({k:r.k, T, wc, wp, vc:Math.max(.05, (r.cIv || ivA)/100), vp:Math.max(.05, (r.pIv || ivA)/100)});
     }
@@ -7146,7 +7150,7 @@ function renderCore(VPH){
   if(S.measure) measureBox(S.measure.a, S.measure.b);
 
   // option profile
-  const an = S.show.prof ? S.an : null, anchor = pw - chgW() - 4, maxW = profW(); let hover = null;
+  const an = S.show.prof ? S.an : null, anchor = pw - chgW() - 4, maxW = profW(); let hover = null; try{ opfRecClear(ctx); OPF.pos = null; }catch(e){}
   if(an){
     const stepPx = Math.abs(yOf(0) - yOf(an.step)), th = Math.max(1.5, Math.min(12, stepPx*0.42));
         { const cx0 = S.metric === "chg" ? Math.round(anchor - maxW + (maxW + chgW())/2) : anchor; ctx.strokeStyle = COL.line; ctx.beginPath(); ctx.moveTo(cx0+.5, 0); ctx.lineTo(cx0+.5, ph); ctx.stroke(); }
@@ -7227,7 +7231,7 @@ function renderCore(VPH){
     }
     ctx.font = "600 10.5px " + FONT; const lw = Math.min(plotW() - 20, Math.max(ctx.measureText(ttl).width, ctx.measureText(note).width + 130, 200) + 12);
     ctx.fillStyle = COL.bg; ctx.globalAlpha = .85; ctx.fillRect(anchor - lw, ph - 34, lw - 2, 32); ctx.globalAlpha = 1;
-    ctx.textBaseline = "top"; ctx.textAlign = "right"; ctx.fillStyle = COL.dim; ctx.fillText(ttl, anchor - 4, ph - 30);
+    ctx.textBaseline = "top"; ctx.textAlign = "right"; ctx.fillStyle = COL.dim; ctx.fillText(ttl, anchor - 4, ph - 30); OPF.pos = [anchor - 2, ph - 37];
     if((S.metric === "net" && S.fnet && S.fmerge !== "sum") || ((FLM || NTM) && S.ccol === "dir" && !(NTM && S.fnet && S.fmerge === "sum"))){ ctx.fillStyle = COL.down; ctx.fillText("■ bearish", anchor - 66, ph - 16); ctx.fillStyle = COL.up; ctx.fillText("■ bullish", anchor - 4, ph - 16); if(note){ ctx.fillStyle = COL.dim; ctx.fillText(note, anchor - 136, ph - 16); } }
     else if(S.metric === "net" && S.fnet){ if(note){ ctx.fillStyle = COL.dim; ctx.fillText(note, anchor - 4, ph - 16); } }
     else{ ctx.fillStyle = COL.call; ctx.fillText("■ calls", anchor - 52, ph - 16); ctx.fillStyle = COL.put; ctx.fillText("■ puts", anchor - 4, ph - 16);
@@ -7278,6 +7282,7 @@ function renderCore(VPH){
   drawPatterns(pw, ph, i0, i1);
   drawEconTip(pw, ph);
   try{ hlDraw(pw, ph); }catch(e){}
+  try{ if(an && OPF.pos && VPH !== "back") opfChip(ctx, OPF.pos[0], OPF.pos[1]); }catch(e){}      // .99: the premium filter's chip, drawn last so no level label covers it
   ctx.restore();
   try{ ixDrawPanes(pw, ph); ixOvSync(pw); }catch(e){}
   try{ ltvGauge(); }catch(e){}
@@ -7318,8 +7323,8 @@ function renderCore(VPH){
 function tooltip(r, m, an){
   const u = S.assets[S.asset].label.split(" ")[0], sg = v => (v > 0 ? "+" : "") + fmtQ(v);
   const lines = [["Strike " + fmtK(r.k), COL.fg, true],
-    ["Call OI   " + qu(r.cOi) + (r.cChg ? "   (" + (r.cChg > 0 ? "+" : "") + qn(r.cChg) + " " + (an.cb ? an.cb.lbl : "today") + ")" : ""), COL.call],
-    ["Put OI    " + qu(r.pOi) + (r.pChg ? "   (" + (r.pChg > 0 ? "+" : "") + qn(r.pChg) + " " + (an.cb ? an.cb.lbl : "today") + ")" : ""), COL.put],
+    ["Call OI   " + qu(opfOiOf(r, "c")) + opfTip(r, "c") + (r.cChg ? "   (" + (r.cChg > 0 ? "+" : "") + qn(r.cChg) + " " + (an.cb ? an.cb.lbl : "today") + ")" : ""), COL.call],
+    ["Put OI    " + qu(opfOiOf(r, "p")) + opfTip(r, "p") + (r.pChg ? "   (" + (r.pChg > 0 ? "+" : "") + qn(r.pChg) + " " + (an.cb ? an.cb.lbl : "today") + ")" : ""), COL.put],
     [(isDh() ? "Volume   call " : "24h vol   call ") + qn(r.cVol) + "     put " + qn(r.pVol), COL.dim],
     ["Call IV   " + (r.cIv ? r.cIv.toFixed(1) + "%" : "–") + "     Put IV  " + (r.pIv ? r.pIv.toFixed(1) + "%" : "–"), COL.dim],
     ["OI value  " + CUR() + fmtQ((r.cOi + r.pOi) * an.under), COL.dim]];
@@ -7351,7 +7356,7 @@ function updateLegend(i){
     if(an.res != null) s("Resistance", fmtK(an.res), COL.res, hlL(an.res, "Resistance", "res"), "The strike with the most call " + (an.f === "Oi" ? "open interest" : "volume") + " among the strikes shown.");
     if(an.pain != null) s("Max Pain", fmtK(an.pain), COL.pain, hlL(an.pain, "Max pain", "pain"), "The strike where option buyers lose the most at this expiry.");
     if(an.move) s("Expected move", "± " + fmtP(an.move) + " (" + (an.move/an.under*100).toFixed(1) + "%)", COL.move, hlB(an.under - an.move, an.under + an.move, "Expected move", "move"), "The range the options market implies for this expiry.");
-    if(an.tc) s("Put/Call OI", (an.tp/an.tc).toFixed(2), COL.dim);
+    if(an.tc) s(an.pf ? "Put/Call OI, priced" : "Put/Call OI", (an.tp/an.tc).toFixed(2), COL.dim);
     if(an.iv) s("ATM IV", an.iv.toFixed(1) + "%", COL.dim);
     if((S.metric === "net" || S.metric === "flow") && S.flow.tr.length){ const T = flowTot(); if(S.fmerge === "sum") s("Traded " + flowLabel(), fmtV(T.net) + " " + UNIT_NAME(), COL.fg); else s("Net flow " + flowLabel(), sgV(T.net) + " " + UNIT_NAME() + (T.net > 0 ? " bullish" : T.net < 0 ? " bearish" : ""), T.net >= 0 ? COL.up : COL.down); }
   }
@@ -7396,10 +7401,10 @@ function renderOwallOpt(){
     const w = nm.get(r.k), c = r["c"+an.f], p = r["p"+an.f], isPx = r === near, isPain = an.pain === r.k;
     const bg = w ? (w.side === "R" ? "background:#f2364526" : "background:#08998126") : isPx ? "background:#f9a82522" : "";
     const tg = (w ? w.name : "") + (isPain ? " ⊙" : "") + (isPx && !w ? " ◀" : "");
-    return "<div class='orow hlr'" + hlA(hlL(r.k, w ? (w.side === "R" ? "Resistance " : "Support ") + w.name : isPain ? "Max pain" : "Strike", w ? (w.side === "R" ? "res" : "sup") : isPain ? "pain" : "acc")) + " style='" + bg + "'><span>" + fmtK(r.k) + "</span><span class='bar cb'><i style='width:" + (c/an.maxV*100).toFixed(1) + "%'></i><em>" + (c ? fmtQ(c) : "") + "</em></span><span class='bar pb'><i style='width:" + (p/an.maxV*100).toFixed(1) + "%'></i><em>" + (p ? fmtQ(p) : "") + "</em></span><span class='tg' style='color:" + (w ? (w.side === "R" ? COL.res : COL.sup) : COL.pain) + "'>" + tg + "</span></div>";
+    return "<div class='orow hlr'" + hlA(hlL(r.k, w ? (w.side === "R" ? "Resistance " : "Support ") + w.name : isPain ? "Max pain" : "Strike", w ? (w.side === "R" ? "res" : "sup") : isPain ? "pain" : "acc")) + " style='" + bg + "'><span>" + fmtK(r.k) + "</span><span class='bar cb'><i style='width:" + (c/an.maxV*100).toFixed(1) + "%'></i><em>" + (c ? fmtQ(c) : opfGhost(r, "c", an.f)) + "</em></span><span class='bar pb'><i style='width:" + (p/an.maxV*100).toFixed(1) + "%'></i><em>" + (p ? fmtQ(p) : opfGhost(r, "p", an.f)) + "</em></span><span class='tg' style='color:" + (w ? (w.side === "R" ? COL.res : COL.sup) : COL.pain) + "'>" + tg + "</span></div>";
   }).join("");
   const stats = [];
-  if(an.tc) stats.push(["Put/Call " + (an.tp/an.tc).toFixed(2), ""]);
+  if(an.tc) stats.push(["Put/Call " + (an.pf ? "priced " : "") + (an.tp/an.tc).toFixed(2), ""]);
   if(an.pain != null) stats.push(["Max pain " + fmtK(an.pain), hlL(an.pain, "Max pain", "pain")]);
   if(an.move) stats.push(["Exp. move ± " + fmtP(an.move), hlB(an.under - an.move, an.under + an.move, "Expected move", "move")]);
   if(an.iv) stats.push(["ATM IV " + an.iv.toFixed(1) + "%", ""]);
@@ -16956,14 +16961,14 @@ function optMaxPain(rows){
 function optModel(){
   const a = S.assets[S.asset]; if(!a || a.bnOnly || isDh() || S.src === "tv") return null;
   const now = Date.now(), list = Object.values(S.chains || {}).filter(c => c.ts > now && c.rows && c.rows.length).sort((x, y) => x.ts - y.ts); if(!list.length) return {a, list:[], rows:[]};
-  const under = (list.find(c => c.under) || {}).under || 0, rows = [];
+  const under = (list.find(c => c.under) || {}).under || 0, rows = []; let PFo = null; try{ PFo = opfChartSet(list, under, S.chains[S.expiry]); }catch(e){ PFo = null; }
   for(const c of list){
-    let cOi = 0, pOi = 0, cV = 0, pV = 0; for(const r of c.rows){ cOi += r.cOi; pOi += r.pOi; cV += r.cVol; pV += r.pVol; }
+    let cOi = 0, pOi = 0, cV = 0, pV = 0; for(const r of (PFo ? PFo.by.get(c) : c.rows)){ cOi += r.cOi; pOi += r.pOi; cV += r.cVol; pV += r.pVol; }
     const u = c.under || under; let atm = null; for(const r of c.rows){ if(!atm || Math.abs(r.k - u) < Math.abs(atm.k - u)) atm = r; }
     const ivs = atm ? [atm.cIv, atm.pIv].filter(x => x != null && x > 0) : [], iv = ivs.length ? ivs.reduce((x, y) => x + y, 0)/ivs.length : null, dte = (c.ts - now)/864e5;
     rows.push({exp:c.exp, ts:c.ts, dte, cOi, pOi, pc:cOi > 0 ? pOi/cOi : NaN, cV, pV, iv, atmK:atm ? atm.k : null, mp:optMaxPain(c.rows), em:iv && u ? u*iv/100*Math.sqrt(Math.max(dte, 0.01)/365) : NaN, under:u});
   }
-  return {a, list, rows, under, agg:aggregate(list)};
+  return {a, list, rows, under, agg:aggregate(PFo ? PFo.chains : list), pf:PFo ? PFo.info : null};
 }
 async function optLoadDv(){
   const a = S.assets[S.asset]; if(!a || a.bnOnly || isDh() || S.src === "tv" || (a.prefix !== "BTC" && a.prefix !== "ETH")) { OPT.dv = null; return; }
@@ -16997,6 +17002,7 @@ function hubOpt(){
   const dvC = a.prefix === "BTC" || a.prefix === "ETH" ? (OPT.dv ? hxLine(w2, OPT.dv, {fy:v => v.toFixed(0), fx:hxDay, col:"var(--pain,#f5b942)"}) + "<div class='hbCap'><span>now " + OPT.dv[OPT.dv.length - 1].v.toFixed(1) + "</span><span>7-day range " + Math.min(...OPT.dv.map(x => x.v)).toFixed(1) + " – " + Math.max(...OPT.dv.map(x => x.v)).toFixed(1) + "</span></div>" : hbN(OPT.dvBusy ? "Loading…" : OPT.dvErr ? "DVOL could not be loaded: " + escH(OPT.dvErr) : "Loading…")) : hbEmpty("Deribit publishes its volatility index (DVOL) only for BTC and ETH.");
   h += "<div class='hbGrid g2'>" + hbC("Implied volatility by expiry", "at-the-money · the term structure", ts + "<div class='hbCap'><span>sloping up = calm now, bigger moves priced later</span><span>sloping down = the market expects the move soon</span></div>") + hbC("DVOL · Deribit volatility index", "the “VIX of crypto” · last 7 days", dvC) + "</div>";
   h += hbC("Open interest by strike", "where the options are", hbOptOi(hbW(1), M) || hbEmpty("Not enough strikes yet."));
+  if(M.pf) h += "<div class='hbN opfN'><b>Premium filter on</b> (Walls panel › Premium filter). " + escH(opfSay(M.pf)) + " The open interest, put / call and volume figures on this page count only the options left; ATM volatility, max pain and the expected move use every strike.</div>";
   const C = "--c:1.1fr .6fr 1fr 1fr .7fr 1fr .8fr 1fr 1fr";
   h += hbC("Every expiry", "tap a row to put that expiry on the chart", "<div class='hbSc tall'><div class='hbT'><div class='hbR h' style='" + C + "'><span>Expiry</span><span class='n'>Days</span><span class='n'>Calls OI</span><span class='n'>Puts OI</span><span class='n'>P/C</span><span class='n'>Volume 24 h</span><span class='n'>ATM IV</span><span class='n'>Max pain</span><span class='n'>Expected ±</span></div>" +
     R.map(r => "<div class='hbR lnk' data-hxexp='" + escH(r.exp) + "' style='" + C + "'><b>" + escH(r.exp) + (r.exp === S.expiry ? " <small>● chart</small>" : "") + "</b><span class='n dim'>" + (r.dte < 10 ? r.dte.toFixed(1) : Math.round(r.dte)) + "</span><span class='n up'>" + fmtQ(r.cOi) + "</span><span class='n dn'>" + fmtQ(r.pOi) + "</span><span class='n'>" + (isFinite(r.pc) ? r.pc.toFixed(2) : "–") + "</span><span class='n'>" + fmtQ(r.cV + r.pV) + "</span><span class='n'>" + (r.iv ? r.iv.toFixed(1) + "%" : "–") + "</span><span class='n'>" + (r.mp ? fmtK(r.mp) : "–") + "</span><span class='n dim'>" + (isFinite(r.em) ? "± " + fmtP(r.em) : "–") + "</span></div>").join("") + "</div></div>");
@@ -26142,7 +26148,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.98";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.99";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -34783,13 +34789,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.98", "at": "2026-12-17T13:06:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.99", "at": "2026-12-18T05:38:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.98", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.99", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
@@ -35398,7 +35404,7 @@ function oaRanges(M){ const C = "--c:1fr 1fr 1.6fr 1.6fr";
   return "<div class='bqX'><div class='hbT' style='min-width:480px'><div class='hbR h' style='" + C + "'><span>Within</span><span class='n'>Usual move</span><span class='n'>Inside 2 times in 3</span><span class='n'>Inside 19 times in 20</span></div>" +
     M.hz.map(z => "<div class='hbR' style='" + C + "'><b>" + z.n + (z.exp ? " <small>" + z.d.toFixed(1) + " d</small>" : "") + "</b><span class='n'>± " + bqPt(z.m) + " <small>" + (z.m/M.S*100).toFixed(2) + "%</small></span><span class='n'>" + bqKs(Math.round(M.S - z.m)) + " – " + bqKs(Math.round(M.S + z.m)) + "</span><span class='n dim'>" + bqKs(Math.round(M.S - 2*z.m)) + " – " + bqKs(Math.round(M.S + 2*z.m)) + "</span></div>").join("") + "</div></div>";
 }
-function oaOiChart(M, w, h){ const rows = oaSpan(M); return oaBars2(w, rows, M, {h, a:r => r.c ? r.c.oi : 0, b:r => r.p ? r.p.oi : 0, tip:r => bqKs(r.k) + " · calls " + oaQ(r.c ? r.c.oi : 0) + " · puts " + oaQ(r.p ? r.p.oi : 0), marks:M.mp ? [{k:M.mp.k, label:"max pain " + bqKs(M.mp.k)}] : []}) || hbEmpty("No open interest in these strikes yet."); }
+function oaOiChart(M, w, h){ const rows = oaSpan(M); return oaBars2(w, rows, M, {h, a:r => r.c ? r.c.oi : 0, b:r => r.p ? r.p.oi : 0, tip:r => bqKs(r.k) + " · calls " + opfOaTipQ(r.c) + " · puts " + opfOaTipQ(r.p), marks:M.mp ? [{k:M.mp.k, label:"max pain " + bqKs(M.mp.k)}] : []}) || hbEmpty("No open interest in these strikes yet."); }
 function oaSum(M){
   const u = OA_U[OA.und], t = M.tot, r0 = M.res[0], s0 = M.sup[0], last = M.hz[M.hz.length - 1];
   let h = "<div class='hbGrid g4'>" + hbK(escH(u.name) + (u.g === "mcx" ? " future" : ""), bqPr(M.S), (u.g === "mcx" ? "the options price it at " : "future from the option prices ") + bqPr(M.F) + (Math.abs(M.basis) >= 0.05 ? " (" + (M.basis >= 0 ? "+" : "−") + bqPt(Math.abs(M.basis)) + ")" : "")) +
@@ -35464,12 +35470,12 @@ function oaGex(M){
 }
 function oaChainT(M){
   const C = "--c:1fr 1fr 1fr .65fr .7fr .75fr 1fr .8fr 1.05fr .8fr 1fr .75fr .7fr .65fr 1fr 1fr 1fr", rows = oaSpan(M);
-  const cell = (q, cp, itm) => { const z = itm ? " itm" : ""; if(!q) return Array(8).fill("<span class='n dim" + z + "'>–</span>");
+  const cell = (q0, cp, itm) => { const q = q0 && q0.cut ? q0.all : q0, z = (itm ? " itm" : "") + (q0 && q0.cut ? " opfCut" : ""); if(!q) return Array(8).fill("<span class='n dim" + z + "'>–</span>");
     const L = ["<span class='n" + z + "'>" + oaQ(q.oi) + "</span>", "<span class='n " + oaSgn(q.doi) + z + "'>" + oaQs(q.doi) + "</span>", "<span class='n dim" + z + "'>" + oaQ(q.vol) + "</span>", "<span class='n" + z + "'>" + (q.iv ? (q.iv*100).toFixed(1) : "–") + "</span>", "<span class='n dim" + z + "'>" + oaMn(q.g.delta.toFixed(2)) + "</span>", "<span class='n dim" + z + "'>" + oaMn(q.g.theta.toFixed(1)) + "</span>", "<span class='n" + z + "'><b>" + bqPr(q.px) + "</b></span>", "<span class='n " + oaSgn(q.chg) + z + "'>" + (q.chg == null ? "–" : (q.chg > 0 ? "+" : "") + oaMn(q.chg.toFixed(1)) + "%") + "</span>"];
     return cp > 0 ? L : L.reverse(); };
   const hd = ["OI", "Chg OI", "Volume", "IV", "Delta", "Theta", "Price", "Chg"];
   let h = "<div class='bqCt oaCt'><div class='bqF'><small>Strikes around the money</small>" + hbP("oas", OA_SPAN, OA.span) + "</div></div>";
-  if(HUB.bw < 700){ const C7 = "--c:.9fr .9fr 1.15fr 1.1fr 1.15fr .9fr .9fr", c3 = (q, cp, itm) => { const z = itm ? " itm" : ""; if(!q) return Array(3).fill("<span class='n dim" + z + "'>–</span>"); const L = ["<span class='n" + z + "'>" + oaQc(q.oi) + "</span>", "<span class='n " + oaSgn(q.doi) + z + "'>" + oaQc(q.doi, true) + "</span>", "<span class='n" + z + "'><b>" + bqPr(q.px) + "</b></span>"]; return cp > 0 ? L : L.reverse(); };
+  if(HUB.bw < 700){ const C7 = "--c:.9fr .9fr 1.15fr 1.1fr 1.15fr .9fr .9fr", c3 = (q0, cp, itm) => { const q = q0 && q0.cut ? q0.all : q0, z = (itm ? " itm" : "") + (q0 && q0.cut ? " opfCut" : ""); if(!q) return Array(3).fill("<span class='n dim" + z + "'>–</span>"); const L = ["<span class='n" + z + "'>" + oaQc(q.oi) + "</span>", "<span class='n " + oaSgn(q.doi) + z + "'>" + oaQc(q.doi, true) + "</span>", "<span class='n" + z + "'><b>" + bqPr(q.px) + "</b></span>"]; return cp > 0 ? L : L.reverse(); };
     return h + hbC("Option chain", rows.length + " strikes", "<div class='hbSc tall'><div class='hbT oaCh sm'><div class='hbR h' style='" + C7 + "'><span class='n'>OI</span><span class='n'>Chg</span><span class='n'>Call</span><span class='n'>Strike</span><span class='n'>Put</span><span class='n'>Chg</span><span class='n'>OI</span></div>" +
       rows.map(r => "<div class='hbR" + (r.k === M.atm.k ? " bqOn" : "") + "' style='" + C7 + "'>" + c3(r.c, 1, r.k < M.S).join("") + "<span class='n oaK'>" + bqKs(r.k) + "</span>" + c3(r.p, -1, r.k > M.S).join("") + "</div>").join("") + "</div></div>" +
       "<div class='hbN'>Calls on the left, puts on the right; the shaded side is in the money. OI = open interest in units (lakh, crore), Chg = its change " + (M.based ? "over the window chosen under OI" : "since yesterday's close") + ". Turn the phone sideways, or open the page on a computer, for volume, IV, delta, theta and the price change.</div>"); }
@@ -35566,6 +35572,7 @@ function hubOa(){
   if(!M) return h + (OA.err ? "" : hbN(sel && BQ.ch[OA.und + "|" + sel] ? "The option chain came back without prices. Trying again…" : "Loading the option chain from Dhan…"));
   if(!M.open) h += "<div class='hbN warn'>The market is closed (" + oxHours(OA.und) + "): these are the last prices and the day's final open interest.</div>";
   const tab = oaTabs().some(x => x[0] === OA.tab) ? OA.tab : "sum", mcx = OA_U[OA.und].g === "mcx";
+  if(tab !== "vol" && tab !== "gex") try{ h += opfOaNote(M); }catch(e){}
   h += tab === "oi" ? oaOi(M) : tab === "vol" ? oaVol(M) : tab === "gex" ? oaGex(M) : tab === "chain" ? oaChainT(M) : tab === "exp" ? oaExps(M) : tab === "who" ? oaWho(M) : oaSum(M);
   h += "<div class='hbN'>It describes what the option chain shows and how that is usually read. It does not know which way the market will go and places no orders. " + (mcx ? "Open interest and volume are shown as Dhan reports them for MCX, taken to be lots (1 lot = " + M.lot + " × the quoted unit" + (OA_U[OA.und].per ? ", " + OA_U[OA.und].per : "") + "); the rupee figures multiply by the lot." : "Open interest and volume are in units as Dhan reports them (1 lot = " + M.lot + ").") + " Prices from Dhan, " + new Date(M.at).toLocaleTimeString() + ". <button class='hbBtn ghost' data-oaref='1'>Refresh</button> <button class='hbBtn ghost' data-oabq='1'>Best option for a trade</button></div>";
   return h;
@@ -36682,6 +36689,213 @@ function hubCas(){
     if(b = t.closest("[data-caso]")){ CASX.open = CASX.open === b.dataset.caso ? "" : b.dataset.caso; casRedraw(); return; } });
   document.addEventListener("input", e => { const t = e.target; if(t && t.id === "casAdd") CASX.q = String(t.value || ""); }, true);
   document.addEventListener("keydown", e => { const t = e.target; if(e.key === "Enter" && t && t.id === "casAdd") add(); }, true);
+})();
+
+/* ═════════════ .99: the premium filter: strikes that cost next to nothing are left out of the walls ═════════════
+   You asked: "add an option that filters low-premium options that have high OI but no real impact, and show only those that still have premium".
+   A strike far from the money can hold a lot of open interest while its option is worth a few paise: the sellers have already earned almost all of it and the
+   buyers have almost nothing left to lose, so that open interest says little about where the market will be defended. With the filter on, such an option (one
+   side of a strike: the call or the put) is left out wherever open interest is shown strike by strike: the walls, support and resistance, the bars on the chart,
+   the strike ladder, the squeeze levels, the open-interest charts and lists of Option analysis, the put / call ratio and the totals next to them.
+   Cheap is measured against the at-the-money premium of the same expiry (2, 5, 10 or 20%), so one setting fits every market and every expiry, or against a price
+   you type (kept for each market). An option with no price at all counts as cheap. Max pain and gamma still count every strike: an option worth next to nothing
+   adds almost nothing to either. The setting is one for the whole site: the Walls panel and Option analysis show the same choice. */
+const OPF_M = [["off", "Off: every strike"], ["2", "Hide under 2% of ATM"], ["5", "Hide under 5% of ATM"], ["10", "Hide under 10% of ATM"], ["20", "Hide under 20% of ATM"], ["fix", "Hide under a price I set"]];      // ATM = the at-the-money premium of the same expiry
+const OPF = window.OPF = {m:"off", fix:{}};
+try{ const s0 = store.get("opf", null);
+  if(s0 && typeof s0 === "object"){ if(OPF_M.some(x => x[0] === s0.m)) OPF.m = s0.m; if(s0.fix && typeof s0.fix === "object") for(const k in s0.fix){ const v = +s0.fix[k]; if(v > 0 && v < 1e7) OPF.fix[String(k).slice(0, 40)] = v; } } }catch(e){}
+function opfSave(){ try{ store.set("opf", {m:OPF.m, fix:OPF.fix}); }catch(e){} }
+function opfOn(key){ return OPF.m !== "off" && (OPF.m !== "fix" || +OPF.fix[key] > 0); }
+function opfMin(atm, key, conv){                                          // the lowest price kept, in the option's own price unit (conv = currency per price unit)
+  if(OPF.m === "off") return 0; if(OPF.m === "fix"){ const v = +OPF.fix[key]; return v > 0 ? v/(conv > 0 ? conv : 1) : 0; }
+  return atm > 0 ? atm*(+OPF.m)/100 : 0; }
+function opfAtm(c, p){ const a = [c, p].filter(x => x > 0 && isFinite(x)); return a.length ? a.reduce((s, x) => s + x, 0)/a.length : null; }
+const opfKeep = (px, min) => px > 0 && isFinite(px) && px >= min*(1 - 1e-9);
+function opfMoney(v, cur){ if(v == null || !isFinite(v)) return "–"; const d = v >= 1000 ? 0 : 2;
+  return (cur || "") + v.toLocaleString(cur === "₹" ? "en-IN" : "en-US", {minimumFractionDigits:d, maximumFractionDigits:d}); }
+const opfPct = (a, b) => b > 0 ? Math.round(a/b*100) + "%" : "0%";
+function opfSay(I){                                                        // the filter in one or two sentences, for the panel and the pages
+  if(!I) return ""; const cur = I.cur || "", n = I.n, t = n.c + n.p, how = I.m === "fix" ? "the price you set" : I.m + "% of the " + opfMoney(I.atm, cur) + " at-the-money premium";
+  const lim = opfMoney(I.min, cur) + (I.multi ? "" : " (" + how + ")");
+  if(!t) return "Every option of " + (I.multi ? "these expiries" : "this expiry") + " that has open interest is priced at " + lim + " or more, so nothing is hidden." + (I.multi && I.m !== "fix" ? " Each expiry is measured against its own at-the-money premium." : "");
+  const what = (n.c ? n.c + (n.c === 1 ? " call" : " calls") : "") + (n.c && n.p ? " and " : "") + (n.p ? n.p + (n.p === 1 ? " put" : " puts") : "");
+  return "Hiding " + what + " priced under " + lim + (I.multi ? (I.m === "fix" ? "" : " in this expiry; each expiry is measured against its own at-the-money premium") : "") + ". " +
+    (t === 1 ? "It" : "Together they") + " held " + opfPct(I.hid.c, I.all.c) + " of the call and " + opfPct(I.hid.p, I.all.p) + " of the put open interest" + (I.multi ? " of every expiry" : "") + ".";
+}
+
+/* ── the chart, the Walls panel and the Options overview (Deribit and Dhan) ── */
+function opfChartKey(){                                                    // the market a typed price belongs to: NIFTY, CRUDEOIL… (the same names Option analysis uses), or the Deribit coin
+  const a = S.assets && S.assets[S.asset]; if(!a) return "";
+  if(typeof isDh === "function" && isDh() && a.dh){ let id = null; try{ id = +dhUnder(a).id; }catch(e){}
+    try{ for(const u in OX_U){ const R = OX.res && OX.res[u]; if((OX_U[u].id && OX_U[u].id === id) || (R && R.ids && R.ids.includes(id))) return u; } }catch(e){}
+    return "dh" + (id || String(a.label || "").slice(0, 24)); }
+  return "drb:" + String(a.prefix || a.currency || a.label || "").slice(0, 24);
+}
+function opfChain(ch, under, key, conv){                                   // one expiry: copies of its rows, the cheap sides emptied (the originals stay as they are)
+  const u = ch.under || under; let A = null; for(const r of ch.rows) if(!A || Math.abs(r.k - u) < Math.abs(A.k - u)) A = r;
+  const atm = A ? opfAtm(A.cMark, A.pMark) : null, cv = conv(u), min = opfMin(atm, key, cv), n = {c:0, p:0}, hid = {c:0, p:0}, all = {c:0, p:0};
+  const rows = ch.rows.map(r => { const x = Object.assign({}, r, {o:r}); all.c += r.cOi || 0; all.p += r.pOi || 0;
+    if((r.cOi > 0 || r.cVol > 0) && !opfKeep(r.cMark, min)){ x.cCut = true; x.cOi = 0; x.cVol = 0; n.c++; hid.c += r.cOi || 0; }
+    if((r.pOi > 0 || r.pVol > 0) && !opfKeep(r.pMark, min)){ x.pCut = true; x.pOi = 0; x.pVol = 0; n.p++; hid.p += r.pOi || 0; }
+    return x; });
+  return {ch, rows, atm:atm != null ? atm*cv : null, min:min*cv, n, hid, all};
+}
+function opfChartSet(chains, under, sel){                                  // every expiry in use; null when the filter is off
+  const key = opfChartKey(); if(!key || !opfOn(key) || !chains || !chains.length) return null;
+  const a = S.assets[S.asset], lin = (typeof isDh === "function" && isDh()) || !!(a && a.linear), conv = u => lin ? 1 : (u > 0 ? u : under);
+  const per = chains.map(ch => opfChain(ch, under, key, conv)), by = new Map(per.map(p => [p.ch, p.rows]));
+  const s = per.find(p => p.ch === sel) || per[0], n = {c:0, p:0}, hid = {c:0, p:0}, all = {c:0, p:0};
+  for(const p of per){ n.c += p.n.c; n.p += p.n.p; hid.c += p.hid.c; hid.p += p.hid.p; all.c += p.all.c; all.p += p.all.p; }
+  return {per, by, chains:per.map(p => ({exp:p.ch.exp, ts:p.ch.ts, under:p.ch.under, rows:p.rows})),
+    info:{key, m:OPF.m, atm:s.atm, min:s.min, multi:per.length > 1, cur:CUR(), n, hid, all, sel:{n:s.n, hid:s.hid, all:s.all}}};
+}
+function opfGhost(r, s, f){                                                // the Walls panel's ladder: a hidden side shows its old figure, struck through and faint
+  try{ if(!r || !r.o || !r[s + "Cut"]) return ""; const v = r.o[s + f]; return v > 0 ? "<s class='opfG' title='Left out by the premium filter'>" + fmtQ(v) + "</s>" : ""; }catch(e){ return ""; } }
+function opfTip(r, s){                                                     // the chart's strike tooltip
+  try{ if(!r || !r[s + "Cut"] || !r.o) return ""; const a = S.assets[S.asset], lin = isDh() || (a && a.linear), m = r.o[s + "Mark"], u = (S.an && S.an.under) || 0, px = m > 0 ? m*(lin ? 1 : u) : null;
+    return "   hidden: " + (px != null ? "premium " + opfMoney(px, CUR()) : "no price"); }catch(e){ return ""; } }
+function opfOiOf(r, s){ return r && r.o && r[s + "Cut"] ? r.o[s + "Oi"] : r ? r[s + "Oi"] : 0; }
+
+/* ── Option analysis (NSE, BSE and MCX through Dhan) ── */
+function opfOa(M){                                                         // called on every new model: the cheap sides replaced by empty stand-ins that remember the real figures
+  const key = OA.und; if(!M || !opfOn(key)) return M;
+  const atm = opfAtm(M.atm && M.atm.c && M.atm.c.px, M.atm && M.atm.p && M.atm.p.px), min = opfMin(atm, key, 1), n = {c:0, p:0}, hid = {c:0, p:0}, all = {c:M.tot.cOi, p:M.tot.pOi};
+  const ghost = q => Object.assign({}, q, {oi:0, doi:q.doi == null ? null : 0, vol:0, kind:"", cut:true, all:q});
+  for(const r of M.rows) for(const s of ["c", "p"]){ const q = r[s]; if(!q || !(q.oi > 0 || q.vol > 0 || q.doi)) continue; if(!opfKeep(q.px, min)){ r[s] = ghost(q); n[s]++; hid[s] += q.oi || 0; } }
+  const tot = {cOi:0, pOi:0, cD:0, pD:0, cVol:0, pVol:0, cAdd:0, pAdd:0, hasD:M.tot.hasD};
+  for(const r of M.rows){ const c = r.c, p = r.p;
+    if(c){ tot.cOi += c.oi; tot.cVol += c.vol; if(c.doi != null){ tot.cD += c.doi; if(c.doi > 0) tot.cAdd += c.doi; } }
+    if(p){ tot.pOi += p.oi; tot.pVol += p.vol; if(p.doi != null){ tot.pD += p.doi; if(p.doi > 0) tot.pAdd += p.doi; } } }
+  const top = (side, k, f) => M.rows.filter(r => r[side] && r[side].oi > 0 && f(r)).sort((a, b) => b[side].oi - a[side].oi).slice(0, k);
+  const cnt = {c:{lb:0, sb:0, sc:0, lu:0}, p:{lb:0, sb:0, sc:0, lu:0}}; for(const r of M.rows){ if(r.c && r.c.kind) cnt.c[r.c.kind] += Math.abs(r.c.doi || 0); if(r.p && r.p.kind) cnt.p[r.p.kind] += Math.abs(r.p.doi || 0); }
+  M.totAll = M.tot; M.pcrAll = M.pcr; M.pcrVAll = M.pcrV; M.resAll = M.res; M.supAll = M.sup;
+  M.tot = tot; M.pcr = tot.cOi > 0 ? tot.pOi/tot.cOi : null; M.pcrV = tot.cVol > 0 ? tot.pVol/tot.cVol : null; M.res = top("c", 3, r => r.k >= M.S); M.sup = top("p", 3, r => r.k <= M.S); M.cnt = cnt;
+  M.pf = {key, m:OPF.m, atm, min, cur:"₹", n, hid, all, multi:false};
+  return M;
+}
+function opfOaTipQ(q){ return !q ? "0" : q.cut ? "hidden (premium " + (q.px > 0 ? bqPr(q.px) : "none") + ")" : oaQ(q.oi); }
+function opfCtlHtml(key, cur, where){                                      // the choice, and the price box when "a price I set" is picked
+  const id = where === "oa" ? "oaPf" : "", sel = "<select " + (where === "oa" ? "id='oaPf' data-opfsel='1'" : "data-owxsel='opfsel'") + " aria-label='Premium filter'>" + OPF_M.map(x => "<option value='" + x[0] + "'" + (x[0] === OPF.m ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select>";
+  const fx = OPF.m === "fix" ? "<input id='opfIn" + (where === "oa" ? "O" : "W") + "' data-opfin='1' data-opfkey='" + escH(key) + "' type='number' inputmode='decimal' min='0' step='any' placeholder='lowest " + escH(cur) + "' aria-label='Lowest premium to keep, in " + escH(cur) + "' value='" + (+OPF.fix[key] > 0 ? +OPF.fix[key] : "") + "'>" : "";
+  return {sel, fx, id};
+}
+function opfOaNote(M){
+  if(!M) return ""; const key = OA.und;
+  if(OPF.m === "fix" && !opfOn(key)) return "<div class='hbN opfN'><b>Premium filter.</b> Type the lowest premium to keep for " + escH(OA_U[key] ? OA_U[key].name : key) + " in the box above (in ₹, per unit, as the chain shows prices). Until then every strike is shown.</div>";
+  if(!M.pf) return ""; const I = M.pf;
+  return "<div class='hbN opfN'><b>Premium filter on.</b> " + opfSay(I) + " Walls, open interest and its change, the put / call ratio" + (M.pcrAll != null ? " (" + M.pcrAll.toFixed(2) + " with every strike)" : "") + ", the activity counts and the lists of most added, closed and traded use only the strikes left; in the chain the hidden sides are faint. Max pain and gamma still count every strike: an option worth next to nothing adds almost nothing to either.</div>";
+}
+
+/* ── on the chart: a chip just above the option profile's title; a tap on it opens the choice ──
+   The profile is drawn on a canvas (the chart's own, or the Vela layout's). The chip is a real button laid over that canvas, inside the same box, so a panel or a
+   menu that covers the chart covers the chip too; the canvas only tells where the profile's title was drawn. */
+const OPF_REC = new Map();                                                 // canvas → where the profile's title was drawn, with the canvas's transform at that moment
+let opfChipQ = 0;
+function opfRecClear(c){ try{ if(OPF_REC.delete(c.canvas)) opfChipSync(); }catch(e){} }
+function opfChipText(){ const an = S.an, I = an && an.pf, key = opfChartKey();
+  if(OPF.m === "off") return {t:"PREMIUM FILTER: OFF", on:false};
+  if(OPF.m === "fix" && !opfOn(key)) return {t:"PREMIUM FILTER: TYPE A PRICE", on:false};
+  return I ? {t:"PREMIUM ≥ " + opfMoney(I.min, I.cur) + " · " + (I.n.c + I.n.p) + " HIDDEN", on:true} : {t:"PREMIUM FILTER", on:false}; }
+function opfChip(c, right, bottom){                                        // right edge and bottom of the chip, in the chart's own pixels
+  if(!c || !c.canvas) return; if(S.metric !== "oi" && S.metric !== "vol" && S.metric !== "chg"){ opfRecClear(c); return; }      // the trade-flow views are not filtered
+  const L = opfChipText(); try{ OPF_REC.set(c.canvas, {right, bottom, m:c.getTransform(), t:L.t, on:L.on, at:Date.now()}); }catch(e){} opfChipSync(); }
+function opfChipSync(){ if(opfChipQ) return; const f = () => { opfChipQ = 0; try{ opfChipPlace(); }catch(e){} }; opfChipQ = typeof requestAnimationFrame === "function" ? requestAnimationFrame(f) : setTimeout(f, 16); }
+function opfChipPlace(){
+  const seen = new Set();
+  for(const [cv, R] of OPF_REC){
+    if(!cv.isConnected || !cv.width || !cv.parentElement){ OPF_REC.delete(cv); continue; }
+    const host = cv.parentElement; let b = [...host.children].find(x => x.classList && x.classList.contains("opfChipB"));
+    if(!b){ b = document.createElement("button"); b.type = "button"; b.className = "opfChipB"; b.setAttribute("aria-haspopup", "dialog"); b.title = "Premium filter: leave out options whose premium is too small to matter";
+      for(const t of ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend", "dblclick", "wheel"]) b.addEventListener(t, e => { e.stopPropagation(); }, {passive:true});
+      b.addEventListener("click", e => { e.stopPropagation(); e.preventDefault(); const r = b.getBoundingClientRect(); if($("opfPop")) opfPopClose(); else opfPop({left:r.left, top:r.top, right:r.right, bottom:r.bottom}); });
+      host.appendChild(b); }
+    seen.add(b); const txt = R.t + "  ▾"; if(b.textContent !== txt) b.textContent = txt; b.classList.toggle("on", !!R.on); b.setAttribute("aria-label", R.t.toLowerCase().replace(/^premium/, "Premium"));
+    const r = cv.getBoundingClientRect(); if(!r.width || !r.height){ b.hidden = true; continue; } b.hidden = false;
+    const sx = r.width/cv.width, sy = r.height/cv.height, m = R.m, X = r.left + (m.a*R.right + m.c*R.bottom + m.e)*sx, Y = r.top + (m.b*R.right + m.d*R.bottom + m.f)*sy;
+    const op = b.offsetParent || host, o = op.getBoundingClientRect();
+    b.style.left = Math.round(Math.max(r.left, X - b.offsetWidth) - o.left + op.scrollLeft) + "px"; b.style.top = Math.round(Y - b.offsetHeight - o.top + op.scrollTop) + "px";
+  }
+  for(const b of document.querySelectorAll(".opfChipB")) if(!seen.has(b)) b.remove();
+}
+function opfPopClose(){ const d = $("opfPop"); if(d) d.remove(); }
+function opfPopHtml(){ const key = opfChartKey(), cur = CUR(), an = S.an, wait = OPF.m === "fix" && !opfOn(key);
+  let h = "<div class='opfPh'><b>Premium filter</b><button type='button' data-opfp='x' aria-label='Close'>✕</button></div><div class='opfPl'>" +
+    OPF_M.map(x => "<button type='button' data-opfp='" + x[0] + "' class='" + (x[0] === OPF.m ? "on" : "") + "' aria-pressed='" + (x[0] === OPF.m) + "'>" + x[1] + "</button>").join("") + "</div>";
+  if(OPF.m === "fix") h += "<div class='opfPf'><span>Lowest premium</span><input id='opfInP' data-opfin='1' data-opfkey='" + escH(key) + "' type='number' inputmode='decimal' min='0' step='any' placeholder='" + escH(cur) + "' aria-label='Lowest premium to keep, in " + escH(cur) + "' value='" + (+OPF.fix[key] > 0 ? +OPF.fix[key] : "") + "'><span>" + escH(cur) + "</span></div>";
+  h += "<div class='opfPs'>" + (OPF.m === "off" ? "Every strike is shown. Pick a choice to leave out options whose premium is too small to matter, however much open interest they hold. ATM = the at-the-money premium of the same expiry." : wait ? "Type the lowest premium to keep for this market. Until then every strike is shown." : an && an.pf ? escH(opfSay(an.pf)) + " The walls, the bars and the put / call ratio use only the options left; max pain counts every strike." : "") + "</div>";
+  return h; }
+function opfPop(at){
+  opfPopClose(); const d = document.createElement("div"); d.id = "opfPop"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Premium filter"); d.innerHTML = opfPopHtml(); document.body.appendChild(d);
+  const place = () => { const w = d.offsetWidth, h = d.offsetHeight, vw = innerWidth, vh = innerHeight; let top = at.top - h - 6; if(top < 8) top = Math.min(vh - h - 8, at.bottom + 6); const left = Math.max(8, Math.min(vw - w - 8, at.right - w)); d.style.top = Math.max(8, top) + "px"; d.style.left = left + "px"; };
+  place(); d.__place = place; d.__at = at;
+  d.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-opfp]"); if(!b) return; const v = b.dataset.opfp; if(v === "x"){ opfPopClose(); return; }
+    opfSet(v); if(v === "fix"){ d.innerHTML = opfPopHtml(); place(); const i = $("opfInP"); if(i) try{ i.focus(); }catch(x){} } else opfPopClose(); });
+}
+function opfPopRefresh(){ const d = $("opfPop"); if(!d || (document.activeElement && d.contains(document.activeElement) && document.activeElement.tagName === "INPUT")) return; d.innerHTML = opfPopHtml(); try{ d.__place(); }catch(e){} }
+
+/* ── wiring ── */
+function opfSet(m){ if(!OPF_M.some(x => x[0] === m)) return; OPF.m = m; opfSave(); opfApply(); }
+function opfSetFix(key, raw){ key = String(key || "").slice(0, 40); if(!key) return; const v = parseFloat(String(raw == null ? "" : raw).replace(",", "."));
+  if(v > 0 && v < 1e7) OPF.fix[key] = Math.round(v*1e4)/1e4; else delete OPF.fix[key]; opfSave(); opfApply(); }
+function opfApply(){
+  try{ const s = $("opfsel"); if(s) s.value = OPF.m; }catch(e){}
+  try{ if(typeof OA !== "undefined" && OA.memo) OA.memo.clear(); }catch(e){}
+  try{ if(typeof analyse === "function") analyse(); }catch(e){ try{ console.warn("premium filter", e); }catch(x){} }
+  try{ if(typeof draw === "function") draw(); }catch(e){}
+  try{ if(window.__hubReady && HUB.open){ HUB.last = ""; hubRender(true); } }catch(e){}
+  try{ setTimeout(opfPopRefresh, 0); }catch(e){}
+}
+(function(){
+  try{ const st = document.createElement("style"); st.textContent =
+    ".opfE select{font-weight:600} .opfE>span{white-space:nowrap} .owx .opfF{display:flex;gap:6px;align-items:center} .owx .opfF input,.oaCt .opfF input{font:inherit;font-size:12px;height:30px;width:110px;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);padding:0 8px}" +
+    ".owxN.opfN{font-size:11px;color:var(--dim);line-height:1.45} .owxN.opfN b{color:var(--fg)} s.opfG{opacity:.42;text-decoration:line-through;font-style:normal} .hbN.opfN{border-left:3px solid var(--accent,#5b9cf6)}" +
+    ".oaCt .opfF{display:flex;gap:6px;align-items:center;flex-wrap:wrap} .oaCt .opfF select{font:inherit;font-size:12.5px;height:32px;max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);padding:0 8px;cursor:pointer}" +
+    ".oaCh .opfCut{opacity:.36} .oaCh .opfCut b{font-weight:500}" +
+    ".opfChipB{position:absolute;z-index:5;left:0;top:0;margin:0;height:20px;padding:0 8px!important;border:1px solid var(--line)!important;border-radius:6px!important;background:var(--panel,#fff)!important;color:var(--dim)!important;font:700 10px/18px " + (typeof FONT === "string" ? FONT : "system-ui,sans-serif") + "!important;letter-spacing:.02em;white-space:nowrap;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12);opacity:.95;min-height:0!important;min-width:0!important}" +
+    ".opfChipB.on{color:var(--accent,#2962ff)!important;border-color:var(--accent,#2962ff)!important} .opfChipB:hover{opacity:1;color:var(--fg)!important}" +
+    "@media (pointer:coarse){ .opfChipB{height:26px;font-size:11px!important;line-height:24px!important} }" +
+    "#opfPop{position:fixed;z-index:9000;width:min(300px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;background:var(--panel,#fff);color:var(--fg);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.22);padding:10px;font-size:12.5px}" +
+    "#opfPop .opfPh{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px} #opfPop .opfPh b{font-size:13px} #opfPop .opfPh button{border:0;background:transparent;color:var(--dim);font-size:14px;cursor:pointer;padding:2px 6px}" +
+    "#opfPop .opfPl{display:grid;gap:4px} #opfPop .opfPl button{text-align:left;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:8px;padding:7px 10px;font:inherit;cursor:pointer} #opfPop .opfPl button.on{border-color:var(--accent,#5b9cf6);background:var(--sel,rgba(91,156,246,.14));font-weight:700}" +
+    "#opfPop .opfPf{display:flex;align-items:center;gap:6px;margin:8px 0 0;color:var(--dim)} #opfPop .opfPf input{flex:1 1 auto;min-width:0;height:32px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);padding:0 8px}" +
+    "#opfPop .opfPs{margin:8px 0 0;color:var(--dim);font-size:11.5px;line-height:1.45}" +
+    "@media (pointer:coarse){ .owx .opfF input,.oaCt .opfF input{height:36px;font-size:13px} .oaCt .opfF select{height:36px;font-size:13px} #opfPop .opfPl button{padding:10px 12px;font-size:13.5px} #opfPop .opfPf input{height:38px;font-size:14px} }";
+    document.head.appendChild(st); }catch(e){}
+
+  /* the Walls panel drives its choices through the top-bar lists it mirrors; the premium filter gets one of its own, kept out of sight */
+  try{ if(!$("opfsel")){ const s = document.createElement("select"); s.id = "opfsel"; s.hidden = true; s.tabIndex = -1; s.setAttribute("aria-hidden", "true");
+      s.innerHTML = OPF_M.map(x => "<option value='" + x[0] + "'>" + x[1] + "</option>").join(""); s.value = OPF.m; (document.body || document.documentElement).appendChild(s);
+      s.addEventListener("change", () => opfSet(s.value)); } }catch(e){}
+
+  /* the Walls panel: the choice under the expiry, and one line on what it hides */
+  try{ const o = owxBarHtml; owxBarHtml = function(){ let h = o.apply(this, arguments);
+      try{ const ex = $("expiry"), n = ex ? [...ex.options].filter(x => !x.disabled && x.value).length : 0; if(!n || !h.endsWith("</div>")) return h;
+        const key = opfChartKey(), C = opfCtlHtml(key, CUR(), "w"), an = S.an;
+        let add = "<label class='owxE opfE' title='Leave out options whose premium is too small to matter, however much open interest they hold. ATM = the at-the-money premium of the same expiry.'><span>Premium filter</span>" + C.sel + "</label>";
+        if(C.fx) add += "<div class='opfF owxE'><span>Lowest premium</span>" + C.fx + "<span>" + escH(CUR()) + "</span></div>";
+        if(OPF.m === "fix" && !opfOn(key)) add += "<div class='owxN opfN'>Type the lowest premium to keep, in " + escH(CUR()) + (isDh() ? "" : " per option (one coin)") + ". Until then every strike is shown.</div>";
+        else if(an && an.pf) add += "<div class='owxN opfN'><b>Premium filter on.</b> " + escH(opfSay(an.pf)) + (an.tc0 > 0 ? " Put/call of every strike " + (an.tp0/an.tc0).toFixed(2) + "." : "") + "</div>";
+        h = h.slice(0, -6) + add + "</div>"; }catch(e){ try{ console.warn("premium filter", e); }catch(x){} }
+      return h; }; }catch(e){}
+
+  /* a typed price: the panel is not redrawn while the box has the focus (that would wipe what is being typed) */
+  try{ const o = owxHeld; owxHeld = function(){ if(o.apply(this, arguments)) return true; try{ const f = document.activeElement, el = $("owall"); return !!f && !!el && el.contains(f) && !!f.matches && f.matches("input[data-opfin]"); }catch(e){ return false; } }; }catch(e){}
+  document.addEventListener("change", e => { const t = e.target; if(!t || !t.matches) return;
+    if(t.matches("select[data-opfsel]")){ opfSet(t.value); return; }
+    if(t.matches("input[data-opfin]")){ opfSetFix(t.dataset.opfkey, t.value); } });
+  document.addEventListener("keydown", e => { const t = e.target; if(e.key === "Enter" && t && t.matches && t.matches("input[data-opfin]")){ e.preventDefault(); try{ t.blur(); }catch(x){} } });
+  document.addEventListener("focusout", e => { const t = e.target; if(t && t.matches && t.matches("input[data-opfin]")) setTimeout(() => { try{ if(typeof OWX !== "undefined" && OWX.pend){ OWX.pend = false; renderOwall(); } }catch(x){} }, 0); });
+
+  /* the chip's list: a tap anywhere else closes it */
+  window.addEventListener("pointerdown", e => { try{ const pop = $("opfPop"); if(!pop || pop.contains(e.target) || (e.target.closest && e.target.closest(".opfChipB"))) return; opfPopClose(); }catch(x){} }, true);
+  document.addEventListener("keydown", e => { if(e.key === "Escape" && $("opfPop")) opfPopClose(); });
+  addEventListener("resize", () => { try{ const d = $("opfPop"); if(d && d.__place) d.__place(); }catch(e){} opfChipSync(); });
+
+  /* Option analysis: the model, the choice next to the expiry, and the cheap sides faint in the chain */
+  try{ const o = oaModel; oaModel = function(){ const M = o.apply(this, arguments); try{ opfOa(M); }catch(e){ try{ console.warn("premium filter", e); }catch(x){} } return M; }; }catch(e){}
+  try{ const o = oaControls; oaControls = function(){ const h = o.apply(this, arguments); try{ if(!h.endsWith("</div>")) return h; const key = OA.und, C = opfCtlHtml(key, "₹", "oa");
+      return h.slice(0, -6) + "<div class='bqF'><small>Premium filter</small><div class='opfF'>" + C.sel + C.fx + "</div></div></div>"; }catch(e){ return h; } }; }catch(e){}
+  try{ if(OPF.m !== "off") opfApply(); }catch(e){}
 })();
 
 /* the last line of the main script: the start-up guard knows the script ran to its end */

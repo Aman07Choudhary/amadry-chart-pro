@@ -77,6 +77,10 @@ volume profiles and a liquidation heatmap. The program keeps recording while the
 - *Option analysis*: open interest, volatility, gamma, every expiry, and who holds the positions, for Indian indices
   (NIFTY, BANK NIFTY, FIN NIFTY, MIDCAP SELECT, NEXT 50, SENSEX, BANKEX) and MCX commodities. Needs your own Dhan account.
 - *Best option*: for a view and a holding time, which option costs least to hold.
+- *Premium filter*: leaves out options whose premium is too small to matter (under 2, 5, 10 or 20% of the
+  at-the-money premium, or under a price you set), however much open interest they hold. Tap the chip above the option
+  profile on the chart; it is also in the Walls panel and in Option analysis. Walls, the profile's bars and the
+  put / call ratio then use only the options left; max pain and gamma still count every strike.
 - *Option history*: Dhan's expired-options data, up to five years back: premium, IV, open interest and volume of a strike
   that follows the money, a time-decay study, IV history, a CSV download, and an archive kept on your own computer so
   each month is downloaded once. Needs Dhan's Data APIs plan.
