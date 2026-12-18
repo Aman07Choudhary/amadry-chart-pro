@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.99", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.101", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* A guest login keeps everything under its own prefix, and the page starts doing that only further down: the start record began under one name and was finished under another,
      so every later start of a guest looked like one that had failed (safe mode, Original chart). The record now uses the guest's own name from the first line on. */
@@ -5021,7 +5021,7 @@ const S = {
   book:null, bookMult:+store.get("bmult",1), liqs:[], heat:null, heatKey:"", sub:null,
   tr:[], trIds:new Set(), trDirty:false, cumD:[0], cumV:[0], trVer:0, trHist:0, trBusy:false, trDone:false, trMsg:"",
   fp:{key:"", m:new Map()}, vp:null, bub:null, dh:[], dhC:null, imb:+store.get("imb",3),
-  rec:((new URLSearchParams(location.search).get("rec")) || store.get("rec","")).trim(), recBusy:false, recMsg:"", recH:null, recAuto:false, recProbing:false, src:(v => v === "tv" ? "yahoo" : v)(store.get("src","deribit")), econ:{ev:[], all:[], line:[], feed:[], cover:0, live:null, diag:[], at:0, msg:"", busy:false, ac:store.get("econ_ac", {}), auto:store.get("econ_auto", {}), f:Object.assign({imp:2, reg:"US"}, store.get("econf", {})), tv:false, bls:null, blsAt:0, blsBusy:false, blsOff:false}, sess:Object.assign({syd:false,tok:true,nse:false,lon:true,ny:true}, store.get("sess",{})), bnMinId:null, bnBookT:0, bnInfoT:0, bnInfo:null, lastTap:null
+  rec:((new URLSearchParams(location.search).get("rec")) || store.get("rec","")).trim(), recBusy:false, recMsg:"", recH:null, recAuto:false, recProbing:false, src:(window.__src0 = (v => v === "tv" ? "yahoo" : v)(store.get("src","deribit"))), econ:{ev:[], all:[], line:[], feed:[], cover:0, live:null, diag:[], at:0, msg:"", busy:false, ac:store.get("econ_ac", {}), auto:store.get("econ_auto", {}), f:Object.assign({imp:2, reg:"US"}, store.get("econf", {})), tv:false, bls:null, blsAt:0, blsBusy:false, blsOff:false}, sess:Object.assign({syd:false,tok:true,nse:false,lon:true,ny:true}, store.get("sess",{})), bnMinId:null, bnBookT:0, bnInfoT:0, bnInfo:null, lastTap:null
 };
 const inst = () => S.assets[S.asset].prefix + "-PERPETUAL";
 const RP = {on:false, pick:false, play:false, speed:1, k:0, ph:0, gen:0, full:null, tr:null, cumD:null, cumV:null, timer:null};
@@ -5190,7 +5190,8 @@ function model(){
 const SNAP_MS = {"5m":3e5,"15m":9e5,"30m":18e5,"1h":36e5,"2h":72e5,"4h":144e5,"8h":288e5,"12h":432e5,"24h":864e5};
 function snapEx(){                                // strike-by-strike OI of every live expiry, packed small
   const o = {}, now = Date.now();
-  for(const ch of Object.values(S.chains)){ if(ch.ts <= now) continue; const k = [], c = [], p = []; for(const r of ch.rows){ k.push(r.k); c.push(Math.round(r.cOi*10)/10); p.push(Math.round(r.pOi*10)/10); } o[ch.exp] = {k, c, p}; }
+  const near = isDh() ? Object.values(S.chains).filter(c => c.ts > now).sort((a, b) => a.ts - b.ts).slice(0, 3).map(c => c.exp) : [], px = v => +v > 0 ? Math.round(v*100)/100 : 0;      // .100: premiums and the index price
+  for(const ch of Object.values(S.chains)){ if(ch.ts <= now) continue; const k = [], c = [], p = [], P = near.includes(ch.exp), cl = [], pl = []; for(const r of ch.rows){ k.push(r.k); c.push(Math.round(r.cOi*10)/10); p.push(Math.round(r.pOi*10)/10); if(P){ cl.push(px(r.cMark)); pl.push(px(r.pMark)); } } o[ch.exp] = P ? {k, c, p, cl, pl, u:px(ch.under)} : {k, c, p}; }
   return o;
 }
 function snapList(){                              // parsed history, re-parsed only when the stored text changes
@@ -8760,12 +8761,13 @@ async function dhReq(method, path, body, cat, raw){
   if(body !== undefined && method !== "GET"){ h["Content-Type"] = "application/json"; init.body = JSON.stringify(body); }
   let netErr = null, proxyMissing = false;
   for(const base of dhRoutes()){
-    let r; try{ r = await fetch(base + path, init); }catch(e){ netErr = e; continue; }
+    const tms = /^\/instrument/.test(path) ? 0 : /^\/charts/.test(path) ? 45000 : 20000, ac = tms && typeof AbortController === "function" ? new AbortController() : null, tmo = ac ? setTimeout(() => { try{ ac.abort(); }catch(x){} }, tms) : 0;      // .100: no request may hang for good
+    let r; try{ r = await fetch(base + path, ac ? Object.assign({}, init, {signal:ac.signal}) : init); }catch(e){ if(tmo) clearTimeout(tmo); netErr = e; continue; }
     const ct = (r.headers.get("content-type") || "").toLowerCase();
-    if(base === DH.PROX && (r.status === 404 || (r.ok && !/json|csv|text\/plain|octet/.test(ct)))){ proxyMissing = true; continue; }
+    if(base === DH.PROX && (r.status === 404 || (r.ok && !/json|csv|text\/plain|octet/.test(ct)))){ if(tmo) clearTimeout(tmo); proxyMissing = true; continue; }
     if(DH.route !== base){ DH.route = base; store.set("dh_route", base); }
     DH.rest = base === DH.PROX ? "proxy" : "direct";
-    const text = await r.text(); let j = null; try{ j = JSON.parse(text); }catch(e){}
+    let text; try{ text = await r.text(); }finally{ if(tmo) clearTimeout(tmo); } let j = null; try{ j = JSON.parse(text); }catch(e){}
     if(!r.ok || (j && typeof j === "object" && !Array.isArray(j) && String(j.status || "").toLowerCase() === "failed")){
       const err = dhHttpErr(r.status, j, text); if(err.auth && cat !== "test") dhAuthFail(err); throw err;
     }
@@ -9149,9 +9151,10 @@ function dhBuildChain(exp, r, u){
   return ch;
 }
 async function dhChainRefresh(gen = S.gen, first = false){
-  const a = S.assets[S.asset]; if(!a || !isDh() || !dhReady() || DH.authBad || DH.chainBusy || DH.noOpt && !first) return;
+  const a = S.assets[S.asset]; if(!a || !isDh() || !dhReady() || DH.authBad || (DH.chainBusy && Date.now() - (DH.chainT0 || 0) < 60e3) || DH.noOpt && !first) return;
   if(DH.prov === "fyers"){ DH.noOpt = true; DH.optMsg = "Option levels are not part of the free Fyers data"; S.chains = {}; S.an = null; S.expiry = null; dhFillExpiry(); renderOwall(); draw(); return; }
-  DH.chainBusy = true; const asset = S.asset;
+  if(!first && DH.chainFail && Date.now() - DH.chainFail < 12e3) return;      // .100: after a failure, wait a little before the next try
+  DH.chainBusy = true; DH.chainT0 = Date.now(); const asset = S.asset;
   try{
     const u = dhUnder(a), now = Date.now();
     if(first || DH.expsFor !== asset || !DH.exps || now - DH.expsAt > 6*36e5){
@@ -9162,7 +9165,7 @@ async function dhChainRefresh(gen = S.gen, first = false){
     if(DH.noOpt){ S.chains = {}; S.an = null; S.expiry = null; dhFillExpiry(); renderOwall(); showMsg(""); draw(); return; }
     const upcoming = DH.exps.filter(e => dhExpTs(e, u.seg) > now - 36e5);
     if(!S.expiry || !upcoming.includes(S.expiry)){ const saved = store.get("exp_" + asset, null); S.expiry = upcoming.includes(saved) ? saved : (upcoming[0] || null); }
-    const want = [S.expiry]; if(S.scope === "all" || (window.__d1ready && !$("oip").hidden && typeof OIP !== "undefined" && OIP.sc === "all")) for(const e of upcoming.slice(0, 12)) if(!want.includes(e)) want.push(e);
+    const want = [S.expiry]; if(S.scope === "all" || (window.__d1ready && !$("oip").hidden && typeof OIP !== "undefined" && OIP.sc === "all") || (typeof OIF !== "undefined" && OIF.wantAll())) for(const e of upcoming.slice(0, 12)) if(!want.includes(e)) want.push(e);
     let loaded = 0;
     for(const exp of want){
       if(!exp) continue; const old = S.chains[exp];
@@ -9172,9 +9175,9 @@ async function dhChainRefresh(gen = S.gen, first = false){
       if(gen !== S.gen) return; S.chains[exp] = dhBuildChain(exp, r, u); loaded++;
       if(exp === S.expiry){ dhApplyChain(first); }                  // show the selected expiry as soon as it is in
     }
-    if(loaded) dhApplyChain(first);
-  }catch(e){
-    if(gen === S.gen && !e.auth){ if(first && !e.rate && !e.net && !e.plan) DH.noOpt = true; if(first || !S.chains[S.expiry]){ DH.optMsg = "Options: " + e.message; if(first) toast(DH.optMsg); } }
+    if(loaded) dhApplyChain(first); DH.chainFail = 0; if(DH.optMsg && /^Options: /.test(DH.optMsg)) DH.optMsg = "";
+  }catch(e){ DH.chainFail = Date.now();
+    if(gen === S.gen && !e.auth){ if(first && /^DH-90[56]$/.test(String(e.dh || ""))) DH.noOpt = true; if(first || !S.chains[S.expiry]){ DH.optMsg = "Options: " + e.message; if(first) toast(DH.optMsg); } }
   }finally{ DH.chainBusy = false; }
 }
 function dhFillExpiry(){
@@ -26148,7 +26151,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.99";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.101";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -27323,12 +27326,13 @@ function tvdUnHtml(t){
 (function(){ if(window.__pane) return;
   const exp = t => { try{ let p = String(t).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); p += "=".repeat((4 - p.length % 4) % 4); return (JSON.parse(atob(p)).exp || 0)*1000; }catch(e){ return 0; } };
   let busy = false, last = 0;
-  async function pull(){ if(busy || !/^https?:/.test(location.protocol) || typeof dhCred !== "function") return; const c = dhCred(); if(!c || !c.id) return; busy = true; last = Date.now();
+  async function pull(){ if(busy || !/^https?:/.test(location.protocol) || typeof dhCred !== "function") return; const c = dhCred(), none = !c || !c.id || !c.token; if(none && (window.__role === "guest" || (DH.adoptN || 0) >= 6)) return; if(none) DH.adoptN = (DH.adoptN || 0) + 1; busy = true; last = Date.now();
     try{ const tok = SYNC.token || (SYNC.token = await syncTok()); const r = await fetch(location.origin + "/rec/dhan", {method:"POST", headers:{"Content-Type":"application/json", "X-Store-Token":tok}, body:JSON.stringify({get:true})}); if(!r.ok) return; const j = await r.json();
-      if(j && j.ok && j.token && String(j.id) === String(c.id) && j.token !== c.token && (j.exp || 0) > Math.max(Date.now(), exp(c.token))){ dhSetCred(j.id, j.token, c.keep); try{ DH.authBad = false; DH.authShown = false; }catch(e){} try{ toast("Dhan: your token was renewed for another 24 hours by the Mac."); }catch(e){} try{ draw(); }catch(e){} } }
+      if(none && j && j.ok && j.id && j.token && (j.exp || 0) > Date.now() + 6e5){ dhSetCred(j.id, j.token, true); DH.adopted = Date.now(); try{ toast("Dhan: this browser now uses the Dhan connection kept on your Mac."); }catch(e){} try{ const sel = $("src"); if(isDh()) selectAsset(S.asset); else if(window.__src0 === "dhan" && store.get("dh_asset", null) && performance.now() < 18e4 && sel){ sel.value = "dhan"; sel.dispatchEvent(new Event("change")); } else draw(); }catch(e){} return; }      // .100: an India chart opens again through Dhan
+      if(!none && j && j.ok && j.token && String(j.id) === String(c.id) && j.token !== c.token && (j.exp || 0) > Math.max(Date.now(), exp(c.token))){ dhSetCred(j.id, j.token, c.keep); try{ DH.authBad = false; DH.authShown = false; }catch(e){} try{ toast("Dhan: your token was renewed for another 24 hours by the Mac."); }catch(e){} try{ draw(); }catch(e){} } }
     catch(e){} finally { busy = false; } }
   setTimeout(pull, 7000);
-  setInterval(() => { try{ const c = dhCred(); if(!c || !c.id) return; const left = exp(c.token) - Date.now(), every = (typeof DH !== "undefined" && DH.authBad) || !c.token || left < 9*36e5 ? 60e3 : 15*60e3; if(Date.now() - last >= every) pull(); }catch(e){} }, 20000);
+  setInterval(() => { try{ const c = dhCred(); if(!c || !c.id || !c.token){ if(Date.now() - last >= 60e3) pull(); return; } const left = exp(c.token) - Date.now(), every = (typeof DH !== "undefined" && DH.authBad) || !c.token || left < 9*36e5 ? 60e3 : 15*60e3; if(Date.now() - last >= every) pull(); }catch(e){} }, 20000);
 })();
 
 /* ── Binance's commodity perpetuals in the symbol search, under Commodities (Energy, Metals). Binance lists them among its coin contracts, so the search showed oil only from Yahoo,
@@ -34789,13 +34793,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.99", "at": "2026-12-18T05:38:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.101", "at": "2026-12-18T09:05:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.99", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.101", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
@@ -36692,7 +36696,6 @@ function hubCas(){
 })();
 
 /* ═════════════ .99: the premium filter: strikes that cost next to nothing are left out of the walls ═════════════
-   You asked: "add an option that filters low-premium options that have high OI but no real impact, and show only those that still have premium".
    A strike far from the money can hold a lot of open interest while its option is worth a few paise: the sellers have already earned almost all of it and the
    buyers have almost nothing left to lose, so that open interest says little about where the market will be defended. With the filter on, such an option (one
    side of a strike: the call or the put) is left out wherever open interest is shown strike by strike: the walls, support and resistance, the bars on the chart,
@@ -36803,7 +36806,7 @@ function opfChipSync(){ if(opfChipQ) return; const f = () => { opfChipQ = 0; try
 function opfChipPlace(){
   const seen = new Set();
   for(const [cv, R] of OPF_REC){
-    if(!cv.isConnected || !cv.width || !cv.parentElement){ OPF_REC.delete(cv); continue; }
+    if(!cv.isConnected || cv.width < 40 || cv.height < 40 || !cv.parentElement){ OPF_REC.delete(cv); continue; }      // .100: never the site's own 1-pixel canvas that the Vela layout leaves empty
     const host = cv.parentElement; let b = [...host.children].find(x => x.classList && x.classList.contains("opfChipB"));
     if(!b){ b = document.createElement("button"); b.type = "button"; b.className = "opfChipB"; b.setAttribute("aria-haspopup", "dialog"); b.title = "Premium filter: leave out options whose premium is too small to matter";
       for(const t of ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend", "dblclick", "wheel"]) b.addEventListener(t, e => { e.stopPropagation(); }, {passive:true});
@@ -36812,6 +36815,7 @@ function opfChipPlace(){
     seen.add(b); const txt = R.t + "  ▾"; if(b.textContent !== txt) b.textContent = txt; b.classList.toggle("on", !!R.on); b.setAttribute("aria-label", R.t.toLowerCase().replace(/^premium/, "Premium"));
     const r = cv.getBoundingClientRect(); if(!r.width || !r.height){ b.hidden = true; continue; } b.hidden = false;
     const sx = r.width/cv.width, sy = r.height/cv.height, m = R.m, X = r.left + (m.a*R.right + m.c*R.bottom + m.e)*sx, Y = r.top + (m.b*R.right + m.d*R.bottom + m.f)*sy;
+    if(!(X > r.left + 4 && X <= r.right + 1 && Y > r.top + 4 && Y <= r.bottom + 1)){ b.hidden = true; continue; }      // the title is off this canvas: no chip
     const op = b.offsetParent || host, o = op.getBoundingClientRect();
     b.style.left = Math.round(Math.max(r.left, X - b.offsetWidth) - o.left + op.scrollLeft) + "px"; b.style.top = Math.round(Y - b.offsetHeight - o.top + op.scrollTop) + "px";
   }
@@ -36896,6 +36900,518 @@ function opfApply(){
   try{ const o = oaControls; oaControls = function(){ const h = o.apply(this, arguments); try{ if(!h.endsWith("</div>")) return h; const key = OA.und, C = opfCtlHtml(key, "₹", "oa");
       return h.slice(0, -6) + "<div class='bqF'><small>Premium filter</small><div class='opfF'>" + C.sel + C.fx + "</div></div></div>"; }catch(e){ return h; } }; }catch(e){}
   try{ if(OPF.m !== "off") opfApply(); }catch(e){}
+})();
+
+/* ═════════════ .100: options that refresh by themselves, the Mac's Dhan connection on every signed-in browser, and Option OI flow in the Liquidations panel ═════════════
+   1. Refreshing: a Dhan request that never answered (a network blip, the computer waking up) kept the chain "busy" for good, so no refresh ever ran again; and a first
+      request that failed for a passing reason told the page that the market had no options at all. Each Dhan request now has a time limit, a refresh stuck for a minute
+      is let go, a passing failure is tried again, and the chart's expiry is asked for about every 8 seconds while the page is on screen.
+   2. Other computers: the Dhan login is kept in each browser. A browser where you sign in as the owner and that has no Dhan login of its own now takes the one your Mac
+      keeps (the one it renews every day), so NIFTY's option chain, walls and profile work there without pasting anything.
+   3. Option OI flow: for an NSE, BSE or MCX chart the Liquidations panel shows the option open interest instead of crypto liquidations (one tap switches back). */
+
+/* ── 1. the option chain keeps refreshing ── */
+(function(){
+  if(window.__pane) return;
+  setInterval(() => { try{ if(!HID() && S.asset && isDh()) refreshChain(); }catch(e){} }, 5000);      // the chart's own expiry is asked for again when it is 8 s old (dhChainRefresh decides)
+})();
+
+/* ── 3. Option OI flow ── */
+const OIF_W = [["5m", "5m"], ["15m", "15m"], ["30m", "30m"], ["1h", "1h"], ["2h", "2h"], ["4h", "4h"], ["day", "Day"]];
+const OIF_SORT = [["abs", "Biggest change"], ["rem", "Most removed"], ["add", "Most added"], ["k", "By strike"]];
+const OIF_SIDE = [["b", "Calls and puts"], ["c", "Calls"], ["p", "Puts"]];
+const OIF_KIND = {lb:"Long build-up", sb:"Writing", sc:"Short covering", lu:"Long unwinding"};
+const OIF_KWHO = {lb:"buyers adding", sb:"writers adding", sc:"writers buying back", lu:"buyers leaving"};
+const OIF = window.OIF = {win:store.get("oif_w", "15m"), sc:store.get("oif_sc", "one"), side:store.get("oif_side", "b"), sort:store.get("oif_sort", "abs"), all:false, view:store.get("oif_view", "opt"),
+  ser:{}, serBusy:{}, at:0, last:""};
+if(!OIF_W.some(x => x[0] === OIF.win)) OIF.win = "15m"; if(OIF.sc !== "all") OIF.sc = "one"; if(!OIF_SIDE.some(x => x[0] === OIF.side)) OIF.side = "b"; if(!OIF_SORT.some(x => x[0] === OIF.sort)) OIF.sort = "abs"; if(OIF.view !== "liq") OIF.view = "opt";
+const oifHere = () => typeof isDh === "function" && isDh() && OIF.view === "opt";
+OIF.wantAll = () => { try{ return !!(window.__d1ready && !$("liqp").hidden && oifHere() && OIF.sc === "all"); }catch(e){ return false; } };
+function oifKind(d, dpx){ return !d || dpx == null || !dpx ? "" : d > 0 ? (dpx > 0 ? "lb" : "sb") : (dpx > 0 ? "sc" : "lu"); }
+function oifChains(){ const now = Date.now(); if(OIF.sc === "all") return Object.values(S.chains || {}).filter(c => c && c.rows && c.ts > now - 36e5).sort((a, b) => a.ts - b.ts); const c = (S.chains || {})[S.expiry]; return c && c.rows ? [c] : []; }
+function oifBase(w){                                                       // "then": yesterday's close (Day), or the stored reading nearest to "w ago" (this browser's or the Mac's), within a quarter of the window
+  if(w === "day") return {day:true, src:"close"};
+  try{ const ms = SNAP_MS[w], want = Date.now() - ms, tol = Math.max(100e3, ms*0.25); let best = null, src = "browser";
+    for(const x of snapList()) if(!best || Math.abs(x.t - want) < Math.abs(best.t - want)) best = x;
+    const as = typeof oiAsset === "function" ? oiAsset() : null, m = as ? OI.cache.get(as + "|" + w) : null;
+    if(m && m.e && m.t && (!best || Math.abs(m.t - want) < Math.abs(best.t - want))){ best = m; src = "mac"; }
+    return best && Math.abs(best.t - want) <= tol ? {t:best.t, src, e:best.e || {}} : null; }catch(e){ return null; } }
+function oifCalc(w, chains, cutBy){                                       // every contract with its now and then
+  const B = oifBase(w), rows = [], tot = {c:{now:0, then:0, add:0, rem:0, nAdd:0, nRem:0}, p:{now:0, then:0, add:0, rem:0, nAdd:0, nRem:0}}; let uThen = null, uNow = null, missing = [], used = 0, hid = 0, pxKnown = 0;
+  if(!B) return {B:null, rows, tot, uThen, uNow, missing, used, hid, pxKnown};
+  for(const ch of chains){
+    const be = B.day ? null : B.e[ch.exp]; if(!B.day && !(be && Array.isArray(be.k))){ missing.push(ch.exp); continue; } used++;
+    const bm = new Map(); if(be) be.k.forEach((k, i) => bm.set(+k, i));
+    if(uNow == null && ch.under) uNow = ch.under; if(uThen == null && be && be.u > 0) uThen = be.u;
+    const cut = cutBy ? cutBy.get(ch) : null, cm = cut ? new Map(cut.map(x => [x.k, x])) : null;
+    for(const r of ch.rows) for(const s of ["c", "p"]){
+      const oi = +r[s + "Oi"] || 0, raw = r.dh ? r.dh[s === "c" ? "ce" : "pe"] : null; let oi0 = null, px0 = null;
+      if(B.day){ oi0 = r[s + "Prev"] != null && isFinite(+r[s + "Prev"]) ? +r[s + "Prev"] : null; const pc = raw ? +raw.previous_close_price : 0; px0 = pc > 0 ? pc : null; }
+      else{ const i = bm.get(+r.k); oi0 = i == null ? 0 : (+be[s][i] || 0); const L = be[s + "l"]; px0 = i != null && Array.isArray(L) && +L[i] > 0 ? +L[i] : null; }
+      if(oi0 == null || (!oi && !oi0)) continue;
+      if(cm){ const x = cm.get(r.k); if(x && x[s + "Cut"]){ hid++; continue; } }
+      const d = oi - oi0, px = +r[s + "Mark"] > 0 ? +r[s + "Mark"] : null, dpx = px != null && px0 != null ? px - px0 : null; if(dpx != null) pxKnown++;
+      rows.push({exp:ch.exp, ts:ch.ts, k:+r.k, s, oi, oi0, d, pct:oi0 > 0 ? d/oi0*100 : null, px, px0, dpx, vol:+r[s + "Vol"] || 0, kind:oifKind(d, dpx)});
+      const T = tot[s]; T.now += oi; T.then += oi0; if(d > 0){ T.add += d; T.nAdd++; } else if(d < 0){ T.rem += d; T.nRem++; }
+    }
+  }
+  return {B, rows, tot, uThen, uNow, missing, used, hid, pxKnown};
+}
+function oifCut(chains){ try{ if(typeof opfChartSet !== "function") return null; const P = opfChartSet(chains, (chains[0] && chains[0].under) || 0, S.chains[S.expiry]); return P ? P.by : null; }catch(e){ return null; } }
+function oifName(r, many){ return bqKs(r.k) + " " + (r.s === "c" ? "CE" : "PE") + (many ? " · " + fmtExp(r.ts).slice(0, 6) : ""); }
+const oifQ = v => v == null || !isFinite(v) ? "–" : oaQ(v);
+const oifS = v => v == null || !isFinite(v) ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + oaQ(Math.abs(v));
+const oifSc = v => v == null || !isFinite(v) ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + oaQc(Math.abs(v));
+const oifCls = v => v > 0 ? "up" : v < 0 ? "dn" : "na";
+const oifPx = v => v == null || !isFinite(v) ? "–" : "₹" + bqPr(v);
+const oifDp = v => v == null || !isFinite(v) ? "" : (v > 0 ? "+" : v < 0 ? "−" : "") + bqPr(Math.abs(v));
+function oifAgo(t){ const s = Math.max(0, Math.round((Date.now() - t)/1000)); return s < 60 ? s + " s" : s < 3600 ? Math.round(s/60) + " min" : (s/3600).toFixed(1) + " h"; }
+function oifSeries(chains){                                                 // the session's call and put open interest: the Mac's record (NIFTY, BANK NIFTY) or this browser's own
+  const as = typeof oiAsset === "function" ? oiAsset() : null, exp = OIF.sc === "all" ? "" : (S.expiry || ""), key = (as || S.asset) + "|" + exp, base = typeof oiBase === "function" ? oiBase() : "";
+  if(as && base && !OIF.serBusy[key] && (!OIF.ser[key] || Date.now() - OIF.ser[key].at > 60e3)){ OIF.serBusy[key] = 1;
+    fetch(base + "/oi/series?asset=" + encodeURIComponent(as) + (exp ? "&exp=" + encodeURIComponent(exp) : ""), {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(j => { OIF.ser[key] = {at:Date.now(), s:j && Array.isArray(j.s) ? j.s : [], mac:!!(j && Array.isArray(j.s))}; }).catch(() => { OIF.ser[key] = {at:Date.now(), s:[], mac:false}; }).finally(() => { delete OIF.serBusy[key]; oifPaint(); }); }
+  let s = OIF.ser[key] && OIF.ser[key].s && OIF.ser[key].s.length > 1 ? OIF.ser[key].s.slice() : null, src = s ? "mac" : "browser";
+  if(!s){ s = []; try{ for(const x of snapList()){ const e = x.e || {}, sel = exp ? (e[exp] ? [e[exp]] : []) : Object.values(e); if(!sel.length) continue; let c = 0, p = 0, u = 0; for(const v of sel){ c += (v.c || []).reduce((a, b) => a + b, 0); p += (v.p || []).reduce((a, b) => a + b, 0); if(!u && v.u) u = v.u; } s.push([x.t, c, p, u]); } }catch(e){} }
+  let c = 0, p = 0; for(const ch of chains){ for(const r of ch.rows){ c += +r.cOi || 0; p += +r.pOi || 0; } } if(chains.length) s.push([Date.now(), c, p, chains[0].under || 0]);
+  const d0 = new Date(Date.now() + 5.5*36e5), start = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate()) - 5.5*36e5 + 9*36e5;      // 09:00 India time today
+  s = s.filter(x => x[0] >= start).sort((a, b) => a[0] - b[0]);
+  return {s, src};
+}
+function oifChart(w, S0){                                                   // calls and puts: change since the first reading of the day; the index faintly behind
+  const s = S0.s; if(s.length < 3) return "";
+  const h = 132, L = 6, R = 6, T = 12, B = 18, pw = w - L - R, ph = h - T - B, t0 = s[0][0], t1 = s[s.length - 1][0], c0 = s[0][1], p0 = s[0][2];
+  const ys = s.map(x => [x[1] - c0, x[2] - p0]), lo = Math.min(0, ...ys.map(y => Math.min(y[0], y[1]))), hi = Math.max(0, ...ys.map(y => Math.max(y[0], y[1]))), span = hi - lo || 1;
+  const X = t => L + (t1 > t0 ? (t - t0)/(t1 - t0) : 0)*pw, Y = v => T + (1 - (v - lo)/span)*ph;
+  const line = (i, col) => "<polyline fill='none' stroke='" + col + "' stroke-width='1.8' points='" + s.map((x, j) => X(x[0]).toFixed(1) + "," + Y(ys[j][i]).toFixed(1)).join(" ") + "'/>";
+  const us = s.filter(x => x[3] > 0); let ul = "";
+  if(us.length > 2){ const ulo = Math.min(...us.map(x => x[3])), uhi = Math.max(...us.map(x => x[3])), us2 = uhi - ulo || 1; ul = "<polyline fill='none' stroke='var(--dim)' stroke-opacity='.45' stroke-dasharray='3 3' stroke-width='1.2' points='" + us.map(x => X(x[0]).toFixed(1) + "," + (T + (1 - (x[3] - ulo)/us2)*ph).toFixed(1)).join(" ") + "'/>"; }
+  const tm = t => tzHm(t), last = ys[ys.length - 1];
+  return "<svg class='oifSvg' viewBox='0 0 " + w + " " + h + "' width='100%' height='" + h + "' role='img' aria-label='Call and put open interest through the session'>" +
+    "<line x1='" + L + "' x2='" + (w - R) + "' y1='" + Y(0).toFixed(1) + "' y2='" + Y(0).toFixed(1) + "' stroke='var(--line)'/>" + ul + line(0, "var(--call)") + line(1, "var(--put)") +
+    "<text x='" + L + "' y='" + (h - 4) + "' class='oifAx'>" + tm(t0) + "</text><text x='" + (w - R) + "' y='" + (h - 4) + "' text-anchor='end' class='oifAx'>" + tm(t1) + "</text>" +
+    "<text x='" + (w - R) + "' y='" + (T - 2) + "' text-anchor='end' class='oifAx'>calls " + oifS(last[0]) + " · puts " + oifS(last[1]) + "</text></svg>" +
+    "<div class='oifLeg'><span><u style='background:var(--call)'></u>calls</span><span><u style='background:var(--put)'></u>puts</span>" + (ul ? "<span><u class='dsh'></u>index</span>" : "") + "<span>" + (S0.src === "mac" ? "your Mac's record" : "this browser's record") + ", change since " + tm(t0) + "</span></div>";
+}
+function oifReading(A, many){                                               // what it adds up to, in sentences: the fact first, then how it is usually read
+  const c = A.tot.c, p = A.tot.p, L = [], name = r => "<b>" + oifName(r, many) + "</b>";
+  const big = (side, dir) => A.rows.filter(r => r.s === side && (dir > 0 ? r.d > 0 : r.d < 0)).sort((a, b) => dir > 0 ? b.d - a.d : a.d - b.d).slice(0, 2);
+  const cn = c.add + c.rem, pn = p.add + p.rem;
+  if(cn || pn) L.push("Calls " + (cn >= 0 ? "gained" : "lost") + " <b>" + oaQ(Math.abs(cn)) + "</b> net, puts " + (pn >= 0 ? "gained" : "lost") + " <b>" + oaQ(Math.abs(pn)) + "</b>. " +
+    (cn > 0 && pn > 0 ? (pn > cn*1.3 ? "More puts than calls were opened: put writers usually defend the strikes below, read as support building." : cn > pn*1.3 ? "More calls than puts were opened: call writers usually defend the strikes above, read as resistance building." : "Both sides were opened about evenly: the range is being built on both sides.") :
+     cn < 0 && pn < 0 ? "Both sides were closed: positions are being taken off, often before a move or near expiry." :
+     cn < 0 && pn > 0 ? "Calls closed while puts were opened: usually read as bullish (resistance easing above, support building below)." :
+     cn > 0 && pn < 0 ? "Calls opened while puts were closed: usually read as bearish (resistance building above, support easing below)." : ""));
+  const cr = big("c", -1), pa = big("p", 1), ca = big("c", 1), pr = big("p", -1);
+  if(ca.length) L.push("Most calls added at " + ca.map(r => name(r) + " (" + oifS(r.d) + (r.kind ? ", " + OIF_KIND[r.kind].toLowerCase() : "") + ")").join(" and ") + ".");
+  if(cr.length) L.push("Most calls removed at " + cr.map(r => name(r) + " (" + oifS(r.d) + (r.kind ? ", " + OIF_KIND[r.kind].toLowerCase() : "") + ")").join(" and ") + ".");
+  if(pa.length) L.push("Most puts added at " + pa.map(r => name(r) + " (" + oifS(r.d) + (r.kind ? ", " + OIF_KIND[r.kind].toLowerCase() : "") + ")").join(" and ") + ".");
+  if(pr.length) L.push("Most puts removed at " + pr.map(r => name(r) + " (" + oifS(r.d) + (r.kind ? ", " + OIF_KIND[r.kind].toLowerCase() : "") + ")").join(" and ") + ".");
+  const w = {c:{sb:0, sc:0}, p:{sb:0, sc:0}}; for(const r of A.rows){ if(r.kind === "sb") w[r.s].sb += r.d; if(r.kind === "sc") w[r.s].sc -= r.d; }
+  if(A.pxKnown) L.push("Writing (open interest up, premium down): calls " + oaQ(w.c.sb) + ", puts " + oaQ(w.p.sb) + ". Short covering (open interest down, premium up): calls " + oaQ(w.c.sc) + ", puts " + oaQ(w.p.sc) + ".");
+  return L.length ? "<ul class='oifRd'>" + L.map(x => "<li>" + x + "</li>").join("") + "</ul>" : "";
+}
+function oifHtml(el){
+  const a = S.assets && S.assets[S.asset], many = OIF.sc === "all", chains = oifChains(), w = OIF.win, W = Math.max(240, Math.min(560, (el.clientWidth || 320) - 20));
+  const sw = "<button type='button' class='oifLk' data-oifv='liq' title='Show the crypto liquidations instead'>Crypto liquidations</button>";
+  let h = "<div class='oifTop'><div><b>" + escH(a ? a.label : "") + " options</b><small>open interest flow</small></div>" + sw + "</div>";
+  if(!chains.length){
+    const why = typeof DH !== "undefined" ? (DH.prov === "fyers" ? "The free Fyers data has no option chain. Switch India data to Dhan for open interest." : DH.noOpt ? (DH.optMsg || "Dhan lists no options for this market.") : DH.optMsg || "") : "";
+    return h + "<div class='pnote'>" + (why ? escH(why) : "Loading the option chain from Dhan…") + "</div>" + (why && !(typeof DH !== "undefined" && DH.prov === "fyers") ? "<button type='button' class='oifBtn' data-oifa='retry'>Try again</button>" : ""); }
+  const ch0 = S.chains[S.expiry] || chains[0], age = ch0 && ch0.at ? Date.now() - ch0.at : 0, live = age < 40e3;
+  h += "<div class='oifSt'><i class='" + (live ? "on" : "") + "'></i>" + (ch0 && ch0.at ? "Updated " + tzHm(ch0.at) + " (" + oifAgo(ch0.at) + " ago) · Dhan option chain" : "Dhan option chain") + "</div>";
+  h += "<div class='oifSeg'><button type='button' data-oifs='one' class='" + (many ? "" : "on") + "'>" + (S.expiry ? "Expiry " + escH(fmtExp(dhExpTs(S.expiry, "IDX_I")).slice(0, 6)) : "This expiry") + "</button><button type='button' data-oifs='all' class='" + (many ? "on" : "") + "'>All expiries</button></div>";
+  const cutBy = oifCut(chains), res = {}; for(const [k] of OIF_W) res[k] = oifCalc(k, chains, cutBy);
+  /* every window at a glance: net calls, net puts; tap one to see its contracts */
+  h += "<div class='oifG'><div class='h'></div><div class='h'>Calls</div><div class='h'>Puts</div><div class='h'>Put / call</div>";
+  for(const [k, lab] of OIF_W){ const A = res[k], on = k === w ? " sel" : "";
+    if(!A.B || !A.used){ h += "<div class='w" + on + "' data-oifw='" + k + "'>" + lab + "</div><div class='c na" + on + "' data-oifw='" + k + "' style='grid-column:2/5'>" + (A.B ? "not in the record of " + k + " ago" : "collecting…") + "</div>"; continue; }
+    const t = A.tot, pcN = t.c.now > 0 ? t.p.now/t.c.now : null, pcT = t.c.then > 0 ? t.p.then/t.c.then : null, cn = t.c.add + t.c.rem, pn = t.p.add + t.p.rem;
+    h += "<div class='w" + on + "' data-oifw='" + k + "'>" + lab + "</div><div class='c" + on + "' data-oifw='" + k + "'><b class='" + oifCls(cn) + "'>" + oifSc(cn) + "</b><small>+" + oaQc(t.c.add) + " / −" + oaQc(-t.c.rem) + "</small></div>" +
+      "<div class='c" + on + "' data-oifw='" + k + "'><b class='" + oifCls(pn) + "'>" + oifSc(pn) + "</b><small>+" + oaQc(t.p.add) + " / −" + oaQc(-t.p.rem) + "</small></div>" +
+      "<div class='c" + on + "' data-oifw='" + k + "'><b>" + (pcN != null ? pcN.toFixed(2) : "–") + "</b><small>" + (pcN != null && pcT != null ? "was " + pcT.toFixed(2) : "") + "</small></div>"; }
+  h += "</div><div class='pnote'>Net change in open interest (now minus then), with the amounts added / removed. Day = since yesterday's close. Tap a row.</div>";
+  const A = res[w], lab = (OIF_W.find(x => x[0] === w) || ["", w])[1];
+  if(!A.B || !A.used){ h += "<div class='pnote'>" + (oiAsset && oiAsset() ? "Your Mac records NIFTY and BANK NIFTY every minute; " : "") + "this window fills once there is a reading from " + lab + " ago" + (oiAsset && !oiAsset() ? " (this browser records while the page is open)" : "") + ". Day works straight away.</div>"; }
+  else{
+    const since = A.B.day ? "since yesterday's close" : "since " + tzHm(A.B.t) + " (" + lab + ")", t = A.tot;
+    /* the four headline contracts */
+    const pick = (side, dir) => A.rows.filter(r => r.s === side && (dir > 0 ? r.d > 0 : r.d < 0)).sort((x, y) => dir > 0 ? y.d - x.d : x.d - y.d)[0];
+    const card = (r, title, cls) => "<div class='oifK " + cls + (r ? " hlr'" + hlA(hlL(r.k, oifName(r, many), r.s === "c" ? "res" : "sup"), "Hover to see the strike on the chart, click to keep it there") : "'") + "><small>" + title + "</small>" +
+      (r ? "<b>" + oifName(r, many) + "</b><span class='" + oifCls(r.d) + "'>" + oifS(r.d) + (r.pct != null && isFinite(r.pct) ? " <i>(" + (r.pct >= 0 ? "+" : "−") + Math.abs(r.pct).toFixed(r.pct > -10 && r.pct < 10 ? 1 : 0) + "%)</i>" : "") + "</span><em>" + oifPx(r.px) + (r.dpx != null ? " <span class='oifDx " + oifCls(r.dpx) + "'>" + oifDp(r.dpx) + "</span>" : "") + (r.kind ? " · " + OIF_KIND[r.kind] : "") + "</em>" : "<em>none</em>") + "</div>";
+    h += "<h4>" + escH(lab === "Day" ? "Today" : "Last " + lab) + " <small>" + escH(since) + "</small></h4>";
+    h += "<div class='oifKs'>" + card(pick("c", -1), "Calls · most removed", "c") + card(pick("c", 1), "Calls · most added", "c") + card(pick("p", -1), "Puts · most removed", "p") + card(pick("p", 1), "Puts · most added", "p") + "</div>";
+    const pcN = t.c.now > 0 ? t.p.now/t.c.now : null, pcT = t.c.then > 0 ? t.p.then/t.c.then : null;
+    h += "<div class='oifT'><div><small>Calls open</small><b>" + oifQ(t.c.now) + "</b><i>" + t.c.nAdd + " added · " + t.c.nRem + " cut</i></div><div><small>Puts open</small><b>" + oifQ(t.p.now) + "</b><i>" + t.p.nAdd + " added · " + t.p.nRem + " cut</i></div>" +
+      "<div><small>Put / call</small><b>" + (pcN != null ? pcN.toFixed(2) : "–") + "</b><i>" + (pcN != null && pcT != null ? (pcN - pcT >= 0 ? "+" : "−") + Math.abs(pcN - pcT).toFixed(2) + " from " + pcT.toFixed(2) : "") + "</i></div>" +
+      "<div><small>" + (typeof OX_U !== "undefined" ? "Index" : "Price") + "</small><b>" + (A.uNow ? bqPr(A.uNow) : "–") + "</b><i>" + (A.uNow && A.uThen ? (A.uNow - A.uThen >= 0 ? "+" : "−") + bqPr(Math.abs(A.uNow - A.uThen)) + " since then" : A.B.day ? "" : "the move needs a newer record") + "</i></div></div>";
+    h += oifReading(A, many);
+    /* every contract that changed */
+    const side = OIF.side, sort = OIF.sort; let rows = A.rows.filter(r => r.d && (side === "b" || r.s === side));
+    rows.sort(sort === "rem" ? (x, y) => x.d - y.d : sort === "add" ? (x, y) => y.d - x.d : sort === "k" ? (x, y) => x.k - y.k || (x.s < y.s ? -1 : 1) : (x, y) => Math.abs(y.d) - Math.abs(x.d));
+    if(sort === "rem") rows = rows.filter(r => r.d < 0); if(sort === "add") rows = rows.filter(r => r.d > 0);
+    const n = rows.length, show = OIF.all ? rows : rows.slice(0, 20);
+    h += "<h4>Every contract that changed <small>" + n + "</small></h4><div class='oifCt'><select data-oifsel='side' aria-label='Calls or puts'>" + OIF_SIDE.map(x => "<option value='" + x[0] + "'" + (x[0] === side ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select>" +
+      "<select data-oifsel='sort' aria-label='Order'>" + OIF_SORT.map(x => "<option value='" + x[0] + "'" + (x[0] === sort ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select></div>";
+    h += "<div class='oifTb'><div class='oifR h'><span>Contract</span><span>OI change</span><span>OI now</span><span>Premium</span></div>";
+    for(const r of show) h += "<div class='oifR hlr'" + hlA(hlL(r.k, oifName(r, many), r.s === "c" ? "res" : "sup"), "", true) + "><span><b class='" + r.s + "'>" + oifName(r, many) + "</b>" + (r.kind ? "<small class='k " + r.kind + "'>" + OIF_KIND[r.kind] + "</small>" : "") + "</span>" +
+      "<span class='" + oifCls(r.d) + "'><b>" + oifSc(r.d) + "</b><small>" + (r.pct != null && isFinite(r.pct) ? (r.pct >= 0 ? "+" : "−") + Math.abs(r.pct).toFixed(Math.abs(r.pct) < 10 ? 1 : 0) + "%" : "new") + "</small></span>" +
+      "<span>" + oaQc(r.oi) + "<small>was " + oaQc(r.oi0) + "</small></span><span>" + oifPx(r.px) + "<small class='" + oifCls(r.dpx) + "'>" + (r.dpx != null ? oifDp(r.dpx) : "") + "</small></span></div>";
+    if(!n) h += "<div class='pnote'>No contract changed in this window.</div>";
+    h += "</div>" + (n > 20 ? "<button type='button' class='oifBtn' data-oifa='all'>" + (OIF.all ? "Show the first 20" : "Show all " + n) + "</button>" : "");
+    const notes = []; if(A.hid) notes.push(A.hid + " cheap contract" + (A.hid === 1 ? " is" : "s are") + " left out by the premium filter."); if(A.missing.length) notes.push(A.missing.length + " expir" + (A.missing.length === 1 ? "y is" : "ies are") + " not in the reading of " + lab + " ago, so " + (A.missing.length === 1 ? "it is" : "they are") + " left out.");
+    if(!A.B.day && !A.pxKnown) notes.push("The premium " + lab + " ago is not in that reading yet (your Mac starts keeping premiums with this update), so the activity type shows from the next readings on; Day always has it.");
+    notes.push("Activity: open interest up with the premium up = long build-up (buyers adding); up with the premium down = writing (sellers adding); down with the premium up = short covering (writers buying back); down with the premium down = long unwinding (buyers leaving). Open interest is in units (L = lakh, Cr = crore).");
+    h += "<div class='pnote'>" + notes.join(" ") + " Then = " + (A.B.day ? "yesterday's close from Dhan's chain" : A.B.src === "mac" ? "your Mac's record" : "this browser's record") + ".</div>";
+  }
+  const SR = oifSeries(chains), svg = oifChart(W, SR);
+  h += "<h4>Through the session <small>" + (many ? "all expiries" : "this expiry") + "</small></h4>" + (svg || "<div class='pnote'>The session chart fills as readings come in (from 09:00 India time).</div>");
+  return h;
+}
+function oifPaint(){
+  const el = $("liqp"); if(!el || el.hidden || !oifHere()) return;
+  const act = document.activeElement; if(act && el.contains(act) && act.tagName === "SELECT") return;      // a list is open: it is not drawn over
+  let html = ""; try{ html = oifHtml(el); }catch(e){ try{ console.warn("oi flow", e); }catch(x){} html = "<div class='pnote warn'>The OI flow could not be drawn: " + escH(String(e && e.message || e).slice(0, 120)) + "</div>"; }
+  if(html === OIF.last) return; OIF.last = html; const st = el.scrollTop; el.innerHTML = html; el.scrollTop = st;
+}
+(function(){
+  if(window.__pane) return;
+  try{ const st = document.createElement("style"); st.textContent =
+    "#liqp .oifTop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 6px} #liqp .oifTop b{font-size:13px} #liqp .oifTop small{display:block;font-size:11px;color:var(--dim)}" +
+    "#liqp .oifLk,#liqp .oifBtn{border:1px solid var(--line);background:var(--bg);color:var(--dim);border-radius:8px;font:inherit;font-size:11px;padding:4px 8px;cursor:pointer;white-space:nowrap} #liqp .oifBtn{display:block;width:100%;margin:6px 0;padding:6px} #liqp .oifLk:hover,#liqp .oifBtn:hover{color:var(--fg)}" +
+    "#liqp .oifSt{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim);margin:0 0 6px} #liqp .oifSt i{width:7px;height:7px;border-radius:50%;background:var(--dim);opacity:.6;flex:none} #liqp .oifSt i.on{background:var(--up);opacity:1;box-shadow:0 0 0 3px color-mix(in srgb,var(--up) 25%,transparent)}" +
+    "#liqp .oifSeg{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:9px;margin:0 0 6px} #liqp .oifSeg button{flex:1;border:0;background:transparent;color:var(--dim);border-radius:7px;font:inherit;font-size:11.5px;font-weight:600;padding:5px 4px;cursor:pointer} #liqp .oifSeg button.on{background:var(--sel);color:var(--fg)}" +
+    "#liqp .oifG{display:grid;grid-template-columns:34px 1fr 1fr .8fr;gap:0 6px;font-size:12px;font-variant-numeric:tabular-nums} #liqp .oifG>div{padding:4px 0;border-bottom:1px solid var(--line);cursor:pointer} #liqp .oifG .h{font-size:10.5px;color:var(--dim);cursor:default}" +
+    "#liqp .oifG .c{text-align:right;display:flex;flex-direction:column} #liqp .oifG .c small{font-size:10px;color:var(--dim)} #liqp .oifG .w{font-weight:700} #liqp .oifG .sel{background:var(--sel)} #liqp .oifG .h:not(:first-child){text-align:right}" +
+    "#liqp .up{color:var(--up)} #liqp .dn{color:var(--down)} #liqp .na{color:var(--dim)}" +
+    "#liqp h4{margin:12px 0 5px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--dim);display:flex;justify-content:space-between;gap:8px;align-items:baseline} #liqp h4 small{font-size:10.5px;text-transform:none;letter-spacing:0;text-align:right}" +
+    "#liqp .oifKs{display:grid;grid-template-columns:1fr 1fr;gap:6px} #liqp .oifK{border:1px solid var(--line);border-radius:9px;padding:6px 8px;display:flex;flex-direction:column;gap:1px;min-width:0;font-variant-numeric:tabular-nums} #liqp .oifK.c{border-left:3px solid var(--call)} #liqp .oifK.p{border-left:3px solid var(--put)}" +
+    "#liqp .oifK small{font-size:10px;color:var(--dim)} #liqp .oifK b{font-size:13px} #liqp .oifK span{font-weight:700;font-size:12.5px} #liqp .oifK span i,#liqp .oifK em i{font-style:normal;font-weight:500} #liqp .oifK em{font-style:normal;font-size:11px;color:var(--dim);overflow-wrap:anywhere} #liqp .oifK em .oifDx{font-weight:600;font-size:11px}" +
+    "#liqp .oifT{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0} #liqp .oifT>div{background:color-mix(in srgb,var(--fg) 4%,transparent);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;min-width:0} #liqp .oifT small{font-size:10px;color:var(--dim)} #liqp .oifT b{font-size:13.5px;font-variant-numeric:tabular-nums} #liqp .oifT i{font-style:normal;font-size:10.5px;color:var(--dim)}" +
+    "#liqp .oifRd{margin:6px 0;padding-left:16px;display:grid;gap:5px} #liqp .oifRd li{font-size:11.5px;line-height:1.45}" +
+    "#liqp .oifCt{display:flex;gap:6px;margin:0 0 4px} #liqp .oifCt select{flex:1;min-width:0;font:inherit;font-size:11.5px;height:28px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--fg);padding:0 4px}" +
+    "#liqp .oifR{display:grid;grid-template-columns:1.35fr 1fr .9fr .95fr;gap:0 6px;padding:5px 0;border-bottom:1px solid var(--line);font-size:12px;font-variant-numeric:tabular-nums;align-items:start} #liqp .oifR>span{display:flex;flex-direction:column;min-width:0} #liqp .oifR>span:not(:first-child){text-align:right;align-items:flex-end}" +
+    "#liqp .oifR.h{font-size:10.5px;color:var(--dim)} #liqp .oifR small{font-size:10px;color:var(--dim)} #liqp .oifR b.c{color:var(--call)} #liqp .oifR b.p{color:var(--put)} #liqp .oifR small.k{font-size:9.5px} #liqp .oifR small.k.lb,#liqp .oifR small.k.sc{color:var(--up)} #liqp .oifR small.k.sb,#liqp .oifR small.k.lu{color:var(--down)}" +
+    "#liqp .oifSvg{display:block;margin:2px 0} #liqp .oifAx{font-size:9.5px;fill:var(--dim)} #liqp .oifLeg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10.5px;color:var(--dim);margin:2px 0 6px} #liqp .oifLeg u{display:inline-block;width:10px;height:3px;margin-right:4px;vertical-align:middle} #liqp .oifLeg u.dsh{background:repeating-linear-gradient(90deg,var(--dim) 0 3px,transparent 3px 6px)}" +
+    "#liqp .oifLq{display:flex;justify-content:flex-end;margin:0 0 4px}" +
+    "@media (pointer:coarse){ #liqp .oifSeg button{padding:8px 4px} #liqp .oifCt select{height:34px;font-size:13px} #liqp .oifG>div{padding:6px 0} }";
+    document.head.appendChild(st); }catch(e){}
+  /* the Liquidations panel: on an Indian chart it shows the option open interest; the crypto view is one tap away and back */
+  try{ const o = lqRender0; lqRender0 = function(){ const el = $("liqp"); if(el && !el.hidden && oifHere()){ oifPaint(); return; } OIF.last = ""; const r = o.apply(this, arguments);
+      try{ if(el && !el.hidden && typeof isDh === "function" && isDh() && OIF.view === "liq" && !el.querySelector("[data-oifv]")) el.insertAdjacentHTML("afterbegin", "<div class='oifLq'><button type='button' class='oifLk' data-oifv='opt'>Back to " + escH((S.assets[S.asset] || {}).label || "the option") + " option OI</button></div>"); }catch(e){}
+      return r; }; }catch(e){}
+  try{ const o = dhApplyChain; dhApplyChain = function(){ const r = o.apply(this, arguments); try{ oifPaint(); }catch(e){} return r; }; }catch(e){}
+  const el = $("liqp"); if(!el) return;
+  el.addEventListener("click", e => { const t = e.target; if(!t || !t.closest) return; let b;
+    if(b = t.closest("[data-oifv]")){ e.stopPropagation(); OIF.view = b.dataset.oifv; store.set("oif_view", OIF.view); OIF.last = ""; try{ lqRender(); }catch(x){} if(OIF.view === "liq") try{ lqLoad(); }catch(x){} return; }
+    if(b = t.closest("[data-oifw]")){ e.stopPropagation(); OIF.win = b.dataset.oifw; store.set("oif_w", OIF.win); OIF.all = false; oifPaint(); return; }
+    if(b = t.closest("[data-oifs]")){ e.stopPropagation(); OIF.sc = b.dataset.oifs; store.set("oif_sc", OIF.sc); OIF.all = false; if(OIF.sc === "all") try{ dhChainRefresh(S.gen, false); }catch(x){} oifPaint(); return; }
+    if(b = t.closest("[data-oifa]")){ e.stopPropagation(); if(b.dataset.oifa === "all"){ OIF.all = !OIF.all; oifPaint(); } else if(b.dataset.oifa === "retry"){ try{ DH.noOpt = false; DH.optMsg = ""; DH.chainBusy = false; dhChainRefresh(S.gen, true); }catch(x){} oifPaint(); } return; } }, true);
+  el.addEventListener("change", e => { const t = e.target; if(!t || !t.matches || !t.matches("select[data-oifsel]")) return; const k = t.dataset.oifsel; if(k === "side"){ OIF.side = t.value; store.set("oif_side", OIF.side); } else { OIF.sort = t.value; store.set("oif_sort", OIF.sort); } OIF.all = false; try{ t.blur(); }catch(x){} OIF.last = ""; oifPaint(); });
+  setInterval(() => { try{ if(HID() || el.hidden || !oifHere()) return; try{ oipPull(false); }catch(x){} oifPaint(); }catch(e){} }, 5000);
+})();
+
+/* ═════════════ .101: a simpler Settings, Quick settings, the premium filter in the Option OI flow panel, and tidier panels ═════════════
+   1. Settings: 16 sections of the site (284 rows) and the chart library's 6 became seven groups. Each group shows its main rows first; the rest is folded under
+      "More". Nothing was taken away: search still finds every setting, folded or not. The chart library's own sections sit under one "Chart engine" fold.
+   2. Quick settings: the ⚙ button (and Alt+S) opens a short panel with the walls and levels, news, AI and alerts, and the chart basics; it searches every setting.
+   3. The premium filter: off the chart, into the top of the Option OI flow panel (still in the Walls panel and in Option analysis).
+   4. Panels: the right panel's tabs in the order of use, OI flow with 8 h, 12 h and 24 h too, the separate OI change tab folded into it on Indian markets, and the
+      option levels (profile, max pain, gamma, expected move, squeeze) switchable from the Walls panel. */
+
+/* ── 1. seven groups ── */
+const QX_G = [
+  {id:"look", icon:"🎨", name:"Look and layout", d:"Theme, look, top bar, right panel"},
+  {id:"chart", icon:"📈", name:"Chart", d:"Chart type, grid, crosshair, time, patterns, auto tools"},
+  {id:"opt", icon:"🎯", name:"Options", d:"Walls, profile, max pain, gamma, expiry, premium filter"},
+  {id:"liq", icon:"🌊", name:"Order flow", d:"Volume, delta, big trades, book, tape, liquidations"},
+  {id:"snd", icon:"🔔", name:"News, AI and alerts", d:"News lines, Telegram, AI, briefing, sounds, price alerts"},
+  {id:"data", icon:"🔌", name:"Data", d:"Data source, India data, the Mac, templates, keys"},
+  {id:"backup", icon:"⚙️", name:"System", d:"Screen, lock, passwords, keyboard, backup and reset"}];
+const QX_MAIN = {
+  look:["theme", "lxlook", "lxmotion", "ui_hdr", "ui_side", "tab", "pstyle", "logo"],
+  chart:["p_ctype", "engine", "xhair", "gridH", "gridV", "last", "cd", "magnet", "cs_day", "tz", "h12", "p_pOn", "at_on"],
+  opt:["p_mLay_walls", "p_mLay_prof", "p_mLay_pain", "p_mLay_gex", "p_mLay_move", "p_mLay_squeeze", "p_expiry", "qx_opf", "p_nwalls", "p_chgbase", "p_metric", "p_mLay_owall", "p_mLay_oip"],
+  liq:["p_mLay_vol", "p_mLay_delta", "p_mLay_vp", "p_mLay_bubbles", "p_mLay_dhm", "p_mLay_liq", "p_mLay_heat", "p_mLay_book", "p_mLay_tape", "lqwin", "lqsrc"],
+  snd:["aimaster", "p_mLay_econ", "p_mLay_tg", "p_mLay_sess", "p_mLay_brp", "aitab", "p_mLay_alp", "sndopen", "alopen", "lxsnd"],
+  data:["p_src", "dhopen", "mac", "tplopen", "feedkeys"],
+  backup:["awake", "autolock", "title", "autoupd", "pwchg", "prof", "export", "import", "reset"]};
+const QX_CAT = {look:"look", chart:"chart", auto:"chart", bar:"look", layers:"look", opt:"opt", pat:"chart", liq:"liq", time:"chart", power:"backup", snd:"snd", data:"data", keys:"backup", diag:"backup", backup:"backup", datakeys:"data", pw:"backup", ai:"snd"};
+const QX_HEAD = {"layers|Layout":"look", "layers|Option levels":"opt", "layers|Order flow":"liq", "layers|Price":"liq", "layers|News and sessions":"snd", "layers|Panels and alerts":"look"};
+const QX_ITEM = {p_mLay_owall:"opt", p_mLay_oip:"opt", p_mLay_bigo:"liq", p_mLay_liqp:"liq", p_mLay_lsp:"liq", p_mLay_brp:"snd", p_mLay_wlp:"snd", p_mLay_alp:"snd", ntfold:"snd", ntab:"snd", aitab:"snd",
+  pmxvela:"look", mosr:"liq", mosrn:"liq", mosrv:"liq", p_mLay_cmxo:"opt", p_mLay_botc:"chart", hmxohx:"opt", lean2:"snd", lean3:"snd", aimaster:"snd", autoupd:"backup", layxsnd:"snd", econln:"snd", cache:"backup", qcache:"backup"};
+const QX_IH = {p_mLay_owall:"Panels", p_mLay_oip:"Panels", p_mLay_bigo:"Panels", p_mLay_liqp:"Panels", p_mLay_lsp:"Panels", p_mLay_brp:"Panels", p_mLay_wlp:"Panels", p_mLay_alp:"Panels", aitab:"Panels", ntfold:"Notes", ntab:"Notes",
+  pmxvela:"Pro view", mosr:"Market-order support and resistance", mosrn:"Market-order support and resistance", mosrv:"Market-order support and resistance", p_mLay_cmxo:"COMEX and NYMEX", p_mLay_botc:"Trades on the chart",
+  hmxohx:"Option heatmap", lean2:"Lean score", lean3:"Lean score", autoupd:"Updates", layxsnd:"Sounds", econln:"News lines", cache:"Browser cache", qcache:"Browser cache"};
+const QX_SRCN = {look:"Appearance", chart:"Chart", auto:"Auto tools", bar:"Top bar", layers:"Layers and panels", opt:"Option levels", pat:"Patterns", liq:"Liquidations", time:"Time", power:"Screen and power",
+  snd:"Sounds and alerts", data:"Data and connections", keys:"Keyboard", diag:"Diagnostics", backup:"Backup and reset", datakeys:"Data keys", pw:"Passwords", ai:"AI"};
+const QX = window.QX = {open:new Set((() => { try{ const v = store.get("qx_open", []); return Array.isArray(v) ? v : []; }catch(e){ return []; } })()), fc:"", raw:false, map:null, mapAt:0, qs:false, q:"", anchor:null};
+function qxGroupOf(cat){ return QX_CAT[cat] || (QX_G.some(g => g.id === cat) ? cat : "backup"); }
+function qxOpfItem(){ return swO("qx_opf", "Premium filter", OPF_M, () => OPF.m, v => { opfSet(v); }, "Leaves out options whose premium is too small to matter, however much open interest they hold, from the walls, the option profile and the OI flow. For “a price I set”, type the price in the Walls or OI flow panel."); }
+function qxRegroup(C){
+  const src = C.filter(c => c && Array.isArray(c.items)), byId = new Map();
+  for(const c of src) for(const it of c.items) if(it && it.id && !byId.has(it.id)) byId.set(it.id, it);
+  if(typeof OPF !== "undefined" && typeof OPF_M !== "undefined" && !byId.has("qx_opf")) byId.set("qx_opf", qxOpfItem());
+  const used = new Set(), G = QX_G.map(g => ({id:g.id, icon:g.icon, name:g.name, main:[], rest:[], tools:[], toolsB:[]}));
+  const gOf = id => G.find(g => g.id === id) || G[G.length - 1];
+  for(const g of G) for(const id of QX_MAIN[g.id] || []){ const it = byId.get(id); if(it && !used.has(id)){ g.main.push(it); used.add(id); } }
+  for(const c of src){ let head = null;
+    for(const it of c.items){ if(!it) continue;
+      if(it.t === "h"){ head = it.label; continue; }
+      if(it.id && used.has(it.id)) continue; if(it.id) used.add(it.id);
+      const ov = it.id && QX_ITEM[it.id], gid = ov || QX_HEAD[c.id + "|" + head] || qxGroupOf(c.id), g = gOf(gid), e = ov ? {src:"x:" + (QX_IH[it.id] || "Other"), srcN:QX_IH[it.id] || "Other", head:null, it} : {src:c.id, srcN:QX_SRCN[c.id] || c.name, head, it};
+      if(c.id === "auto" && head) g.tools.push(e); else if(c.id === "auto" && it.t === "button") g.toolsB.push(e); else g.rest.push(e); } }
+  for(const g of G) if(g.toolsB.length) g.tools = g.toolsB.concat(g.tools);
+  const emit = (list, many) => { const out = []; let s = null, h = null;
+    for(const e of list){ if(e.src !== s){ s = e.src; h = null; if(many) out.push(swH(e.srcN)); }
+      if(e.head && e.head !== h && e.head !== e.srcN){ h = e.head; out.push(swH(e.head)); } out.push(e.it); }
+    return out; };
+  return G.map(g => { const items = g.main.slice(), many = new Set(g.rest.map(e => e.src)).size > 1;
+    if(g.rest.length){ const n = g.rest.filter(e => e.it.t !== "note").length, names = [...new Set(g.rest.map(e => e.head || e.srcN))].slice(0, 5).join(", ");
+      items.push({t:"fold", id:g.id + ":more", label:"More", n, sub:names}); items.push(...emit(g.rest, many)); items.push({t:"foldEnd", label:""}); }
+    if(g.tools.length){ const n = g.tools.filter(e => e.it.t === "toggle").length;
+      items.push({t:"fold", id:g.id + ":tools", label:"Auto tools: pick the tools", n, sub:"Lines, channels, Fibonacci, Gann, patterns, shapes"}); items.push(...emit(g.tools, false)); items.push({t:"foldEnd", label:""}); }
+    const meta = QX_G.find(x => x.id === g.id); return {id:g.id, icon:g.icon, name:g.name, d:meta.d, items}; });
+}
+function qxCat(c){ c = c == null ? c : String(c); return c && !QX_G.some(g => g.id === c) && QX_CAT[c] ? QX_CAT[c] : c; }
+(function(){
+  if(window.__pane) return;
+  try{ const o = swDefs; swDefs = function(){ const C = o.apply(this, arguments); if(QX.raw) return C; try{ return qxRegroup(C); }catch(e){ try{ console.warn("settings groups", e); }catch(x){} return C; } }; }catch(e){}
+  try{ const o = swRow; swRow = function(it){
+      if(it && it.t === "fold"){ if(SW.q){ QX.fc = ""; return ""; } QX.fc = it.id; const op = QX.open.has(it.id);
+        return "<button type='button' class='qxFold" + (op ? " on" : "") + "' data-qxf='" + escH(it.id) + "' aria-expanded='" + op + "'><span class='t'><b>" + escH(it.label) + "</b> <i>" + (+it.n || 0) + "</i></span><small>" + escH(it.sub || "") + "</small><span class='ch' aria-hidden='true'>▾</span></button>"; }
+      if(it && it.t === "foldEnd"){ QX.fc = ""; return ""; }
+      let h = o.apply(this, arguments);
+      if(QX.fc && !SW.q && h){ const hid = !QX.open.has(QX.fc); h = h.replace(/^<([a-z0-9]+)/i, "<$1 data-qxin='" + QX.fc + "'" + (hid ? " hidden" : "")); }
+      return h; }; }catch(e){}
+  try{ const o = swRender; swRender = function(){ QX.fc = ""; SW.cat = qxCat(SW.cat); const r = o.apply(this, arguments); QX.fc = ""; return r; }; }catch(e){}
+  try{ const o = swOpen; swOpen = function(cat){ try{ qxClose(); }catch(e){} return o.call(this, qxCat(cat)); }; }catch(e){}
+  try{ const o = velSdOpen; velSdOpen = function(cat){ return o.call(this, qxCat(cat)); }; }catch(e){}
+  try{ const o = velSdShow; velSdShow = function(cat){ return o.call(this, qxCat(cat)); }; }catch(e){}
+  try{ SW.cat = qxCat(SW.cat); }catch(e){}
+  document.addEventListener("click", e => { const b = e.target && e.target.closest ? e.target.closest("[data-qxf]") : null; if(!b) return; e.preventDefault(); e.stopPropagation();
+    const id = b.dataset.qxf, on = !QX.open.has(id); if(on) QX.open.add(id); else QX.open.delete(id); try{ store.set("qx_open", [...QX.open]); }catch(x){}
+    b.classList.toggle("on", on); b.setAttribute("aria-expanded", String(on)); const root = b.parentElement || document;
+    for(const r of root.querySelectorAll("[data-qxin='" + id.replace(/'/g, "") + "']")) r.hidden = !on;
+    if(on){ try{ b.scrollIntoView({block:"nearest", behavior:"smooth"}); }catch(x){} } }, true);
+})();
+
+/* ── the Settings window inside the chart library's dialog: the seven groups first, the library's own six sections under one fold, a simpler home page ── */
+const QX_GI = {look:"<circle cx='12' cy='12' r='8'/><path d='M12 4a8 8 0 0 0 0 16z' fill='currentColor' stroke='none'/>", chart:"<path d='M7 4v3M7 15v5M17 3v4M17 14v6'/><rect x='5' y='7' width='4' height='8' rx='1'/><rect x='15' y='7' width='4' height='7' rx='1'/>",
+  opt:"<path d='M4 6h16M4 12h16M4 18h16'/><circle cx='15' cy='6' r='2' fill='currentColor'/><circle cx='9' cy='12' r='2' fill='currentColor'/>", liq:"<path d='M3 12c3-6 6 6 9 0s6 6 9 0'/><path d='M3 18c3-6 6 6 9 0s6 6 9 0' opacity='.5'/>",
+  snd:"<path d='M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z'/><path d='M10 20a2 2 0 0 0 4 0'/>", data:"<ellipse cx='12' cy='6' rx='7' ry='2.5'/><path d='M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5'/>",
+  backup:"<circle cx='12' cy='12' r='3'/><path d='M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1'/>"};
+function qxRailFix(rail){
+  if(!rail || rail.dataset.qx) return; rail.dataset.qx = "1";
+  const all = rail.querySelector(".u8SdAll"), cps = [...rail.querySelectorAll(".vela-sd-tab.cpTab")], own = [...rail.querySelectorAll(".vela-sd-tab:not(.cpTab):not(.u8SdAll)")], head = rail.querySelector(".vela-sd-cphead");
+  const f = document.createDocumentFragment(); if(head){ head.textContent = "Settings"; f.appendChild(head); } for(const t of cps) f.appendChild(t);
+  const eng = document.createElement("button"); eng.type = "button"; eng.className = "qxEng"; eng.setAttribute("aria-expanded", "false"); eng.innerHTML = "<span>Chart engine</span><small>" + own.length + " sections of the chart library</small><span class='ch' aria-hidden='true'>▾</span>";
+  if(own.length) f.appendChild(eng);
+  rail.insertBefore(f, all ? all.nextSibling : rail.firstChild);
+  for(const t of own){ t.classList.add("qxEngT"); rail.appendChild(t); }
+  const set = on => { rail.classList.toggle("qxEngOpen", !!on); eng.setAttribute("aria-expanded", String(!!on)); try{ store.set("qx_eng", !!on); }catch(e){} };
+  set(!!store.get("qx_eng", false));
+  eng.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); set(!rail.classList.contains("qxEngOpen")); });
+  rail.addEventListener("click", e => { const t = e.target.closest && e.target.closest(".qxEngT"); if(t && !rail.classList.contains("qxEngOpen")) set(true); }, true);
+}
+(function(){
+  if(window.__pane) return;
+  try{ const om = velSdMerge; velSdMerge = function(rail){ const r = om.apply(this, arguments); try{ qxRailFix(rail); }catch(e){ try{ console.warn("settings rail", e); }catch(x){} } return r; }; }catch(e){}
+  try{ u8SdHomeHtml = function(){
+      const rail = VEL.sdRail || document.querySelector(".vela-dialog--settings .vela-sd-rail"); if(!rail) return "";
+      const own = [...rail.querySelectorAll(".vela-sd-tab:not(.cpTab):not(.u8SdAll)")]; let defs = []; try{ defs = swDefs(); }catch(e){}
+      const tile = (key, name, d, ico, cls) => "<button type='button' class='u8St" + (cls ? " " + cls : "") + "' data-u8sd='" + escH(key) + "' title='" + escH(d ? name + ": " + d : name) + "'><span class='ic'>" + u8Svg(ico || "<circle cx='12' cy='12' r='3'/>", 20) + "</span><span class='tx'><b>" + escH(name) + "</b>" + (d ? "<small>" + escH(d) + "</small>" : "") + "</span></button>";
+      let h = "<div class='u8SdW'><div class='u8SdH2'><div><h2>All settings</h2><p class='u8SdS'>Seven groups. Each shows what you change most; the rest is under More. Or type any setting's name.</p></div><input type='search' class='u8SdQ' id='u8SdQ' placeholder='Search settings' autocomplete='off' spellcheck='false' aria-label='Search settings'></div>";
+      h += "<div class='u8SdG'><div class='u8SdT'>" + defs.map(c => tile("c:" + c.id, c.name, c.d || "", QX_GI[c.id])).join("") + "</div></div>";
+      if(own.length) h += "<div class='u8SdG qxEngG'><h3>Chart engine <small>the chart library's own settings</small></h3><div class='qxEngL'>" + own.map((t, i) => { const n = t.textContent.trim(); return "<button type='button' data-u8sd='v:" + i + "'>" + escH(n) + "</button>"; }).join("") + "</div></div>";
+      return h + "</div>"; }; }catch(e){}
+})();
+
+/* ── 2. Quick settings ── */
+const QX_QS = [
+  {id:"lv", h:"Option walls and levels", rows:[["L:walls", "Walls (R1…, S1…)"], ["L:prof", "Option profile"], ["L:pain", "Max pain"], ["L:gex", "Gamma levels"], ["L:move", "Expected move"], ["p_expiry", "Expiry"], ["qx_opf", "Premium filter"], ["p_nwalls", "Walls on each side"]],
+    btn:[["tab:owall", "Walls panel"], ["tab:liqp", "OI flow"], ["hub:oa", "Option analysis"]]},
+  {id:"nw", h:"News, AI and alerts", rows:[["p_mLay_econ", "News lines on the chart"], ["p_mLay_tg", "Telegram news"], ["aimaster", "AI"]],
+    btn:[["tab:brp", "Briefing"], ["tab:aiTab", "AI chat"], ["run:alopen", "Price alerts"], ["run:sndopen", "Sounds"]]},
+  {id:"ch", h:"Chart", rows:[["theme", "Theme"], ["p_ctype", "Chart type"], ["p_src", "Data"], ["awake", "Keep the screen awake"]]}];
+const QX_LAY = {walls:"Support / resistance walls", prof:"Option profile (OI bars)", pain:"Max pain", gex:"Gamma flip and gamma levels", move:"Expected move", squeeze:"Squeeze zones"};
+function qxMap(){ if(!QX.map || Date.now() - QX.mapAt > 1200){ const m = {}; try{ for(const c of swDefs()) for(const it of c.items) if(it && it.id) m[it.id] = {it, g:c.id, gn:c.name}; }catch(e){} QX.map = m; QX.mapAt = Date.now(); } return QX.map; }
+function qxPh(){ try{ if(typeof velMobile === "function" && VEL.on && velMobile()) return true; }catch(e){} return innerWidth <= 720; }
+function qxLayOk(k){ return !!document.getElementById("mLay_" + k); }
+function qxCtl(key, it){
+  const k = escH(key);
+  if(key.startsWith("L:")){ const l = key.slice(2), on = !!(S.show && S.show[l]); return "<label class='qxSw'><input type='checkbox' data-qxk='" + k + "'" + (on ? " checked" : "") + "><i></i></label>"; }
+  if(!it) return "";
+  if(it.t === "toggle"){ let on = false; try{ on = !!it.get(); }catch(e){} return "<label class='qxSw'><input type='checkbox' data-qxk='" + k + "'" + (on ? " checked" : "") + "><i></i></label>"; }
+  if(it.t === "select"){ let v = ""; try{ v = String(it.get()); }catch(e){} const O = it.opts || []; if(!O.length) return "";
+    if(O.length <= 3 && O.every(o => String(o[1]).length <= 14)) return "<span class='qxSeg'>" + O.map(o => "<button type='button' data-qxk='" + k + "' data-v='" + escH(o[0]) + "' class='" + (String(o[0]) === v ? "on" : "") + "'>" + escH(o[1]) + "</button>").join("") + "</span>";
+    return "<select data-qxk='" + k + "' aria-label='" + escH(it.label) + "'>" + O.map(o => "<option value='" + escH(o[0]) + "'" + (String(o[0]) === v ? " selected" : "") + ">" + escH(o[1]) + "</option>").join("") + "</select>"; }
+  if(it.t === "button") return "<button type='button' class='qxB' data-qxk='" + k + "'>" + escH(it.text || "Open") + "</button>";
+  return "";
+}
+function qxRow(key, label, sub){ const M = qxMap(), m = key.startsWith("L:") ? null : M[key]; if(key.startsWith("L:") && !qxLayOk(key.slice(2))) return ""; if(!key.startsWith("L:") && !m) return "";
+  const c = qxCtl(key, m && m.it); if(!c) return "";
+  return "<div class='qxR'><span class='qxL'>" + escH(label || (m && m.it.label) || key) + (sub ? "<small>" + escH(sub) + "</small>" : "") + "</span><span class='qxC'>" + c + "</span></div>"; }
+function qxHtml(){
+  let h = "<div class='qxTop'><b>Quick settings</b><button type='button' class='qxX' data-qxa='close' aria-label='Close' title='Close (Esc)'>✕</button></div>";
+  h += "<div class='qxSearch'><input type='search' id='qxQ' placeholder='Search every setting' autocomplete='off' spellcheck='false' aria-label='Search every setting' value='" + escH(QX.q) + "'></div><div class='qxBody'>";
+  const q = QX.q.trim().toLowerCase();
+  if(q){ const M = qxMap(), hit = []; for(const id in M){ const m = M[id], it = m.it; if(!it.label || it.t === "h" || it.t === "note" || it.t === "fold") continue; if((it.label + " " + (it.desc || "") + " " + m.gn).toLowerCase().includes(q)) hit.push(m); }
+    hit.sort((a, b) => (a.it.label.toLowerCase().indexOf(q) < 0) - (b.it.label.toLowerCase().indexOf(q) < 0));
+    if(!hit.length) h += "<div class='qxN'>Nothing matches “" + escH(QX.q) + "”.</div>";
+    for(const m of hit.slice(0, 40)){ const c = qxCtl(m.it.id, m.it);
+      h += "<div class='qxR'><span class='qxL'>" + escH(m.it.label) + "<small>" + escH(m.gn) + "</small></span><span class='qxC'>" + (c || "<button type='button' class='qxB' data-qxa='go' data-g='" + escH(m.g) + "'>Open</button>") + "</span></div>"; }
+    if(hit.length > 40) h += "<div class='qxN'>" + (hit.length - 40) + " more: open All settings and search there.</div>";
+  }else for(const s of QX_QS){ let rows = ""; for(const r of s.rows) rows += qxRow(r[0], r[1]); if(!rows && !s.btn) continue;
+      h += "<div class='qxS'><h4>" + escH(s.h) + "</h4>" + rows + (s.btn ? "<div class='qxBs'>" + s.btn.map(b => "<button type='button' data-qxa='" + escH(b[0]) + "'>" + escH(b[1]) + "</button>").join("") + "</div>" : "") + "</div>"; }
+  h += "</div><div class='qxFoot'><button type='button' class='qxAll' data-qxa='all'>All settings</button><span>Alt+S</span></div>";
+  return h;
+}
+function qxEl(){ let p = document.getElementById("qxPop"); if(!p){ p = document.createElement("div"); p.id = "qxPop"; p.hidden = true; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Quick settings"); p.tabIndex = -1; document.body.appendChild(p);
+    const sc = document.createElement("div"); sc.id = "qxScrim"; sc.hidden = true; document.body.appendChild(sc); sc.addEventListener("pointerdown", e => { e.preventDefault(); qxClose(); }); qxBind(p); } return p; }
+function qxPlace(){ const p = document.getElementById("qxPop"); if(!p || p.hidden) return; const ph = qxPh(), sc = document.getElementById("qxScrim");
+  p.classList.toggle("ph", ph); if(sc) sc.hidden = !ph;
+  if(ph){ p.style.left = "0px"; p.style.right = "0px"; p.style.top = ""; p.style.bottom = "0px"; p.style.width = ""; p.style.maxHeight = Math.round(innerHeight*0.82) + "px"; return; }
+  const w = Math.min(360, innerWidth - 16), a = QX.anchor && QX.anchor.isConnected ? QX.anchor.getBoundingClientRect() : null, top = a ? Math.round(a.bottom + 6) : 56;
+  let left = a ? Math.round(a.right - w) : innerWidth - w - 12; left = Math.max(8, Math.min(innerWidth - w - 8, left));
+  p.style.width = w + "px"; p.style.left = left + "px"; p.style.right = "";
+  if(a && innerHeight - a.bottom < 340 && a.top > innerHeight - a.bottom){ p.style.top = ""; p.style.bottom = Math.round(innerHeight - a.top + 6) + "px"; p.style.maxHeight = Math.max(240, Math.round(a.top - 14)) + "px"; }      // a button low on the screen: the panel opens above it
+  else { p.style.bottom = ""; p.style.top = top + "px"; p.style.maxHeight = Math.max(240, innerHeight - top - 10) + "px"; } }
+function qxPaint(keep){ const p = document.getElementById("qxPop"); if(!p || p.hidden) return; const B = p.querySelector(".qxBody"), st = B ? B.scrollTop : 0, f = document.activeElement, fq = f && f.id === "qxQ", pos = fq ? f.selectionStart : 0;
+  QX.map = null; p.innerHTML = qxHtml(); const B2 = p.querySelector(".qxBody"); if(B2 && keep) B2.scrollTop = st;
+  if(fq){ const q = document.getElementById("qxQ"); if(q){ q.focus(); try{ q.setSelectionRange(pos, pos); }catch(e){} } } }
+function qxOpen(anchor){ if(window.__pane) return; try{ if(SW.open) swClose(); }catch(e){} const p = qxEl(); QX.anchor = anchor || null; QX.q = ""; QX.qs = true; p.hidden = false; qxPaint(false); qxPlace();
+  requestAnimationFrame(() => p.classList.add("in")); setTimeout(() => { try{ if(!qxPh()) document.getElementById("qxQ").focus({preventScroll:true}); else p.focus({preventScroll:true}); }catch(e){} }, 30); }
+function qxClose(){ const p = document.getElementById("qxPop"); if(!p || p.hidden) return; QX.qs = false; p.classList.remove("in"); p.hidden = true; const sc = document.getElementById("qxScrim"); if(sc) sc.hidden = true; QX.q = ""; }
+function qxToggle(anchor){ if(QX.qs) qxClose(); else qxOpen(anchor); }
+function qxTab(key){                                                       // a right-panel tab, opened
+  const b = [...document.querySelectorAll("#tabs > button")].find(x => (x.dataset.tab || x.id) === key); if(!b) return false;
+  if(b.hidden) return false;
+  try{ if(VEL.on && VEL.w){ const cx = VEL.w.context(); if(!b.classList.contains("on")) b.click(); if(cx.panels.openId() !== "chartpro.panel"){ cx.togglePanel("chartpro.panel", true); store.set("velpanel", true); } setTimeout(() => { try{ cx.sidebar.refresh(); draw(); }catch(e){} }, 30); return true; } }catch(e){}
+  try{ if(document.body.classList.contains("sidemin")) sideMin(false); }catch(e){} if(!b.classList.contains("on")) b.click(); return true; }
+function qxSet(key, v){
+  if(key.startsWith("L:")){ owcSet(key.slice(2), !!v); try{ renderOwall(); }catch(e){} return; }
+  const m = qxMap()[key]; if(!m) return; const it = m.it;
+  try{ if(it.t === "toggle") it.set(!!v); else if(it.t === "select") it.set(v); else if(it.t === "button") it.run(); }catch(e){ try{ toast("That setting could not be changed: " + (e.message || e)); }catch(x){} }
+}
+function qxBind(p){
+  p.addEventListener("input", e => { if(e.target && e.target.id === "qxQ"){ QX.q = e.target.value; qxPaint(false); } });
+  p.addEventListener("change", e => { const t = e.target, k = t && t.dataset ? t.dataset.qxk : ""; if(!k) return; qxSet(k, t.type === "checkbox" ? t.checked : t.value); setTimeout(() => qxPaint(true), 60); });
+  p.addEventListener("click", e => { const b = e.target.closest ? e.target.closest("button") : null; if(!b) return;
+    if(b.dataset.qxk){ const k = b.dataset.qxk; if(b.dataset.v != null) qxSet(k, b.dataset.v); else { qxSet(k); qxClose(); return; } setTimeout(() => qxPaint(true), 60); return; }
+    const a = b.dataset.qxa; if(!a) return;
+    if(a === "close"){ qxClose(); return; }
+    if(a === "all"){ const q = QX.q; qxClose(); try{ swOpen(); }catch(x){} if(q) setTimeout(() => { const i = document.getElementById("swq") || document.getElementById("u8SdQ"); if(i){ i.value = q; i.dispatchEvent(new Event("input", {bubbles:true})); } }, 350); return; }
+    if(a === "go"){ qxClose(); try{ swOpen(b.dataset.g); }catch(x){} return; }
+    if(a.startsWith("tab:")){ qxClose(); if(!qxTab(a.slice(4))) try{ toast("That panel is switched off (Settings › Options or News, AI and alerts)."); }catch(x){} return; }
+    if(a.startsWith("hub:")){ qxClose(); try{ hubOpen(a.slice(4)); }catch(x){} return; }
+    if(a.startsWith("run:")){ qxClose(); qxSet(a.slice(4)); return; } });
+  p.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); qxClose(); } });
+}
+(function(){
+  if(window.__pane) return;
+  try{ const o = swToggle; swToggle = function(){ if(QX.qs){ qxClose(); return; } try{ if(SW.open){ swClose(); return; } }catch(e){} const a = document.querySelector("[data-u8b='set']") || document.getElementById("setBtn2") || document.getElementById("setBtn"); qxOpen(a && a.getBoundingClientRect().width ? a : null); }; }catch(e){}
+  for(const id of ["setBtn", "setBtn2"]){ const b = document.getElementById(id); if(b){ b.onclick = e => { try{ e.preventDefault(); }catch(x){} qxToggle(b); }; b.title = "Quick settings (Alt+S)"; } }
+  document.addEventListener("click", e => { const b = e.target && e.target.closest ? e.target.closest("[data-u8b='set'],.vela-mb-settings,.vela-bb-settings") : null; if(!b) return; e.preventDefault(); e.stopPropagation(); qxToggle(b); }, true);      // the top bar's ⚙, the bottom bar's ⚙ and the phone bar's ⚙
+  document.addEventListener("pointerdown", e => { if(!QX.qs) return; const p = document.getElementById("qxPop"); if(!p || p.contains(e.target)) return; if(QX.anchor && QX.anchor.contains && QX.anchor.contains(e.target)) return; if(e.target.closest && e.target.closest("[data-u8b='set'],.vela-mb-settings,.vela-bb-settings,#setBtn,#setBtn2")) return; qxClose(); }, true);
+  addEventListener("keydown", e => { if(!QX.qs) return; if(e.key === "Escape" || (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyS")){ e.preventDefault(); e.stopPropagation(); qxClose(); } }, true);      // first, before the chart library's own keys
+  addEventListener("resize", () => { try{ qxPlace(); }catch(e){} });
+  try{ const t = setInterval(() => { const b = document.querySelector("[data-u8b='set']"); if(b){ b.title = "Quick settings (Alt+S)"; b.setAttribute("aria-label", "Quick settings"); } if(Date.now() - QX.t0 > 60e3) clearInterval(t); }, 2000); QX.t0 = Date.now(); }catch(e){}
+})();
+
+/* ── 3. the premium filter: off the chart, at the top of the Option OI flow panel ── */
+function qxPfHtml(){
+  if(typeof OPF === "undefined" || typeof OPF_M === "undefined") return "";
+  const key = typeof opfChartKey === "function" ? opfChartKey() : "", cur = typeof CUR === "function" ? CUR() : "₹", I = S.an && S.an.pf;
+  let h = "<div class='qxPf'><label><span>Premium filter</span><select data-opfsel='1' aria-label='Premium filter'>" + OPF_M.map(x => "<option value='" + x[0] + "'" + (x[0] === OPF.m ? " selected" : "") + ">" + escH(x[1]) + "</option>").join("") + "</select></label>";
+  if(OPF.m === "fix") h += "<label class='qxPfX'><span>Lowest premium</span><input data-opfin='1' data-opfkey='" + escH(key) + "' type='number' inputmode='decimal' min='0' step='any' placeholder='" + escH(cur) + "' aria-label='Lowest premium to keep' value='" + (+OPF.fix[key] > 0 ? +OPF.fix[key] : "") + "'></label>";
+  if(OPF.m === "fix" && !(typeof opfOn === "function" && opfOn(key))) h += "<small>Type the lowest premium to keep. Until then every strike counts.</small>";
+  else if(I && I.n) h += "<small><b>" + (I.n.c + I.n.p) + " hidden</b>: " + I.n.c + " calls and " + I.n.p + " puts under " + escH(typeof opfMoney === "function" ? opfMoney(I.min, I.cur) : String(I.min)) + ". The walls, profile and this flow leave them out.</small>";
+  else if(OPF.m === "off") h += "<small>Every strike counts. Pick a limit to leave out options whose premium is too small to matter.</small>";
+  return h + "</div>";
+}
+(function(){
+  if(window.__pane) return;
+  try{ opfChip = function(c){ try{ if(c && c.canvas) OPF_REC.delete(c.canvas); }catch(e){} try{ for(const b of document.querySelectorAll(".opfChipB")) b.remove(); }catch(e){} }; }catch(e){}
+  try{ for(const b of document.querySelectorAll(".opfChipB")) b.remove(); OPF_REC.clear(); opfPopClose(); }catch(e){}
+  try{ const o = oifHtml; oifHtml = function(el){ let h = o.apply(this, arguments); try{ const i = h.indexOf("<div class='oifSt'>"); if(i > 0) h = h.slice(0, i) + qxPfHtml() + h.slice(i); }catch(e){} return h; }; }catch(e){}
+  try{ const o = oifPaint; oifPaint = function(){ const el = $("liqp"), f = document.activeElement; if(el && f && el.contains(f) && f.tagName === "INPUT") return; return o.apply(this, arguments); }; }catch(e){}
+  try{ const o = opfSet; opfSet = function(){ const r = o.apply(this, arguments); try{ const f = document.activeElement, el = $("liqp"); if(f && el && el.contains(f) && f.tagName === "SELECT") f.blur(); OIF.last = ""; setTimeout(() => { try{ oifPaint(); }catch(x){} }, 0); }catch(e){} return r; }; }catch(e){}
+  try{ const o = opfSetFix; opfSetFix = function(){ const r = o.apply(this, arguments); try{ OIF.last = ""; setTimeout(() => { try{ oifPaint(); }catch(x){} }, 0); }catch(e){} return r; }; }catch(e){}
+  document.addEventListener("keydown", e => { const t = e.target; if(e.key === "Enter" && t && t.matches && t.matches("#liqp input[data-opfin]")){ e.preventDefault(); try{ t.blur(); }catch(x){} } });
+  document.addEventListener("focusout", e => { const t = e.target; if(t && t.matches && t.matches("#liqp input[data-opfin]")) setTimeout(() => { try{ OIF.last = ""; oifPaint(); }catch(x){} }, 0); });
+})();
+
+/* ── 4. panels ── */
+const QX_OWL = [["prof", "Profile"], ["pain", "Max pain"], ["gex", "Gamma"], ["move", "Expected move"], ["squeeze", "Squeeze"]];
+const QX_TABS = ["owall", "liqp", "oip", "brp", "aiTab", "alp", "wlp", "book", "tape", "bigo", "lsp", "tg", "econ", "ntTab", "proKey", "pmKey", "hubTab"];
+function qxTabOrder(){ const T = document.getElementById("tabs"); if(!T) return; const B = [...T.children].filter(x => x.tagName === "BUTTON"), key = b => b.dataset.tab || b.id || "";
+  const rank = b => { const i = QX_TABS.indexOf(key(b)); return i < 0 ? 900 + B.indexOf(b) : i; }; const S2 = B.slice().sort((a, b) => rank(a) - rank(b));
+  if(S2.some((b, i) => b !== B[i])) for(const b of S2) T.appendChild(b); }
+function qxTabBtn(k){ return [...document.querySelectorAll("#tabs > button")].find(x => (x.dataset.tab || x.id) === k) || null; }
+function qxTabsTick(){
+  const india = typeof isDh === "function" && isDh(), lq = qxTabBtn("liqp"), oc = qxTabBtn("oip"); let ch = false;
+  if(lq){ const early = typeof velWant === "function" && velWant() && !(typeof VEL !== "undefined" && VEL.reg), t = early ? "OI flow · Liquidations" : india ? "Option OI flow" : "Liquidations";      // the chart library names its sidebar button once, when it starts: one name for both
+    if(lq.textContent !== t){ lq.textContent = t; lq.title = t; ch = true; } }
+  if(oc){ if(india && !oc.hidden){ oc.hidden = true; oc.dataset.qxHid = "1"; ch = true; if(oc.classList.contains("on") && lq && !lq.hidden) lq.click(); }
+    else if(!india && oc.dataset.qxHid){ oc.hidden = false; delete oc.dataset.qxHid; ch = true; } }
+  if(ch){ try{ if(VEL.on && VEL.w) VEL.w.context().sidebar.refresh(); }catch(e){} try{ velPanelTitle(); }catch(e){} }
+}
+(function(){
+  if(window.__pane) return;
+  try{ qxTabOrder(); }catch(e){}
+  try{ qxTabsTick(); }catch(e){}
+  try{ const o = applySide; applySide = function(){ const r = o.apply(this, arguments); try{ qxTabsTick(); }catch(e){} return r; }; }catch(e){}      // the panel's own pass shows every tab that is switched on: the OI change tab is folded again at once
+  try{ const o = velRegister; velRegister = function(){ try{ qxTabOrder(); }catch(e){} return o.apply(this, arguments); }; }catch(e){}
+  setInterval(() => { try{ qxTabsTick(); }catch(e){} }, 1000);
+  /* OI flow: 8 h, 12 h and 24 h too (your Mac keeps 27 hours) */
+  try{ if(!OIF_W.some(x => x[0] === "24h")){ const at = OIF_W.findIndex(x => x[0] === "day"); OIF_W.splice(at < 0 ? OIF_W.length : at, 0, ["8h", "8h"], ["12h", "12h"], ["24h", "24h"]); } }catch(e){}
+  /* the Walls panel: the option levels switch on and off right there */
+  try{ owcBar = function(){ const chip = k => "<button type='button' data-owc='" + k[0] + "' class='" + (S.show[k[0]] ? "on" : "") + "' title='" + (S.show[k[0]] ? "Shown on the chart. Tap to hide." : "Hidden on the chart. Tap to show.") + "'>" + k[1] + (S.show[k[0]] ? " ✓" : " · off") + "</button>";
+      const W = OWC_KEYS.filter(k => document.getElementById("mLay_" + k[0])), L = QX_OWL.filter(k => document.getElementById("mLay_" + k[0]));
+      return "<div class='owcOn'><span>On the chart</span>" + W.map(chip).join("") + (L.length ? "<i class='qxBr'></i><span>Levels</span>" + L.map(chip).join("") : "") + "</div>"; }; }catch(e){}
+  /* the search bar: the seven groups and Quick settings */
+  try{ const o = lxCmdItems; lxCmdItems = function(){ const L = o.apply(this, arguments); try{
+      const old = new Set(["Appearance", "Chart", "Top bar", "Layers and panels", "Option levels", "Patterns", "Liquidations", "Time", "Screen and power", "Sounds and alerts", "Data and connections", "Keyboard", "Diagnostics", "Backup and reset", "Data keys", "Auto tools", "AI"]);
+      for(let i = L.length - 1; i >= 0; i--){ const x = L[i]; if(x && x.g === "Settings" && /^Settings: /.test(x.t) && old.has(x.t.slice(10))) L.splice(i, 1); }
+      L.push({g:"Settings", ic:"⚡", t:"Quick settings", run:() => { try{ qxOpen(null); }catch(e){} }, k:"quick settings walls levels news ai alerts theme settings", hint:"Alt+S"});
+      for(const g of QX_G) L.push({g:"Settings", ic:g.icon, t:"Settings: " + g.name, run:() => { try{ swOpen(g.id); }catch(e){} }, k:("settings " + g.name + " " + g.d).toLowerCase(), hint:""}); }catch(e){} return L; }; }catch(e){}
+})();
+
+/* ── the look ── */
+(function(){
+  try{ const st = document.createElement("style"); st.id = "qxCss"; st.textContent =
+    ".opfChipB{display:none!important}" +
+    "#setBox .qxFold{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;width:100%;margin:12px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--fg);font:inherit;text-align:left;cursor:pointer}" +
+    "#setBox .qxFold .t{font-size:13px} #setBox .qxFold .t i{font-style:normal;color:var(--dim);font-weight:600;font-size:11.5px;margin-left:4px} #setBox .qxFold small{grid-column:1;color:var(--dim);font-size:11.5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
+    "#setBox .qxFold .ch{grid-column:2;grid-row:1/span 2;color:var(--dim);transition:transform .18s} #setBox .qxFold.on .ch{transform:rotate(180deg)} #setBox .qxFold:hover{border-color:var(--accent,#2962ff)}" +
+    "html #setBox .swmain > [data-qxin][hidden],html.u8sd .vela-dialog--settings #setBox .swmain > [data-qxin][hidden],html.u8sd .vela-dialog--settings #setBox .swmain > .swr[data-qxin][hidden]{display:none!important}" +
+    ".vela-sd-rail .qxEng{display:grid;grid-template-columns:1fr auto;width:calc(100% - 8px);margin:10px 4px 2px;padding:8px 10px;border:0;border-top:1px solid var(--line,rgba(127,127,127,.25));border-radius:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;opacity:.85}" +
+    ".vela-sd-rail .qxEng span:first-child{font-weight:600;font-size:12.5px} .vela-sd-rail .qxEng small{grid-column:1;font-size:11px;opacity:.7} .vela-sd-rail .qxEng .ch{grid-column:2;grid-row:1/span 2;align-self:center;transition:transform .18s}" +
+    ".vela-sd-rail.qxEngOpen .qxEng .ch{transform:rotate(180deg)} .vela-sd-rail:not(.qxEngOpen) .qxEngT{display:none!important}" +
+    "#u8Sdh .qxEngG h3 small{font-weight:400;opacity:.65;margin-left:6px;font-size:12px} #u8Sdh .qxEngL{display:flex;flex-wrap:wrap;gap:6px} #u8Sdh .qxEngL button{font:inherit;font-size:12.5px;padding:6px 12px;border:1px solid var(--line,rgba(127,127,127,.3));border-radius:999px;background:transparent;color:inherit;cursor:pointer}" +
+    "#u8Sdh .qxEngL button:hover{border-color:var(--accent,#2962ff)}" +
+    "#qxPop{position:fixed;z-index:2147482000;display:flex;flex-direction:column;background:var(--panel,#fff);color:var(--fg);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.28);font-size:13px;overflow:hidden;opacity:0;transform:translateY(-4px);transition:opacity .14s,transform .14s;outline:none}" +
+    "#qxPop.in{opacity:1;transform:none} #qxPop.ph{border-radius:16px 16px 0 0;transform:translateY(16px);padding-bottom:env(safe-area-inset-bottom)} #qxPop.ph.in{transform:none}" +
+    "#qxScrim{position:fixed;inset:0;z-index:2147481999;background:rgba(0,0,0,.32)}" +
+    "#qxPop .qxTop{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 6px} #qxPop .qxTop b{font-size:14.5px} #qxPop .qxX{border:0;background:transparent;color:var(--dim);font-size:15px;cursor:pointer;padding:4px 6px;border-radius:6px}" +
+    "#qxPop .qxSearch{padding:0 12px 8px} #qxPop .qxSearch input{width:100%;box-sizing:border-box;height:32px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);padding:0 10px;font:inherit}" +
+    "#qxPop .qxBody{overflow:auto;padding:0 12px 6px;flex:1 1 auto;overscroll-behavior:contain}" +
+    "#qxPop .qxS{padding:4px 0 8px;border-bottom:1px solid var(--line)} #qxPop .qxS:last-child{border-bottom:0} #qxPop h4{margin:8px 0 4px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}" +
+    "#qxPop .qxR{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px} #qxPop .qxL{flex:1 1 auto;min-width:0;line-height:1.3} #qxPop .qxL small{display:block;color:var(--dim);font-size:11px}" +
+    "#qxPop .qxC{flex:0 0 auto;display:flex;align-items:center} #qxPop .qxC select{max-width:170px;height:28px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--fg);font:inherit;font-size:12.5px;padding:0 6px}" +
+    "#qxPop .qxSeg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden} #qxPop .qxSeg button{border:0;background:transparent;color:var(--dim);font:inherit;font-size:12px;padding:5px 9px;cursor:pointer} #qxPop .qxSeg button.on{background:var(--accent,#2962ff);color:#fff}" +
+    "#qxPop .qxSw{position:relative;display:inline-block;width:36px;height:20px;cursor:pointer} #qxPop .qxSw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer} #qxPop .qxSw i{position:absolute;inset:0;border-radius:20px;background:var(--line);transition:background .15s;pointer-events:none}" +
+    "#qxPop .qxSw i::after{content:'';position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s} #qxPop .qxSw input:checked + i{background:var(--accent,#2962ff)} #qxPop .qxSw input:checked + i::after{transform:translateX(16px)}" +
+    "#qxPop .qxSw input:focus-visible + i{outline:2px solid var(--accent,#2962ff);outline-offset:2px}" +
+    "#qxPop .qxBs{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0 2px} #qxPop .qxBs button,#qxPop .qxB{border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:999px;font:inherit;font-size:12px;padding:5px 11px;cursor:pointer} #qxPop .qxBs button:hover,#qxPop .qxB:hover{border-color:var(--accent,#2962ff)}" +
+    "#qxPop .qxN{color:var(--dim);padding:10px 0;font-size:12.5px}" +
+    "#qxPop .qxFoot{display:flex;align-items:center;justify-content:space-between;padding:8px 12px 10px;border-top:1px solid var(--line)} #qxPop .qxFoot span{color:var(--dim);font-size:11px} #qxPop .qxAll{border:0;background:var(--accent,#2962ff);color:#fff;border-radius:8px;font:inherit;font-weight:600;padding:7px 14px;cursor:pointer}" +
+    "@media (pointer:coarse){ #qxPop .qxR{min-height:44px} #qxPop .qxSearch input{height:40px;font-size:15px} #qxPop .qxC select{height:36px;font-size:14px} #qxPop .qxSeg button{padding:8px 12px;font-size:13px} #qxPop .qxBs button{padding:8px 13px;font-size:13px} #qxPop .qxSw{width:44px;height:26px} #qxPop .qxSw i::after{width:22px;height:22px} #qxPop .qxSw input:checked + i::after{transform:translateX(18px)} }" +
+    ".owcOn .qxBr{flex-basis:100%;height:0} " +
+    "#liqp .qxPf{display:grid;gap:4px;margin:6px 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px} #liqp .qxPf label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim)}" +
+    "#liqp .qxPf select,#liqp .qxPf input{height:28px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--fg);font:inherit;font-size:12.5px;padding:0 6px;max-width:62%} #liqp .qxPf input{width:110px} #liqp .qxPf small{color:var(--dim);font-size:11.5px;line-height:1.4} #liqp .qxPf small b{color:var(--fg)}" +
+    "@media (pointer:coarse){ #liqp .qxPf select,#liqp .qxPf input{height:36px;font-size:14px} }";
+    document.head.appendChild(st); }catch(e){}
 })();
 
 /* the last line of the main script: the start-up guard knows the script ran to its end */
