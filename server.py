@@ -3215,6 +3215,17 @@ def _num(v):
     return int(f) if f == int(f) else f
 
 
+def _px(x):                                                    # .100: an option's premium from Dhan's chain: last traded, else the middle of a two-sided quote, else 0
+    try:
+        l = float(x.get("last_price") or 0)
+        if l > 0:
+            return round(l, 2)
+        b, a = float(x.get("top_bid_price") or 0), float(x.get("top_ask_price") or 0)
+        return round((a + b) / 2, 2) if a > 0 and b > 0 else 0
+    except (TypeError, ValueError, AttributeError):
+        return 0
+
+
 class OiRec:
     def __init__(self):
         self.lk = threading.Lock()
@@ -3481,10 +3492,17 @@ class OiRec:
                 except ValueError:
                     continue
                 ce, pe = (v or {}).get("ce") or {}, (v or {}).get("pe") or {}
-                rows.append((k, float(ce.get("oi") or 0), float(pe.get("oi") or 0)))
+                rows.append((k, float(ce.get("oi") or 0), float(pe.get("oi") or 0), _px(ce), _px(pe)))
             rows.sort()
-            if rows:
-                out[exp] = {"k": [_num(r[0]) for r in rows], "c": [round(r[1], 1) for r in rows], "p": [round(r[2], 1) for r in rows]}
+            if rows:                                          # .100: each strike's premium (last traded, else the middle of bid and ask) and the index price go with the open interest
+                out[exp] = {"k": [_num(r[0]) for r in rows], "c": [round(r[1], 1) for r in rows], "p": [round(r[2], 1) for r in rows],
+                            "cl": [r[3] for r in rows], "pl": [r[4] for r in rows]}
+                try:
+                    u = float((d or {}).get("last_price") or 0)
+                    if u > 0:
+                        out[exp]["u"] = round(u, 2)
+                except (TypeError, ValueError):
+                    pass
             time.sleep(OI_DHAN_GAP)
         try:
             m = self.iv_month(ivp)
@@ -3541,6 +3559,22 @@ class OiRec:
             if abs(best["t"] - want) > max(90000, ago * 0.35):
                 return {}
             return {"t": best["t"], "e": best["e"]}
+
+    def series(self, a, exp=""):
+        """.100: for the session chart: [time, call OI, put OI, index] of every snapshot kept, one expiry or all of them added up"""
+        with self.lk:
+            L = list(self.snaps.get(a) or [])
+        out = []
+        for x in L:
+            e = x.get("e") or {}
+            sel = [e[exp]] if exp and exp in e else ([] if exp else list(e.values()))
+            if not sel:
+                continue
+            c = sum(sum(v.get("c") or []) for v in sel)
+            p = sum(sum(v.get("p") or []) for v in sel)
+            u = next((v.get("u") for v in sel if v.get("u")), 0)
+            out.append([x["t"], round(c, 1), round(p, 1), u or 0])
+        return {"ok": True, "asset": a, "exp": exp, "s": out[-2000:]}
 
     def status(self):
         with self.lk:
@@ -20507,6 +20541,13 @@ class H(http.server.SimpleHTTPRequestHandler):
             if not oirec or a not in oirec.snaps or ago < 30000 or ago > 26 * 3600e3:
                 return self.send_json({})
             return self.send_json(oirec.get(a, ago))
+        if path == "/rec/oi/series":                                   # .100: the session's call and put open interest, for the OI flow chart
+            a, exp = g("asset").upper(), g("exp")
+            if exp and not re.match(r"^\d{4}-\d\d-\d\d$", exp):
+                return self.send_json({"error": "bad expiry"}, 400)
+            if not oirec or a not in oirec.snaps:
+                return self.send_json({"ok": False, "s": []})
+            return self.send_json(oirec.series(a, exp))
         if path == "/rec/book":
             if books is None:
                 return self.send_json({"error": "far order book memory is off"}, 404)
