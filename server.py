@@ -3022,6 +3022,47 @@ class Store:
 
 
 pstore = Store()
+
+# ── start reports (.102): a page that did not start well (an error, a start that never finished, safe mode) sends its start report here.
+#    Steps, errors, browser and screen size only, nothing personal; the last 300 are kept in data/bootlog.jsonl so a start problem can be read on the Mac.
+BOOTLOG_FILE = os.path.join(DATA, "bootlog.jsonl")
+BOOTLOG_KEEP = 300
+_bootlog_lock = threading.Lock()
+_bootlog_seen = {}
+def bootlog_add(ip, o, via):
+    now = time.time()
+    with _bootlog_lock:
+        h = [t for t in _bootlog_seen.get(ip, []) if now - t < 3600]
+        if h and now - h[-1] < 3 or len(h) >= 60:
+            _bootlog_seen[ip] = h
+            return False
+        h.append(now)
+        _bootlog_seen[ip] = h
+        keep = {"t": int(now), "via": via}
+        for k in ("ver", "kind", "why", "err", "eng", "safe", "ua", "screen", "secs", "role", "prevSteps", "prevErr", "steps", "errs", "fails"):
+            v = o.get(k)
+            if v is None or isinstance(v, bool) or isinstance(v, (int, float)):
+                keep[k] = v
+            elif isinstance(v, str):
+                keep[k] = v[:600]
+            elif isinstance(v, list):
+                keep[k] = [str(x)[:300] for x in v[:30]]
+        line = json.dumps(keep, ensure_ascii=False)[:6000]
+        try:
+            os.makedirs(DATA, exist_ok=True)
+            old = []
+            if os.path.exists(BOOTLOG_FILE):
+                with open(BOOTLOG_FILE, encoding="utf-8", errors="replace") as f:
+                    old = f.read().splitlines()
+            old.append(line)
+            old = old[-BOOTLOG_KEEP:]
+            tmp = BOOTLOG_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write("\n".join(old) + "\n")
+            os.replace(tmp, BOOTLOG_FILE)
+        except Exception:
+            return False
+    return True
 gstore = Store("store_guest.json")      # the guest login of the locked page has its own copy: its secret is derived from the guest password, so it never opens the owner's profile (and the other way round)
 
 
@@ -20107,6 +20148,25 @@ class H(http.server.SimpleHTTPRequestHandler):
             pass
         threading.Timer(0.8, restart_now).start()
 
+    def bootlog_post(self):
+        """/rec/bootlog: a start report from a page that did not start well (.102). Same-site JSON only, small, at most one every 3 seconds and 60 an hour per address."""
+        if (self.headers.get("Sec-Fetch-Site") or "same-origin") not in ("same-origin", "none", "same-site"):
+            return self.send_json({"error": "cross-site request"}, 403)
+        if "application/json" not in (self.headers.get("Content-Type") or "") and "text/plain" not in (self.headers.get("Content-Type") or ""):
+            return self.send_json({"error": "send JSON"}, 415)
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0 or n > 12000:
+            return self.send_json({"error": "bad body"}, 400)
+        try:
+            o = json.loads(self.rfile.read(n).decode("utf-8"))
+            if not isinstance(o, dict):
+                raise ValueError
+        except Exception:
+            return self.send_json({"error": "bad JSON"}, 400)
+        ip = (self.client_address[0] if self.client_address else "") or "?"
+        via = "funnel" if self.via_funnel() else "local"
+        return self.send_json({"ok": bool(bootlog_add(ip, o, via))})
+
     def notify_post(self):
         """/rec/notify: set up and drive the Telegram notifier. The bot token is handed over once and never returned. Same sign-in rules as the other buttons that act on this Mac."""
         if (self.headers.get("Sec-Fetch-Site") or "same-origin") not in ("same-origin", "none", "same-site"):
@@ -20369,6 +20429,14 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_json(nifty.get(g("s")))
         if path == "/rec/usq":
             return self.send_json(usq.get(g("idx")))
+        if path == "/rec/bootlog/ping":      # .102: tells the update file that this server keeps start reports (the count only, never their text)
+            n = 0
+            try:
+                with open(BOOTLOG_FILE, encoding="utf-8", errors="replace") as f:
+                    n = sum(1 for _ in f)
+            except Exception:
+                pass
+            return self.send_json({"ok": True, "bootlog": True, "n": n})
         if path == "/rec/upd/status":
             info = gate.load()
             st = upd_state()
@@ -20777,6 +20845,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                 return self.ai_post()
             if self.path.split("?")[0] == "/rec/notify":
                 return self.notify_post()
+            if self.path.split("?")[0] == "/rec/bootlog":
+                return self.bootlog_post()
             if self.path.split("?")[0] == "/rec/restart":
                 return self.restart_post()
             if self.path.split("?")[0] == "/rec/newsai":
