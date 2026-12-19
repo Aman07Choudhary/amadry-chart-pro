@@ -17,8 +17,28 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.104", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.105", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
+  /* .105: a browser extension (seen in Safari) can put its own wrapper around the page's append (and kin), and that wrapper takes every added item for an element.
+     Added text (Vela's market search adds the words "Navigate", "Open chart"...) then stopped it with "undefined is not an object (evaluating
+     'element.nodeName.toLowerCase')", so the Vela chart could not be made at all. The page now puts a small wrapper of its own in front: text becomes a text node
+     first, which is exactly what the browser itself does with text there, so the extension's wrapper only ever sees nodes. It is checked again right before the
+     chart is made and every few seconds, in case a wrapper is put around it later. The page tools found wrapped by something outside go into the start report. */
+  var SAFE = [];
+  function wrappedTools(){ var out = [], ts = Function.prototype.toString, L = [[W.Element, "append prepend before after replaceWith replaceChildren setAttribute attachShadow"], [W.Node, "appendChild insertBefore removeChild replaceChild"], [W.EventTarget, "addEventListener removeEventListener"], [W.Document, "createElement createElementNS"], [W.HTMLCanvasElement, "getContext toDataURL"], [W.CanvasRenderingContext2D, "getImageData measureText fillText"]];
+    try{ for(var i = 0; i < L.length; i++){ var C = L[i][0], ks = L[i][1].split(" "); if(!C || !C.prototype) continue; for(var j = 0; j < ks.length; j++){ var f = C.prototype[ks[j]], s = ""; if(typeof f !== "function") continue; try{ s = ts.call(f); }catch(e){ s = "?"; } if(s.indexOf("[native code]") < 0 || s.indexOf(ks[j]) < 0) out.push(ks[j]); } }
+      var g = ["setTimeout", "setInterval", "fetch", "requestAnimationFrame"]; for(var k = 0; k < g.length; k++){ var f2 = W[g[k]], s2 = ""; if(typeof f2 !== "function") continue; try{ s2 = ts.call(f2); }catch(e){ s2 = "?"; } if(s2.indexOf("[native code]") < 0 || s2.indexOf(g[k]) < 0) out.push(g[k]); } }catch(e){}
+    return out; }
+  W.__domWrapped = wrappedTools();
+  function shim1(P, k){ try{ var cur = P && P[k]; if(typeof cur !== "function" || SAFE.indexOf(cur) >= 0) return 0;
+      var f = function(){ var n = arguments.length, a = new Array(n), d = this && this.nodeType === 9 ? this : (this && this.ownerDocument) || D;
+        for(var i = 0; i < n; i++){ var x = arguments[i]; a[i] = x !== null && typeof x === "object" && typeof x.nodeType === "number" ? x : d.createTextNode(String(x)); }
+        return cur.apply(this, a); };
+      SAFE.push(f); try{ Object.defineProperty(f, "name", {value:k}); }catch(e){}
+      Object.defineProperty(P, k, {value:f, writable:true, configurable:true, enumerable:true}); return 1; }catch(e){ return 0; } }
+  function domShim(){ var n = 0; try{ var L = [[W.Element, "append prepend before after replaceWith replaceChildren"], [W.CharacterData, "before after replaceWith"], [W.DocumentType, "before after replaceWith"], [W.Document, "append prepend replaceChildren"], [W.DocumentFragment, "append prepend replaceChildren"]];
+      for(var i = 0; i < L.length; i++){ var C = L[i][0], ks = L[i][1].split(" "); if(!C || !C.prototype) continue; for(var j = 0; j < ks.length; j++) n += shim1(C.prototype, ks[j]); } }catch(e){} return n; }
+  W.__domShim = domShim; domShim(); try{ setInterval(domShim, 4000); }catch(e){}
   /* A guest login keeps everything under its own prefix, and the page starts doing that only further down: the start record began under one name and was finished under another,
      so every later start of a guest looked like one that had failed (safe mode, Original chart). The record now uses the guest's own name from the first line on. */
   var SP = W.Storage && W.Storage.prototype, G0 = SP && SP.getItem, S0 = SP && SP.setItem, R0 = SP && SP.removeItem, PX = W.__role === "guest" ? "g_" : "";
@@ -25747,7 +25767,7 @@ function velErrText(e){ try{ const m = e && e.message ? String(e.message) : Stri
 function velSoft(k, f){ try{ return f(); }catch(e){ try{ if(VEL.soft.length < 8) VEL.soft.push(k + ": " + velErrText(e)); }catch(x){} try{ console.warn("Vela " + k, e); }catch(x){} } }      // a step the chart can do without: noted, never a stop
 function velEnv(){ let n = 0, ch = 0, tz = ""; try{ n = localStorage.length; for(let i = 0; i < n; i++){ const k = localStorage.key(i) || ""; ch += k.length + String(localStorage.getItem(k) || "").length; } }catch(e){}
   try{ tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; }catch(e){}
-  return "env: time zone " + tz + " · 12-hour clock " + (H12 ? "on" : "off") + " · Pine used " + (store.get("tvp_used", false) ? "yes" : "no") + " · storage " + n + " keys, " + ch + " characters · Vela " + VEL_V; }
+  return "env: time zone " + tz + " · 12-hour clock " + (H12 ? "on" : "off") + " · Pine used " + (store.get("tvp_used", false) ? "yes" : "no") + " · storage " + n + " keys, " + ch + " characters · Vela " + VEL_V + " · page tools wrapped from outside: " + ((window.__domWrapped || []).join(", ") || "none"); }
 function velDiag(){ try{ return "start try " + (VEL.mode || "none") + (VEL.fails && VEL.fails.length ? "; stopped: " + VEL.fails.map(f => "try " + f.n + " while " + (VEL_STEP[f.step] || f.step) + ": " + f.err).join("; ") : "") + (VEL.soft && VEL.soft.length ? "; smaller errors: " + VEL.soft.join("; ") : ""); }catch(e){ return ""; } }
 window.__velDiag = velDiag;
 function velReport(kind){ try{ if(!window.__bootReport) return; const L = [], fs = VEL.fails || [], f0 = fs[0];
@@ -25764,7 +25784,7 @@ function velFailBox(){
   c.style.opacity = "1"; c.style.pointerEvents = "auto"; c.textContent = "";
   const f0 = (VEL.fails || [])[0] || {}, ext = (window.__bootForeign || []).length > 0, d = document.createElement("div"); d.className = "velFail"; d.setAttribute("role", "alert");
   d.innerHTML = "<b>The Vela chart could not start</b><p>" + escH(f0.err || "No reason was given.") + " (while " + escH(VEL_STEP[f0.step] || f0.step || "starting") + ").</p><p>It was tried three times, the last time with a new layout (your saved one is kept). The details went to your Mac, so it can be fixed.</p>"
-    + (ext ? "<p>A browser extension also put a script into this page. If this stays, turn the extensions off for this site (in Safari: Safari › Settings › Extensions) and try again.</p>" : "")
+    + (ext || (window.__domWrapped || []).length ? "<p>A browser extension also put a script into this page" + ((window.__domWrapped || []).length ? " and changed some of the page's own tools (" + escH(window.__domWrapped.slice(0, 6).join(", ")) + ")" : "") + ". If this stays, turn the extensions off for this site (in Safari: Safari › Settings › Extensions) and try again.</p>" : "")
     + "<div class='r'><button type='button' class='p' data-vf='again'>Try again</button><button type='button' data-vf='copy'>Copy details</button></div>";
   c.appendChild(d);
   d.addEventListener("click", e => { const b = e.target && e.target.closest && e.target.closest("[data-vf]"); if(!b) return;
@@ -25799,6 +25819,7 @@ async function velStartOnce(m){                            // .104: one try at m
     document.body.classList.remove("pv"); VEL.hc = H12 ? "h12" : "h23";
     window.__velaFibDefault = store.get("fibdef", "classic");
     VEL.pineAtStart = !!(m.pine && window.VelaPinets);
+    try{ window.__domShim && window.__domShim(); }catch(e){}      // .105: the page's own wrapper in front of anything put around append and kin since the start
     VEL.step = "chart"; VEL.w = new V.VelaWorkspace(el, {layout:"1", hourCycle:VEL.hc, engines:VEL.pineAtStart ? {pine:() => new window.VelaPinets.PineEngine()} : {}, symbol:velStartSym(), timeframe:velTf(), live:true, bars:velBars0(), theme:velTheme(), sidebar:{top:["panels", "|", "actions"], bottom:["objects", "dataWindow"]}, persist:m.persist ? "chartpro-vela" : false,
       providers:{binance:() => velBnSec(new V.BinanceProvider()), cp:() => VEL_CP, coinbase:() => new V.CoinbaseProvider(), hyperliquid:() => new V.HyperliquidProvider(), ...(typeof xchProviders === "function" ? xchProviders() : {})}});      /* .87: Bybit and OKX */
     VEL.step = "hooks"; VEL.thKey = JSON.stringify(velTheme());
@@ -26229,7 +26250,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.104";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.105";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -34871,13 +34892,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.104", "at": "2026-12-19T16:43:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.105", "at": "2026-12-19T16:58:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.104", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.105", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
