@@ -66,7 +66,7 @@ A different port: `PORT=9000 python3 server.py` (the start files read `PORT` too
 
 **The chart.** Drawn by [Vela](https://velacharts.dev), LuxAlgo's open-source charting library: several charts side by
 side, drawing tools, indicators, replay. Live crypto prices come from Binance, Bybit, OKX, Coinbase, Hyperliquid and
-Deribit with no account. An older built-in chart engine is kept as a fallback (Settings › Chart › Chart engine).
+Deribit with no account. Vela is the only chart engine, on computers and phones.
 
 **Settings that are quick to reach.** The ⚙ button (or Alt+S) opens *Quick settings*: the option walls and levels, news,
 AI and alerts, and the chart basics, with a search box that finds any setting and changes it right there. *All
