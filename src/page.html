@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.103", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.104", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* A guest login keeps everything under its own prefix, and the page starts doing that only further down: the start record began under one name and was finished under another,
      so every later start of a guest looked like one that had failed (safe mode, Original chart). The record now uses the guest's own name from the first line on. */
@@ -34,6 +34,9 @@
   if(!pane && failed){ if(t0 - (vf.t || 0) > 6*36e5) vf.n = 0; vf.n = (vf.n || 0) + 1; vf.t = t0; set("acp_vfail", vf); }
   if(safe) W.__safeBoot = safe;
   var eng = pane ? "classic" : "vela"; try{ if(!pane && get("doc_engine") !== "vela") set("doc_engine", "vela"); set("acp_eng102", null); }catch(e){}      /* .103: every browser on Vela, phones too; the hidden bot and data frames (never shown) keep their light drawing */
+  /* .104: until the Vela chart is up, a plain cover hides the page under it, so the old layout never shows, not even for the second it used to. The Vela start takes it away,
+     or puts on it what stopped the chart. */
+  try{ if(!pane && /^https?:/.test(location.protocol)){ var cv = D.createElement("div"); cv.id = "velCover"; cv.setAttribute("role", "status"); cv.style.cssText = "position:fixed;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;background:var(--bg,#0b0f1a);color:var(--dim,#8b93a7);font:500 13px/1.4 system-ui,-apple-system,sans-serif;transition:opacity .25s ease"; cv.textContent = "Starting the chart\u2026"; (D.body || D.documentElement).appendChild(cv); } }catch(e){}
   try{ if(eng === "vela" && !pane && !navigator.webdriver && /^https?:/.test(location.protocol)){ var pl = D.createElement("link"); pl.rel = "preload"; pl.as = "script"; pl.href = location.origin + "/vendor/vela-0.10.19.5.min.js?v=b2e77aca27"; (D.head || D.documentElement).appendChild(pl); } }catch(e){}      /* the Vela library starts downloading now, not when the big script gets to it */
   /* Did the browser throw the page away by itself last time? Phones do that when a page uses too much memory: the page then "refreshes" after some minutes.
      A small note is written every quarter of a minute; a page that ends without saying goodbye while it was on screen was closed by the browser. */
@@ -51,12 +54,15 @@
   function save(){ if(!pane) set(K, rec); }
   save();
   /* .102: a start that did not go well leaves its report on the Mac (data/bootlog.jsonl): steps, errors, browser, screen; nothing personal */
-  var sent = {};
-  function report(kind){ try{ if(pane || sent[kind] || !/^https?:/.test(location.protocol)) return; sent[kind] = 1;
-      var o = {ver:VER, kind:kind, why:rec.s[rec.s.length - 1], err:errs[0] || rec.e || "", errs:errs.slice(0, 6), eng:rec.eng, safe:!!safe, steps:rec.s.slice(), secs:Math.round((Date.now() - t0)/1000), ua:String(navigator.userAgent || "").slice(0, 300),
-        screen:(W.innerWidth || 0) + "x" + (W.innerHeight || 0) + "@" + (W.devicePixelRatio || 1), role:W.__role || "", fails:vf && vf.n || 0, outside:foreign.slice(0, 6), prevSteps:prev && prev.s ? prev.s.slice() : [], prevErr:prev && prev.e || ""};
-      var body = JSON.stringify(o);
-      if(W.fetch) W.fetch(location.origin + "/rec/bootlog", {method:"POST", headers:{"Content-Type":"application/json"}, body:body, keepalive:true, credentials:"same-origin"})["catch"](function(){});
+  var sent = {}, sentAt = 0;
+  function report(kind, x){ try{ if(pane || sent[kind] || !/^https?:/.test(location.protocol)) return; sent[kind] = 1; x = x || {};
+      var wait = Math.max(0, sentAt + 3500 - Date.now()); sentAt = Date.now() + wait;      /* .104: the Mac takes one report every 3 seconds from an address: a second one now waits its turn instead of being turned away */
+      setTimeout(function(){ try{      /* made when it leaves, so it holds everything seen until then */
+        var L0 = (x.errs || errs).slice(0, 24), list = [], tot = 0; for(var i = 0; i < foreign.length; i++) L0.push("outside: " + foreign[i]);      /* the Mac keeps only some fields, so the outside errors travel in the list of errors */
+        for(var k = 0; k < L0.length && list.length < 30; k++){ var s1 = String(L0[k]).slice(0, 280); if(tot + s1.length > 3600) break; tot += s1.length; list.push(s1); }
+        var o = {ver:VER, kind:kind, why:x.why || rec.s[rec.s.length - 1], err:String(x.err || errs[0] || rec.e || "").slice(0, 590), errs:list, eng:rec.eng, safe:!!safe, steps:rec.s.slice(), secs:Math.round((Date.now() - t0)/1000), ua:String(navigator.userAgent || "").slice(0, 300),
+          screen:(W.innerWidth || 0) + "x" + (W.innerHeight || 0) + "@" + (W.devicePixelRatio || 1), role:W.__role || "", fails:vf && vf.n || 0, prevSteps:prev && prev.s ? prev.s.slice() : [], prevErr:prev && prev.e || ""};
+        if(W.fetch) W.fetch(location.origin + "/rec/bootlog", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(o), keepalive:true, credentials:"same-origin"})["catch"](function(){}); }catch(e){} }, wait);
     }catch(e){} }
   W.__bootReport = report;
   if(failed && !pane) setTimeout(function(){ report("failed-start"); }, 4000);
@@ -71,14 +77,19 @@
   function onErr(m){ try{ m = String(m || "error").slice(0, 300); if(/ResizeObserver loop|^Script error\.?$/i.test(m)) return; if(errs.length < 6 && errs.indexOf(m) < 0) errs.push(m); if(!rec.e){ rec.e = m; save(); var kd = rec.ok ? "page-error" : "start-error"; setTimeout(function(){ try{ W.__bootReport && W.__bootReport(kd); }catch(x){} }, 600); } if(!rec.ok){ clearTimeout(tm); tm = setTimeout(show, 1500); } }catch(e){} }
   W.addEventListener("error", function(e){ try{ var t = e && e.target; if(t && t !== W && t.tagName){ if(t.tagName === "SCRIPT" && t.src){ var m0 = "a script could not be loaded: " + String(t.src).split("/").pop().split("?")[0]; if(own(t.src)) onErr(m0); else outside(m0 + " (" + where(t.src) + ")"); } return; }
       var f = e && e.filename || "", m1 = (e && e.message ? e.message : "error") + (e && e.lineno ? " (line " + e.lineno + ", column " + e.colno + (f ? ", " + where(f) : "") + ")" : "");
-      if(own(f)) onErr(m1); else outside(m1 + (f ? "" : " (no script named)")); }catch(x){} }, true);      /* .103: an error in a script that is not the site's own (a browser extension, a widget of another site) is noted, never a failed start */
+      var mt = String(e && e.message || ""), docF = !!f && f.split("#")[0].split("?")[0] === String(location.href).split("#")[0].split("?")[0], added = docF && /duplicate variable|already been declared|redeclaration of/i.test(mt);
+      if(own(f) && !added) onErr(m1); else outside(m1 + (added ? " (a script put into the page from outside, such as a browser extension)" : f ? "" : " (no script named)")); }catch(x){} }, true);      /* .103: an error in a script that is not the site's own (a browser extension, a widget of another site) is noted, never a failed start.
+         .104: Safari names the page itself as the file of a script that an extension puts into the page, so its error looked like the site's own. The site's own scripts never
+         declare a name twice (every browser would stop on it at once), so "declared twice, in the page" is an outside script: here an extension that ran once for the sign-in
+         screen and once more for the chart page, which the sign-in screen writes into the same window. */
   W.addEventListener("unhandledrejection", function(e){ try{ var r = e && e.reason; if(rec.s.indexOf("end") < 0 || rec.s.indexOf("vela-up") < 0) onErr("a step failed: " + String((r && (r.message || r)) || "no reason given")); }catch(x){} });
   W.addEventListener("pagehide", function(){ if(!rec.ok && !rec.e && Date.now() - t0 < 45000){ rec.left = true; save(); } });      /* .102: a refresh or a closed tab during a start is not a failed start (it was 8 seconds); an error, or a start still not done after 45 seconds, is */
   D.addEventListener("visibilitychange", function(){ if(D.hidden && !rec.ok && Date.now() - t0 < 45000){ rec.left = true; save(); } else if(!D.hidden && rec.left && !rec.ok){ rec.left = false; save(); } });
   function reload(extra){ try{ if(W.__dkb) sessionStorage.setItem("acp_dk", W.__dkb); }catch(e){} try{ if(extra) extra(); }catch(e){} location.reload(); }
-  function splashOff(){ try{ var s = D.getElementById("lxBoot"); if(s && s.parentNode) s.parentNode.removeChild(s); shownPage = true; }catch(e){} }
+  function splashOff(){ try{ var s = D.getElementById("lxBoot"); if(s && s.parentNode) s.parentNode.removeChild(s); var c = D.getElementById("velCover"); if(c && c.parentNode && rec.s.indexOf("end") < 0) c.parentNode.removeChild(c); shownPage = true; }catch(e){} }      /* .104: the cover goes too when the main script never finished (then no Vela start comes to take it away) */
   function details(){ var L = ["Chart Pro start report", "version: " + VER, "browser: " + navigator.userAgent, "screen: " + W.innerWidth + " x " + W.innerHeight + " @" + (W.devicePixelRatio || 1), "engine wanted: " + rec.eng + (safe ? " (safe mode)" : ""), "seconds since opening: " + Math.round((Date.now() - t0)/1000), "steps: " + rec.s.join(" > "), "outside scripts: " + (foreign.length ? foreign.join(" | ") : "none"), "errors: " + (errs.length ? errs.join(" | ") : "none caught")];
     try{ if(W.__dprCap) L.push("drawing detail: " + W.__dprCap + " (the screen asks for " + W.__dprReal + ")"); if(rl && rl.n) L.push("closed by the browser itself: " + rl.n + " time(s) in the last hour, last after " + rl.min + " min on screen"); }catch(e){}
+    try{ if(W.__velDiag) L.push("Vela: " + W.__velDiag()); }catch(e){}
     if(prev) L.push("previous start: " + (prev.ok ? "finished" : prev.left ? "left before it finished" : "did not finish") + ", steps " + (prev.s || []).join(" > ") + (prev.e ? ", error " + prev.e : ""));
     try{ if(W.DIAG && W.DIAG.log && W.DIAG.log.length) L.push("page log: " + W.DIAG.log.slice(-6).map(function(x){ return x.kind + ": " + x.msg; }).join(" | ")); }catch(e){}
     return L.join("\n"); }
@@ -25727,32 +25738,83 @@ function velStartSym(){
     if(S.src === "dhan"){ const t = velDhTicker(); if(t) return "cp:" + t; } }catch(e){}
   return "BTCUSDT.P";
 }
+/* ── .104: starting Vela. Vela is the only chart: when it cannot be made, it is tried again in a safer way, first without the Pine engine at the start, then with a
+   new layout instead of the saved one (the saved one stays saved), and never the Original layout. Until it is up, a plain cover hides the page under it.
+   What stopped a try goes to the Mac: the step, the error and the place in the code, also when a later try worked. ── */
+const VEL_TRIES = [{n:1, persist:true, pine:true}, {n:2, persist:true, pine:false}, {n:3, persist:false, pine:false}];
+const VEL_STEP = {lib:"loading the Vela library", register:"adding the site's layers to Vela", place:"placing the chart", pine:"loading the Pine engine", chart:"creating the chart", hooks:"connecting the chart to the site", panels:"opening the panels", done:"finishing"};
+function velErrText(e){ try{ const m = e && e.message ? String(e.message) : String(e || "error"); return ((e && e.name && m.indexOf(e.name) !== 0 ? e.name + ": " : "") + m).slice(0, 260); }catch(x){ return "error"; } }
+function velSoft(k, f){ try{ return f(); }catch(e){ try{ if(VEL.soft.length < 8) VEL.soft.push(k + ": " + velErrText(e)); }catch(x){} try{ console.warn("Vela " + k, e); }catch(x){} } }      // a step the chart can do without: noted, never a stop
+function velEnv(){ let n = 0, ch = 0, tz = ""; try{ n = localStorage.length; for(let i = 0; i < n; i++){ const k = localStorage.key(i) || ""; ch += k.length + String(localStorage.getItem(k) || "").length; } }catch(e){}
+  try{ tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; }catch(e){}
+  return "env: time zone " + tz + " · 12-hour clock " + (H12 ? "on" : "off") + " · Pine used " + (store.get("tvp_used", false) ? "yes" : "no") + " · storage " + n + " keys, " + ch + " characters · Vela " + VEL_V; }
+function velDiag(){ try{ return "start try " + (VEL.mode || "none") + (VEL.fails && VEL.fails.length ? "; stopped: " + VEL.fails.map(f => "try " + f.n + " while " + (VEL_STEP[f.step] || f.step) + ": " + f.err).join("; ") : "") + (VEL.soft && VEL.soft.length ? "; smaller errors: " + VEL.soft.join("; ") : ""); }catch(e){ return ""; } }
+window.__velDiag = velDiag;
+function velReport(kind){ try{ if(!window.__bootReport) return; const L = [], fs = VEL.fails || [], f0 = fs[0];
+    for(const f of fs){ L.push("try " + f.n + " · " + (VEL_STEP[f.step] || f.step) + " · " + f.err); const st = String(f.stack || "").replace(/\s+/g, " ").trim(); for(let i = 0; i < st.length && i < (f === f0 ? 1100 : 275); i += 275) L.push("stack " + f.n + ": " + st.slice(i, i + 275)); }
+    for(const s of VEL.soft || []) L.push("smaller: " + s);
+    L.push(velEnv());
+    const up = !!(VEL.on && VEL.w);
+    window.__bootReport(kind, {why:f0 ? f0.step : (VEL.step || ""), err:(up ? "Vela started on try " + VEL.mode : "Vela could not start") + (f0 ? " · first stop: " + f0.err + " (" + (VEL_STEP[f0.step] || f0.step) + ")" : ""), errs:L});
+  }catch(e){} }
+function velCover(on){ const c = document.getElementById("velCover"); if(!c) return; if(on){ c.style.opacity = "1"; return; } c.style.opacity = "0"; c.style.pointerEvents = "none"; setTimeout(() => { try{ c.remove(); }catch(e){} }, 320); }
+function velFailBox(){
+  let c = document.getElementById("velCover");
+  if(!c){ c = document.createElement("div"); c.id = "velCover"; c.style.cssText = "position:fixed;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;background:var(--bg,#0b0f1a);color:var(--dim,#8b93a7);font:500 13px/1.4 system-ui,-apple-system,sans-serif"; document.body.appendChild(c); }
+  c.style.opacity = "1"; c.style.pointerEvents = "auto"; c.textContent = "";
+  const f0 = (VEL.fails || [])[0] || {}, ext = (window.__bootForeign || []).length > 0, d = document.createElement("div"); d.className = "velFail"; d.setAttribute("role", "alert");
+  d.innerHTML = "<b>The Vela chart could not start</b><p>" + escH(f0.err || "No reason was given.") + " (while " + escH(VEL_STEP[f0.step] || f0.step || "starting") + ").</p><p>It was tried three times, the last time with a new layout (your saved one is kept). The details went to your Mac, so it can be fixed.</p>"
+    + (ext ? "<p>A browser extension also put a script into this page. If this stays, turn the extensions off for this site (in Safari: Safari › Settings › Extensions) and try again.</p>" : "")
+    + "<div class='r'><button type='button' class='p' data-vf='again'>Try again</button><button type='button' data-vf='copy'>Copy details</button></div>";
+  c.appendChild(d);
+  d.addEventListener("click", e => { const b = e.target && e.target.closest && e.target.closest("[data-vf]"); if(!b) return;
+    if(b.dataset.vf === "again"){ location.reload(); return; }
+    const t = "Chart Pro: the Vela chart could not start\nversion: " + String(window.__upd || "") + "\n" + velDiag() + "\n" + velEnv() + "\nbrowser: " + navigator.userAgent, done = ok => { b.textContent = ok ? "Copied" : "Could not copy"; };
+    try{ navigator.clipboard.writeText(t).then(() => done(true), () => done(false)); }catch(x){ done(false); } });
+}
+(function(){ if(window.__pane) return; try{ const st = document.createElement("style"); st.textContent = "#velCover .velFail{max-width:460px;margin:16px;padding:16px 18px;border-radius:12px;background:rgba(12,16,26,.96);border:1px solid rgba(255,255,255,.18);color:#eef2fb;font:500 13px/1.5 var(--font,system-ui,sans-serif);box-shadow:0 10px 30px rgba(0,0,0,.35)} #velCover .velFail b{display:block;font-size:15px;margin-bottom:6px} #velCover .velFail p{margin:6px 0;color:#c9d1e3;word-break:break-word} #velCover .velFail .r{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px} #velCover .velFail button{font:600 12.5px/1 inherit;padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#eef2fb;cursor:pointer} #velCover .velFail button.p{background:var(--accent,#5b9cf6);border-color:var(--accent,#5b9cf6);color:#0b0f1a}"; document.head.appendChild(st); }catch(e){} })();
 async function velStart(){
-  if(VEL.on || VEL.busy || window.__pane) return; VEL.busy = true; try{ window.__bm && window.__bm("vela-start"); }catch(e){}
-  try{
-    await velLoad(); try{ window.__bm && window.__bm("vela-lib"); }catch(e){} const V = window.Vela; velRegister(V);
-    window.__velaPicker = {search:q => velSearchMore(q), quote:sy => velQuote(sy), current:() => { try{ return String(VEL.w.chart.market.symbol || ""); }catch(e){ return ""; } }}; velCpList(); try{ (V.plugin || V).registerRendererDefaults({attribution:false}); }catch(e){}
-    const el = document.createElement("div"); el.id = "velWs"; document.body.appendChild(el); VEL.el = el;
+  if(VEL.on || VEL.busy || window.__pane) return; VEL.busy = true; VEL.fails = []; VEL.soft = []; VEL.mode = 0;
+  for(const m of VEL_TRIES){
+    VEL.step = "";
+    try{ await velStartOnce(m); VEL.mode = m.n; break; }
+    catch(e){ VEL.err = velErrText(e); VEL.fails.push({n:m.n, step:VEL.step || "", err:VEL.err, stack:String((e && e.stack) || "").slice(0, 1600)}); try{ console.warn("Vela", e); }catch(x){}
+      try{ velStop(); }catch(x){} if(m.n < VEL_TRIES.length) await new Promise(r => setTimeout(r, 350)); }
+  }
+  VEL.busy = false;
+  if(VEL.on && VEL.w){
+    velCover(false);
+    if(VEL.fails.length) velReport("vela-retry"); else if(VEL.soft.length) velReport("vela-soft");
+    else setTimeout(() => { try{ const v = String(window.__upd || ""); if(localStorage.getItem("acp_velok") !== v){ localStorage.setItem("acp_velok", v); velReport("vela-ok"); } }catch(e){} }, 3000);      // once per version and browser: the Mac sees that this browser starts Vela (after 3 s, so it holds what else came up around the start)
+    if(VEL.mode === 3) setTimeout(() => { try{ toast("The Vela chart started with a new layout: the saved one could not be opened in this browser (it is kept). The details went to your Mac."); }catch(e){} }, 1200);
+  } else { velFailBox(); velReport("vela-fail"); }
+}
+async function velStartOnce(m){                            // .104: one try at making the Vela chart; it throws when the chart could not be made, and velStart above tries again
+  VEL.step = "lib"; try{ window.__bm && window.__bm("vela-start"); }catch(e){}
+  {
+    await velLoad(); try{ window.__bm && window.__bm("vela-lib"); }catch(e){} const V = window.Vela; VEL.step = "register"; velRegister(V);
+    window.__velaPicker = {search:q => velSearchMore(q), quote:sy => velQuote(sy), current:() => { try{ return String(VEL.w.chart.market.symbol || ""); }catch(e){ return ""; } }}; velSoft("list", () => velCpList()); try{ (V.plugin || V).registerRendererDefaults({attribution:false}); }catch(e){}
+    VEL.step = "place"; const el = document.createElement("div"); el.id = "velWs"; document.body.appendChild(el); VEL.el = el;
     VEL.ws = true; VEL.on = true; try{ window.__bm && window.__bm("vela-up"); }catch(e){} document.body.classList.add("velWsOn"); document.body.classList.toggle("velNoWm", store.get("velwm", false) !== true);
     document.body.classList.remove("pv"); VEL.hc = H12 ? "h12" : "h23";
     window.__velaFibDefault = store.get("fibdef", "classic");
-    VEL.pineAtStart = !!window.VelaPinets;
-    VEL.w = new V.VelaWorkspace(el, {layout:"1", hourCycle:VEL.hc, engines:window.VelaPinets ? {pine:() => new window.VelaPinets.PineEngine()} : {}, symbol:velStartSym(), timeframe:velTf(), live:true, bars:velBars0(), theme:velTheme(), sidebar:{top:["panels", "|", "actions"], bottom:["objects", "dataWindow"]}, persist:"chartpro-vela",
+    VEL.pineAtStart = !!(m.pine && window.VelaPinets);
+    VEL.step = "chart"; VEL.w = new V.VelaWorkspace(el, {layout:"1", hourCycle:VEL.hc, engines:VEL.pineAtStart ? {pine:() => new window.VelaPinets.PineEngine()} : {}, symbol:velStartSym(), timeframe:velTf(), live:true, bars:velBars0(), theme:velTheme(), sidebar:{top:["panels", "|", "actions"], bottom:["objects", "dataWindow"]}, persist:m.persist ? "chartpro-vela" : false,
       providers:{binance:() => velBnSec(new V.BinanceProvider()), cp:() => VEL_CP, coinbase:() => new V.CoinbaseProvider(), hyperliquid:() => new V.HyperliquidProvider(), ...(typeof xchProviders === "function" ? xchProviders() : {})}});      /* .87: Bybit and OKX */
-    VEL.thKey = JSON.stringify(velTheme());
+    VEL.step = "hooks"; VEL.thKey = JSON.stringify(velTheme());
     const hook = () => { const c = VEL.w && VEL.w.chart; if(!c || c.__cpHook) return; c.__cpHook = true; c.on("market:changed", () => { c.__cpGenesis = false; c.__cpFail = 0; c.__cpWait = 0; velFollow(); }); c.on("load:end", () => velFollow());
       c.on("viewport:changed", r => velMore(c, r));
       c.on("history:complete", e => { c.__cpGenesis = !!(e && e.reason === "genesis") && Date.now() - (VEL.errAt || 0) > 20000; if(c.__cpGenesis) c.__cpGenAt = Date.now(); }); };      /* .82: "no older candles" right after a refused or failed request is not the market's first candle */
-    velSdHook();
+    velSoft("settings", () => velSdHook());
     clearInterval(VEL.pvT); VEL.pvT = setInterval(() => { if(VEL.on){ velPvSync(); if(velMobile()){ try{ velPanes(); velStripPlace(); }catch(e){} } } }, 700);      // Pro view on/off follows Vela's panel even when the chart is idle
-    VEL.w.on("cell:active", () => { hook(); velNoMark(); velFollow(); }); VEL.w.on("cell:created", () => setTimeout(() => { hook(); velNoMark(); }, 0)); hook(); velNoMark();
-    setTimeout(() => { hook(); velFollow(); }, 300);
-    if(PV.on){ try{ VEL.w.context().togglePanel("chartpro.pv", true); velPvOn(true); }catch(e){} }
+    velSoft("events", () => { VEL.w.on("cell:active", () => { hook(); velNoMark(); velFollow(); }); VEL.w.on("cell:created", () => setTimeout(() => { hook(); velNoMark(); }, 0)); hook(); velNoMark(); });
+    setTimeout(() => { try{ hook(); velFollow(); }catch(e){} }, 300);
+    VEL.step = "panels"; if(PV.on){ try{ VEL.w.context().togglePanel("chartpro.pv", true); velPvOn(true); }catch(e){} }
     else if(innerWidth >= 1000 && store.get("velpanel", true) !== false){ try{ VEL.w.context().togglePanel("chartpro.panel", true); }catch(e){} }      // on a phone the panel would cover the chart: it opens from Vela's menu
-    if(store.get("velstrip", true) !== false){ velStrip(true); setTimeout(velStripPlace, 400); setTimeout(velStripPlace, 1500); }
-    velCredit(true);
-  }catch(e){ VEL.err = String((e && e.message) || e); console.warn("Vela", e); velStop(); }
-  VEL.busy = false;
+    if(store.get("velstrip", true) !== false) velSoft("strip", () => { velStrip(true); setTimeout(velStripPlace, 400); setTimeout(velStripPlace, 1500); });
+    velSoft("credit", () => velCredit(true));
+    VEL.step = "done";
+  }
 }
 setInterval(() => { try{ if(typeof VEL !== "undefined" && VEL.on && VEL.w) velCredit(true); }catch(e){} }, 4000);      /* the layout can change (rotation, resize): the credit is placed again */
 function velCredit(on){                                    // Vela's licence: the logo on the chart may go only if the name "Vela" with a link stays on screen. It sits in Vela's bottom bar, beside the clock
@@ -25779,7 +25841,6 @@ function velStop(){
   VEL.on = false; VEL.ws = false; VEL.mk = ""; VEL.L.b.clear(); VEL.L.f.clear(); document.body.classList.remove("velWsOn"); velCredit(false);
   try{ resetView(); draw(); }catch(e){}
 }
-function velEngine0(v){ if(v !== "classic") window.__safeOff = 1; store.set("engine", v === "classic" ? "classic" : "vela"); if(v === "classic") velStop(); else velStart(); }
 (function(){
   if(window.__pane) return;
   try{ const oa = applySide; applySide = function(){ const r = oa.apply(this, arguments); try{ if(VEL.on) velPanelTitle(); }catch(e){} return r; }; }catch(e){}
@@ -26168,7 +26229,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.103";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.104";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -30234,11 +30295,11 @@ function lean2Apply(F){
     hide(); const b = box(); if(!b) return; const d = document.createElement("div"); d.className = "vstk";
     d.innerHTML = wait ? "<div><b>Binance asked this internet address to wait</b><p>" + escH(nm) + " loads by itself when the wait is over: about <span data-left>" + vsLeft(wait) + "</span> left.</p><p>Nothing needs doing. Reloading or switching markets during the wait does not help, and asking Binance again makes the wait longer.</p><div class='r'><button type='button' data-vstk='x'>Close</button></div></div>"
       : xv ? "<div><b>No candles came for " + escH(nm.replace(/^[A-Za-z0-9]+:/, "")) + " on " + escH(xn) + "</b><p>" + escH(why) + "</p><p>" + escH(xn) + " is asked through your Mac. Likely reasons: your Mac cannot reach " + escH(xn) + " right now (or it is not offered where you are), or the market is new and has little history.</p><div class='r'><button type='button' class='p' data-vstk='again'>Try again</button><button type='button' data-vstk='x'>Close</button></div></div>"
-      : "<div><b>No candles came for " + escH(nm) + "</b><p>" + escH(why) + "</p><p>Likely reasons: the market is closed or new and has little history, or the connection to Binance dropped. The live price may still be arriving.</p><div class='r'><button type='button' class='p' data-vstk='again'>Try again</button><button type='button' data-vstk='orig'>Switch to the Original engine</button><button type='button' data-vstk='x'>Close</button></div></div>";
+      : "<div><b>No candles came for " + escH(nm) + "</b><p>" + escH(why) + "</p><p>Likely reasons: the market is closed or new and has little history, or the connection to Binance dropped. The live price may still be arriving.</p><div class='r'><button type='button' class='p' data-vstk='again'>Try again</button><button type='button' data-vstk='x'>Close</button></div></div>";
     if(getComputedStyle(b).position === "static") b.style.position = "relative"; b.appendChild(d); VS.note = d; VS.noteK = k; };
   const vsLeft = s => s >= 90 ? Math.round(s/60) + " min" : s + " s";
   document.addEventListener("click", e => { const t = e.target && e.target.closest && e.target.closest("[data-vstk]"); if(!t) return; const k = t.dataset.vstk; hide(); if(k === "x") VS.shut = Date.now();
-    if(k === "again"){ try{ sessionStorage.removeItem("vstk_last"); }catch(x){} location.reload(); } else if(k === "orig"){ try{ velStop(); }catch(x){} } });
+    if(k === "again"){ try{ sessionStorage.removeItem("vstk_last"); }catch(x){} location.reload(); } });
   const toCp = (b, why) => { const t = b + ".P"; try{ VEL.cp.set(t, {src:"binance", bin:b}); }catch(e){} VS.cp[b] = Date.now() + 6e5; VS.from = b; VS.n++;
     try{ toast(why); }catch(e){} try{ VEL.w.context().setSymbol("cp:" + t); }catch(e){ try{ VEL.w.chart.setMarket({symbol:"cp:" + t}); }catch(x){} } };
   const migrate = () => { try{ if(S.src !== "binance") return; for(const cell of VEL.w.cells()){ const ch = cell && cell.chart; if(!ch || ch.__cpMig) continue; const m = ch.market || {}, sym = String(m.symbol || ""); if(!sym) continue; ch.__cpMig = 1;
@@ -34810,13 +34871,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.103", "at": "2026-12-19T15:39:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.104", "at": "2026-12-19T16:43:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.103", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.104", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
