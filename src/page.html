@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.105", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.106", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* .105: a browser extension (seen in Safari) can put its own wrapper around the page's append (and kin), and that wrapper takes every added item for an element.
      Added text (Vela's market search adds the words "Navigate", "Open chart"...) then stopped it with "undefined is not an object (evaluating
@@ -53,10 +53,10 @@
   var vf = get("acp_vfail") || {n:0, t:0};
   if(!pane && failed){ if(t0 - (vf.t || 0) > 6*36e5) vf.n = 0; vf.n = (vf.n || 0) + 1; vf.t = t0; set("acp_vfail", vf); }
   if(safe) W.__safeBoot = safe;
-  var eng = pane ? "classic" : "vela"; try{ if(!pane && get("doc_engine") !== "vela") set("doc_engine", "vela"); set("acp_eng102", null); }catch(e){}      /* .103: every browser on Vela, phones too; the hidden bot and data frames (never shown) keep their light drawing */
+  var eng = pane ? "classic" : "vela"; try{ if(!pane && get("doc_engine") === "classic") eng = "classic"; set("acp_eng102", null); }catch(e){}      /* .106: the Original chart engine is a choice again (Settings › Chart › Chart engine). Vela is what every browser starts with, and nothing switches to the Original by itself; the hidden bot and data frames (never shown) keep their light drawing */
   /* .104: until the Vela chart is up, a plain cover hides the page under it, so the old layout never shows, not even for the second it used to. The Vela start takes it away,
      or puts on it what stopped the chart. */
-  try{ if(!pane && /^https?:/.test(location.protocol)){ var cv = D.createElement("div"); cv.id = "velCover"; cv.setAttribute("role", "status"); cv.style.cssText = "position:fixed;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;background:var(--bg,#0b0f1a);color:var(--dim,#8b93a7);font:500 13px/1.4 system-ui,-apple-system,sans-serif;transition:opacity .25s ease"; cv.textContent = "Starting the chart\u2026"; (D.body || D.documentElement).appendChild(cv); } }catch(e){}
+  try{ if(!pane && eng !== "classic" && /^https?:/.test(location.protocol)){ var cv = D.createElement("div"); cv.id = "velCover"; cv.setAttribute("role", "status"); cv.style.cssText = "position:fixed;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;background:var(--bg,#0b0f1a);color:var(--dim,#8b93a7);font:500 13px/1.4 system-ui,-apple-system,sans-serif;transition:opacity .25s ease"; cv.textContent = "Starting the chart\u2026"; (D.body || D.documentElement).appendChild(cv); } }catch(e){}
   try{ if(eng === "vela" && !pane && !navigator.webdriver && /^https?:/.test(location.protocol)){ var pl = D.createElement("link"); pl.rel = "preload"; pl.as = "script"; pl.href = location.origin + "/vendor/vela-0.10.19.5.min.js?v=b2e77aca27"; (D.head || D.documentElement).appendChild(pl); } }catch(e){}      /* the Vela library starts downloading now, not when the big script gets to it */
   /* Did the browser throw the page away by itself last time? Phones do that when a page uses too much memory: the page then "refreshes" after some minutes.
      A small note is written every quarter of a minute; a page that ends without saying goodbye while it was on screen was closed by the browser. */
@@ -2585,7 +2585,7 @@ html[data-lux="aurora"] #dhub .hbBrand i{ background:var(--lx-grad); box-shadow:
 html[data-lux="aurora"] #dhub :is(.hbK,.hbC){ transition:transform .18s var(--lx-ease),box-shadow .2s ease; }
 html[data-lux="aurora"] #dhub .hbK:hover{ transform:translateY(-2px); box-shadow:0 14px 30px -18px #000,0 0 0 1px color-mix(in srgb,var(--lx-a) 30%,transparent) inset; }
 html[data-lux="aurora"] #dhub #hbBody.lxIn > .hbPg{ animation:lxFade .22s ease backwards; }   /* only right after a page is chosen: the hub redraws its page every second with live data, and a fade on every redraw made the screen blink */
-@media (min-width:1280px){
+@media (min-width:821px){
   html[data-lux="aurora"]:not([data-ps="classic"]) #dhub{ display:grid; grid-template-columns:264px minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
   html[data-lux="aurora"]:not([data-ps="classic"]) #dhub .hbTop{ display:contents; }
   html[data-lux="aurora"]:not([data-ps="classic"]) #dhub .hbBrand{ grid-column:1; grid-row:1; padding:20px 20px 12px; font-size:19px; font-weight:700; gap:11px; border-right:1px solid var(--lx-edge); background:color-mix(in srgb,var(--panel) 62%,transparent); }
@@ -4355,7 +4355,7 @@ html body #velWs #mkBar.alt{margin-left:10px!important;margin-right:auto!importa
 /* ───────────── .23: the Data hub's tiles, pinned pages, the top bar's timeframes, chart tabs, Quick search, Settings, Trade and Replay ───────────── */
 /* the tiles page: the page list on the left steps aside so the tiles have the whole width */
 #dhub.u8Home #hbNav{display:none!important}
-@media (min-width:1280px){
+@media (min-width:821px){
   html[data-lux="aurora"]:not([data-ps="classic"]) #dhub.u8Home{grid-template-columns:auto minmax(0,1fr)}
   html[data-lux="aurora"]:not([data-ps="classic"]) #dhub.u8Home #hbBody{grid-column:1 / -1;grid-row:2}
   html[data-lux="aurora"]:not([data-ps="classic"]) #dhub.u8Home .hbBrand{border-right:0!important;border-bottom:1px solid var(--u-line);padding-bottom:16px}
@@ -4410,7 +4410,7 @@ html body #velWs #mkBar.alt{margin-left:10px!important;margin-right:auto!importa
 @media (max-width:360px){ .u8Gr,.u8Rs{grid-template-columns:repeat(3,minmax(0,1fr))} }
 /* "All pages" heads the page list on the other pages */
 #dhub #hbNav button.u8NavAll{order:0}
-@media (min-width:1280px){ html[data-lux="aurora"]:not([data-ps="classic"]) #dhub #hbNav button.u8NavAll{margin:2px 0 6px;font-weight:600} }
+@media (min-width:821px){ html[data-lux="aurora"]:not([data-ps="classic"]) #dhub #hbNav button.u8NavAll{margin:2px 0 6px;font-weight:600} }
 
 /* the Menu: Pinned, with Edit beside the heading, and All pages */
 .u4L.u8L{display:flex;align-items:center;justify-content:space-between}
@@ -4574,6 +4574,197 @@ html.u8sd .vela-dialog--settings.cpMerged .vela-dialog-body > div:first-child{ma
 /* .87: Bybit and OKX in the symbol search (the marks sit next to the library's own for Binance, Coinbase …). Bybit's is dark with an orange letter, so it is not taken for Binance's yellow one. */
 .vela-sp-vmark[data-p='bybit']{ background:#17181e; color:#f7a600; box-shadow:inset 0 0 0 1px rgba(247,166,0,.55); }
 .vela-sp-vmark[data-p='okx']{ background:#0b0b0c; color:#fff; box-shadow:inset 0 0 0 1px rgba(255,255,255,.35); }
+
+/* ═════════════ .106 ═════════════ */
+/* ── the Data hub: the page list stays down the left side on tablets and small windows too. Below 1280 px it used to turn into tabs across the top,
+      which wrapped into seven rows on an iPad and took half the screen. From 821 px up it is the same list as on a wide screen, a little narrower. ── */
+@media (min-width:821px){
+  html[data-lux="aurora"]:not([data-ps="classic"]) #dhub #hbNav{ max-height:none; }
+}
+@media (min-width:821px) and (max-width:1279px){
+  html[data-lux="aurora"]:not([data-ps="classic"]) #dhub{ grid-template-columns:228px minmax(0,1fr); }
+  html[data-lux="aurora"]:not([data-ps="classic"]) #dhub .hbBrand{ padding:16px 16px 10px; font-size:17px; }
+  html[data-lux="aurora"]:not([data-ps="classic"]) #dhub #hbNav{ padding:2px 8px 24px; }
+  html[data-lux="aurora"]:not([data-ps="classic"]) #dhub #hbNav button{ height:auto; min-height:35px; font-size:13.5px; line-height:1.2; gap:9px; padding:4px 10px; white-space:normal; overflow-wrap:anywhere; }
+  html[data-lux="aurora"]:not([data-ps="classic"]) #dhub #hbNav button[data-lxg]{ margin-top:30px; }
+  html[data-lux="aurora"]:not([data-ps="classic"]) #dhub .hbRight{ padding:8px 12px; }
+}
+@media (min-width:821px) and (max-width:1023px){
+  html[data-lux="aurora"]:not([data-ps="classic"]) #dhub{ grid-template-columns:204px minmax(0,1fr); }
+}
+/* where the pages are tabs across the top (the Original look with the list switched off): never more than two rows, the rest scrolls */
+@media (min-width:821px){ #dhub .hbTop > #hbNav{ max-height:78px; overflow-y:auto; } }
+
+/* ── Settings: one window. A list of sections on the left, every setting on one long page on the right
+      (the list jumps to a section and shows where you are), a search box that lists matching settings, a star to keep a setting under Favourites. ── */
+html.sx{ --sx-bg:var(--u-raise,var(--panel)); --sx-side:var(--u-bg,var(--bg)); --sx-fg:var(--u-fg,var(--fg)); --sx-dim:var(--u-dim,var(--dim)); --sx-line:var(--u-line,var(--line)); --sx-acc:var(--u-acc,var(--accent));
+  --sx-soft:color-mix(in srgb,var(--sx-fg) 7%,transparent); --sx-soft2:color-mix(in srgb,var(--sx-fg) 12%,transparent); --sx-font:var(--u-font,var(--font)); --sx-railw:216px; }
+
+/* the window: the Original engine's own (#setModal) */
+html.sx #setModal{ background:color-mix(in srgb,#05070c 62%,transparent); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); padding:14px; }
+html.sx #setBox.sxBox{ width:min(980px,100%); height:min(840px,100%); border-radius:18px; border:1px solid var(--sx-line); background:var(--sx-bg); color:var(--sx-fg); font-family:var(--sx-font); font-size:14px; box-shadow:0 30px 90px rgba(0,0,0,.45); animation:sxIn .18s ease; }
+@keyframes sxIn{ from{ opacity:0; transform:translateY(8px) scale(.985); } to{ opacity:1; transform:none; } }
+html[data-motion="less"].sx #setBox.sxBox{ animation:none; }
+html.sx #setBox .sxTop{ display:grid; grid-template-columns:var(--sx-railw) minmax(0,1fr) auto; align-items:center; gap:0 10px; padding:14px 16px 12px 0; background:linear-gradient(90deg,var(--sx-side) var(--sx-railw),var(--sx-bg) 0); flex:none; }
+html.sx #setBox .sxTop h2{ margin:0; padding:0 0 0 22px; font:700 19px/1.2 var(--sx-font); letter-spacing:-.01em; }
+html.sx #setBox .sxBody{ display:flex; flex:1; min-height:0; }
+html.sx #setBox .sxMain{ flex:1; min-width:0; overflow:hidden auto; padding:0 24px 28px; outline:0; overscroll-behavior:contain; scroll-padding-top:8px; }
+html.sx #setBox.inVela{ width:auto; height:auto; border:0; border-radius:0; box-shadow:none; background:none; animation:none; display:block; overflow:visible; }
+html.sx #setBox.inVela .sxMain{ overflow:visible; padding:0 24px 8px; }
+html.sx .sxFoot{ display:flex; align-items:center; gap:14px; padding:12px 18px 12px 22px; border-top:1px solid var(--sx-line); flex:none; background:var(--sx-bg); }
+html.sx .sxFoot .sp{ flex:1; height:0!important; min-height:0!important; background:none!important; border:0!important; box-shadow:none!important; padding:0!important; }
+html.sx .sxNote{ color:var(--sx-dim); font:500 12.5px/1.3 var(--sx-font); }
+html.sx .sxLink{ border:0!important; background:none!important; padding:6px 2px!important; color:var(--sx-fg)!important; font:600 13px/1 var(--sx-font)!important; cursor:pointer!important; }
+html.sx .sxLink:hover{ text-decoration:underline!important; }
+html.sx .sxDone{ border:0!important; border-radius:11px!important; padding:10px 20px!important; background:var(--sx-fg)!important; color:var(--sx-bg)!important; font:700 13.5px/1 var(--sx-font)!important; cursor:pointer!important; transition:transform .12s ease,opacity .12s ease!important; }
+html.sx .sxDone:hover{ opacity:.88!important; } html.sx .sxDone:active{ transform:scale(.97)!important; }
+html.sx .sxX{ width:38px!important; height:38px!important; border:0!important; border-radius:11px!important; background:var(--sx-soft)!important; color:var(--sx-fg)!important; font-size:15px!important; cursor:pointer!important; display:grid!important; place-items:center!important; }
+html.sx .sxX:hover{ background:var(--sx-soft2)!important; }
+
+/* the search box and its list of matches */
+html.sx .sxQw{ position:relative; min-width:0; }
+html.sx .sxQw > svg{ position:absolute; left:13px; top:50%; transform:translateY(-50%); color:var(--sx-dim); pointer-events:none; }
+html.sx #sxQ{ width:100%!important; height:40px!important; box-sizing:border-box!important; border:0!important; border-radius:12px!important; padding:0 14px 0 40px!important; background:var(--sx-soft)!important; color:var(--sx-fg)!important; font:500 14px/1 var(--sx-font)!important; outline:0!important; box-shadow:inset 0 0 0 1px transparent!important; transition:box-shadow .14s ease,background-color .14s ease!important; -webkit-appearance:none!important; appearance:none!important; }
+html.sx #sxQ::placeholder{ color:var(--sx-dim)!important; }
+html.sx #sxQ:focus{ box-shadow:inset 0 0 0 1.5px var(--sx-acc),0 0 0 3px color-mix(in srgb,var(--sx-acc) 20%,transparent)!important; }
+html.sx #sxQ::-webkit-search-cancel-button{ -webkit-appearance:none!important; }
+html.sx #sxHits{ position:absolute; left:0; right:0; top:calc(100% + 6px); z-index:30; max-height:min(420px,60vh); overflow:auto; padding:6px; border-radius:14px; background:var(--sx-bg); border:1px solid var(--sx-line); box-shadow:0 18px 50px rgba(0,0,0,.35); }
+html.sx #sxHits[hidden]{ display:none; }
+html.sx #sxHits button{ display:block!important; width:100%!important; text-align:left!important; border:0!important; background:none!important; border-radius:10px!important; padding:9px 12px!important; cursor:pointer!important; color:var(--sx-fg)!important; font:500 14px/1.25 var(--sx-font)!important; }
+html.sx #sxHits button small{ display:block!important; margin-top:3px!important; color:var(--sx-dim)!important; font:500 12px/1.2 var(--sx-font)!important; }
+html.sx #sxHits button.on, html.sx #sxHits button:hover{ background:var(--sx-soft)!important; }
+html.sx #sxHits .none{ padding:12px; color:var(--sx-dim); font:500 13px/1.3 var(--sx-font); }
+
+/* the list of sections */
+html.sx .sxRail{ width:var(--sx-railw); flex:none; box-sizing:border-box; display:flex; flex-direction:column; gap:2px; padding:4px 10px 16px; overflow:hidden auto; background:var(--sx-side); scrollbar-width:thin; }
+html.sx .sxRail .sxRb{ display:flex!important; align-items:center!important; gap:10px!important; width:100%!important; min-height:36px!important; box-sizing:border-box!important; padding:7px 12px!important; border:0!important; border-radius:10px!important; background:none!important; color:color-mix(in srgb,var(--sx-fg) 78%,transparent)!important; font:500 14px/1.2 var(--sx-font)!important; text-align:left!important; cursor:pointer!important; flex:none!important; transition:background-color .12s ease,color .12s ease!important; }
+html.sx .sxRail .sxRb .ic{ display:grid!important; place-items:center!important; width:18px!important; height:18px!important; flex:none!important; opacity:.85!important; }
+html.sx .sxRail .sxRb:hover{ background:var(--sx-soft)!important; color:var(--sx-fg)!important; }
+html.sx .sxRail .sxRb.on{ background:var(--sx-fg)!important; color:var(--sx-bg)!important; font-weight:700!important; }
+html.sx .sxRail .sxRb.on .ic{ opacity:1!important; }
+html.sx .sxRail .sxRl{ margin:12px 12px 4px; color:var(--sx-dim); font:600 11px/1 var(--sx-font); letter-spacing:.06em; text-transform:uppercase; flex:none; }
+html.sx .sxRail .sxSub{ display:none; flex-direction:column; gap:1px; margin:2px 0 6px 21px; padding-left:9px; border-left:1px solid var(--sx-soft2); flex:none; }
+html.sx .sxRail .sxRb.on + .sxSub{ display:flex!important; }
+html.sx .sxRail .sxSub button{ border:0!important; background:none!important; text-align:left!important; padding:5px 8px!important; border-radius:7px!important; color:var(--sx-dim)!important; font:500 12.5px/1.25 var(--sx-font)!important; cursor:pointer!important; white-space:nowrap!important; overflow:hidden!important; text-overflow:ellipsis!important; }
+html.sx .sxRail .sxSub button:hover{ color:var(--sx-fg)!important; background:var(--sx-soft)!important; }
+html.sx .sxRail .sxSub button.on{ color:var(--sx-fg)!important; font-weight:650!important; }
+
+/* the page of settings */
+html.sx .sxCap{ margin:26px 0 0; padding:18px 0 0; border-top:1px solid var(--sx-line); color:var(--sx-dim); font:600 12.5px/1.2 var(--sx-font); letter-spacing:.01em; scroll-margin-top:0; }
+html.sx .sxMain .sxCap:first-child{ margin-top:0; border-top:0; padding-top:6px; }
+html.sx .sxCap small{ font-weight:500; opacity:.85; margin-left:8px; }
+html.sx #setBox .sxMain h4{ margin:18px 0 4px; padding:0; color:var(--sx-fg); font:700 15px/1.25 var(--sx-font); letter-spacing:-.005em; text-transform:none; }
+html.sx #setBox .sxMain .sxCap + h4{ margin-top:10px; }
+html.sx #setBox .sxMain .swr{ display:flex!important; flex-wrap:nowrap!important; align-items:center; justify-content:space-between; gap:12px; padding:5px 0!important; margin:0!important; border:0!important; background:none!important; border-radius:10px; min-height:30px!important; box-shadow:none!important; width:auto!important; }
+html.sx #setBox .sxMain .swr.swcol{ flex-direction:column!important; align-items:stretch!important; gap:8px; }
+html.sx #setBox .sxMain .swr.swcol .swl{ flex:none!important; }
+html.sx #setBox .sxMain .swl{ min-width:0!important; flex:1 1 0!important; width:auto!important; padding:0!important; }
+html.sx #setBox .sxMain .swl b{ display:block; font:500 14px/1.3 var(--sx-font); color:var(--sx-fg); }
+html.sx #setBox .sxMain .swl small{ display:block; margin-top:3px; color:var(--sx-dim); font:400 12.5px/1.4 var(--sx-font); max-width:560px; }
+html.sx #setBox .sxMain .swctl{ display:flex!important; align-items:center; justify-content:flex-end; gap:8px; flex:0 1 auto!important; min-width:0!important; max-width:62%; width:auto!important; padding:0!important; }
+html.sx #setBox .sxMain .swn{ margin:8px 0; color:var(--sx-dim); font:400 12.5px/1.5 var(--sx-font); }
+html.sx #setBox .sxMain .swv{ color:var(--sx-dim); font:500 12.5px/1 var(--sx-font); min-width:44px; }
+html.sx .sxMain .sxFlash{ animation:sxFlash 1.9s ease; }
+@keyframes sxFlash{ 0%,55%{ background:color-mix(in srgb,var(--sx-acc) 20%,transparent); box-shadow:0 0 0 8px color-mix(in srgb,var(--sx-acc) 20%,transparent); } 100%{ background:transparent; box-shadow:0 0 0 8px transparent; } }
+/* switches */
+html.sx #setBox .sxMain .swt{ width:38px; height:22px; flex:none; }
+html.sx #setBox .sxMain .swt i{ background:var(--sx-soft2); border-radius:12px; transition:background-color .16s ease; }
+html.sx #setBox .sxMain .swt i:after{ left:3px; top:3px; width:16px; height:16px; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); transition:transform .16s cubic-bezier(.3,.7,.3,1); }
+html.sx #setBox .sxMain .swt input:checked + i{ background:var(--sx-acc); }
+/* choices: a few short ones side by side, the rest a list */
+html.sx .sxSeg{ display:inline-flex!important; gap:2px!important; padding:3px!important; border-radius:11px!important; background:var(--sx-soft)!important; max-width:100%!important; }
+html.sx .sxSeg button{ border:0!important; background:none!important; border-radius:8px!important; padding:7px 13px!important; color:var(--sx-dim)!important; font:500 13px/1 var(--sx-font)!important; cursor:pointer!important; white-space:nowrap!important; transition:background-color .12s ease,color .12s ease!important; }
+html.sx .sxSeg button:hover{ color:var(--sx-fg)!important; }
+html.sx .sxSeg button.on{ background:var(--sx-bg)!important; color:var(--sx-fg)!important; font-weight:700!important; box-shadow:0 1px 4px rgba(0,0,0,.22),0 0 0 .5px var(--sx-line)!important; }
+html.sx #setBox .sxMain select.sxHid{ display:none!important; }
+html.sx #setBox .sxMain select{ height:36px!important; max-width:260px!important; border:0!important; border-radius:10px!important; padding:0 30px 0 12px!important; background:var(--sx-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none' stroke='%238a93a6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.500 12.500 6'/%3E%3C/svg%3E") right 11px center/12px no-repeat!important; color:var(--sx-fg)!important; font:500 13.5px/1 var(--sx-font)!important; cursor:pointer!important; -webkit-appearance:none!important; appearance:none!important; }
+html.sx #setBox .sxMain select:hover{ background-color:var(--sx-soft2)!important; }
+html.sx #setBox .sxMain input[type=range]{ width:170px!important; accent-color:var(--sx-acc)!important; }
+html.sx #setBox .sxMain input[type=color]{ width:28px!important; height:28px!important; padding:0!important; border:0!important; border-radius:8px!important; background:none!important; cursor:pointer!important; overflow:hidden!important; box-shadow:0 0 0 1px var(--sx-line)!important; }
+html.sx #setBox .sxMain input[type=color]::-webkit-color-swatch-wrapper{ padding:0!important; } html.sx #setBox .sxMain input[type=color]::-webkit-color-swatch{ border:0!important; border-radius:8px!important; }
+html.sx #setBox .sxMain .swb{ border:0!important; border-radius:10px!important; padding:8px 14px!important; background:var(--sx-soft2)!important; color:var(--sx-fg)!important; font:600 13px/1.1 var(--sx-font)!important; cursor:pointer!important; transition:background-color .12s ease!important; }
+html.sx #setBox .sxMain .swb:hover{ background:color-mix(in srgb,var(--sx-fg) 18%,transparent)!important; }
+html.sx #setBox .sxMain .swb.sm{ padding:5px 9px!important; }
+html.sx #setBox .sxMain .swb.pri{ background:var(--sx-fg)!important; color:var(--sx-bg)!important; }
+html.sx #setBox .sxMain .swb.bad{ color:#ef5350!important; box-shadow:inset 0 0 0 1px color-mix(in srgb,#ef5350 55%,transparent)!important; background:none!important; }
+html.sx #setBox .sxMain kbd{ border-radius:7px!important; padding:4px 8px!important; background:var(--sx-soft)!important; color:var(--sx-fg)!important; font:600 12px/1 var(--sx-font)!important; box-shadow:inset 0 -1px 0 var(--sx-soft2)!important; }
+html.sx #setBox .sxMain :is(input[type=text],input[type=password],input[type=number],input[type=search],input[type=url],textarea){ border:0!important; border-radius:10px!important; background:var(--sx-soft)!important; color:var(--sx-fg)!important; font:500 13.5px/1.3 var(--sx-font)!important; padding:9px 12px!important; box-shadow:inset 0 0 0 1px transparent!important; outline:0!important; }
+html.sx #setBox .sxMain :is(input[type=text],input[type=password],input[type=number],input[type=search],input[type=url],textarea):focus{ box-shadow:inset 0 0 0 1.5px var(--sx-acc)!important; }
+/* the star: keeps a setting under Favourites */
+html.sx #setBox .sxMain .sxStar{ width:28px!important; height:28px!important; flex:none!important; border:0!important; border-radius:8px!important; background:none!important; padding:0!important; box-shadow:none!important; color:var(--sx-dim)!important; cursor:pointer!important; display:grid!important; place-items:center!important; opacity:0!important; transition:opacity .12s ease,color .12s ease,background-color .12s ease,transform .12s ease!important; }
+html.sx #setBox .sxMain .swr:hover .sxStar, html.sx #setBox .sxMain .sxStar:focus-visible, html.sx #setBox .sxMain .sxStar.on{ opacity:1!important; }
+html.sx #setBox .sxMain .sxStar:hover{ background:var(--sx-soft)!important; color:var(--sx-fg)!important; }
+html.sx #setBox .sxMain .sxStar.on{ color:#f5b301!important; } html.sx #setBox .sxMain .sxStar.on svg{ fill:currentColor!important; }
+html.sx #setBox .sxMain .sxStar:active{ transform:scale(.88)!important; }
+@media (hover:none){ html.sx #setBox .sxMain .sxStar{ opacity:.5; } }
+/* Favourites: the panels to open, and the hint */
+html.sx .sxGo{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:10px 0 4px; }
+html.sx .sxGo span{ color:var(--sx-dim); font:500 12.5px/1 var(--sx-font); margin-right:4px; }
+html.sx .sxGo button{ border:0!important; border-radius:999px!important; padding:6px 11px!important; background:var(--sx-soft)!important; color:var(--sx-fg)!important; font:600 12.5px/1 var(--sx-font)!important; cursor:pointer!important; }
+html.sx .sxGo button:hover{ background:var(--sx-soft2)!important; }
+html.sx .sxTip{ display:flex; align-items:center; gap:6px; }
+html.sx .sxTip svg{ flex:none; color:#f5b301; }
+/* the theme as two small pictures */
+html.sx .sxCards{ display:flex; gap:10px; }
+html.sx .sxCards button{ border:0!important; background:none!important; padding:0!important; cursor:pointer!important; color:var(--sx-dim)!important; font:500 12.5px/1 var(--sx-font)!important; display:grid!important; gap:7px!important; justify-items:center!important; }
+html.sx .sxCards button i{ display:block!important; width:86px!important; height:50px!important; border-radius:11px!important; box-shadow:0 0 0 1px var(--sx-line)!important; position:relative!important; overflow:hidden!important; }
+html.sx .sxCards button i::before, html.sx .sxCards button i::after{ content:""; position:absolute!important; left:14px!important; height:5px!important; border-radius:3px!important; }
+html.sx .sxCards button i::before{ top:15px!important; width:46px!important; opacity:.55!important; } html.sx .sxCards button i::after{ top:28px!important; width:28px!important; }
+html.sx .sxCards button[data-sxv="dark"] i{ background:#0f1116!important; } html.sx .sxCards button[data-sxv="dark"] i::before{ background:#8b93a7!important; } html.sx .sxCards button[data-sxv="dark"] i::after{ background:#f2f4f8!important; }
+html.sx .sxCards button[data-sxv="auto"] i{ background:linear-gradient(105deg,#0f1116 50%,#ffffff 50.5%)!important; } html.sx .sxCards button[data-sxv="auto"] i::before{ background:#8b93a7!important; } html.sx .sxCards button[data-sxv="auto"] i::after{ background:#2962ff!important; }
+html.sx .sxCards button[data-sxv="light"] i{ background:#ffffff!important; } html.sx .sxCards button[data-sxv="light"] i::before{ background:#9aa1ad!important; } html.sx .sxCards button[data-sxv="light"] i::after{ background:#2962ff!important; }
+html.sx .sxCards button.on{ color:var(--sx-fg)!important; font-weight:700!important; } html.sx .sxCards button.on i{ box-shadow:0 0 0 2px var(--sx-fg)!important; }
+
+/* the same window inside Vela's settings window (the Vela engine): Vela's own list and title give way; its six sections join the page under "Chart library" */
+html.sx .vela-dialog-positioner:has(> .sxDlg){ padding-top:5vh!important; }
+html.sx .vela-dialog--settings.sxDlg{ width:min(980px,94vw)!important; max-width:none!important; min-width:0!important; height:min(840px,90vh)!important; max-height:90vh!important; border-radius:18px!important; overflow:hidden!important; background:var(--sx-bg)!important; color:var(--sx-fg); font-family:var(--sx-font); border:1px solid var(--sx-line)!important; box-shadow:0 30px 90px rgba(0,0,0,.45)!important; }
+html.sx .sxDlg .vela-dialog-header{ flex:none!important; display:grid!important; grid-template-columns:var(--sx-railw) minmax(0,1fr) auto; align-items:center; gap:0 10px; height:auto!important; min-height:0!important; padding:14px 16px 12px 0!important; border:0!important; background:linear-gradient(90deg,var(--sx-side) var(--sx-railw),var(--sx-bg) 0)!important; }
+html.sx .sxDlg .vela-dialog-title{ padding:0 0 0 22px!important; margin:0!important; font:700 19px/1.2 var(--sx-font)!important; letter-spacing:-.01em; color:var(--sx-fg)!important; }
+html.sx .sxDlg .vela-dialog-close{ width:38px!important; height:38px!important; border-radius:11px!important; background:var(--sx-soft)!important; color:var(--sx-fg)!important; }
+html.sx .sxDlg .vela-dialog-close:hover{ background:var(--sx-soft2)!important; }
+html.sx .sxDlg .vela-dialog-body{ padding:0!important; flex:1 1 0!important; min-height:0!important; display:flex!important; }
+html.sx .sxDlg .vela-dialog-body > div:first-child{ max-height:100%!important; height:100%; width:100%; }
+html.sx .sxDlg .vela-sd-rail{ display:none!important; }
+html.sx .sxDlg .vela-sd-railscrim, html.sx .sxDlg .vela-sd-burger{ display:none!important; }
+html.sx .sxDlg .vela-sd-pane{ display:flex!important; flex-direction:column; flex:1; min-width:0; padding:0 0 26px!important; overflow:hidden auto!important; overscroll-behavior:contain; background:var(--sx-bg); }
+html.sx .sxDlg .vela-sd-pane > *{ flex:none; }
+html.sx .sxDlg .vela-sd-pane > #velSdHost{ order:-3; display:block!important; }
+html.sx .sxDlg .vela-sd-pane > #sxLibCap{ order:-2; margin:26px 24px 0; padding-top:18px; }
+html.sx .sxDlg .vela-sd-pane > .sxNat{ display:block!important; order:0; padding:0 24px; }
+html.sx .sxDlg .vela-sd-pane > .sxNat::before{ content:attr(data-sxn); display:block; margin:18px 0 6px; color:var(--sx-fg); font:700 15px/1.25 var(--sx-font); }
+html.sx .sxDlg .sxNat .vela-field-grid{ display:grid!important; grid-template-columns:minmax(0,1fr) auto!important; width:100%; align-items:center; gap:2px 14px; }
+html.sx .sxDlg .sxNat .vela-field-section{ grid-column:1 / -1; margin:12px 0 2px; padding:0; color:var(--sx-dim); font:600 12.5px/1.2 var(--sx-font); letter-spacing:0; text-transform:none; border:0; }
+html.sx .sxDlg .sxNat .vela-field-label, html.sx .sxDlg .sxNat .vela-field-toggle-label{ font:500 14px/1.3 var(--sx-font); color:var(--sx-fg); }
+html.sx .sxDlg .sxNat .vela-sd-row{ min-height:38px; }
+html.sx .sxDlg .sxNat .vela-sd-row.sxFlash, html.sx .sxDlg .sxNat .sxFlash{ animation:sxFlash 1.9s ease; border-radius:10px; }
+html.sx .sxDlg .vela-dialog-footer{ flex:none!important; display:flex!important; align-items:center; gap:14px; padding:12px 18px 12px 22px!important; border-top:1px solid var(--sx-line)!important; background:var(--sx-bg)!important; }
+html.sx .sxDlg .vela-dialog-footer .sp{ flex:1; height:0!important; min-height:0!important; background:none!important; border:0!important; box-shadow:none!important; padding:0!important; }
+
+/* a phone or a narrow window: the sections are a row of chips under the search box */
+@media (max-width:760px){
+  html.sx{ --sx-railw:0px; }
+  html.sx #setModal{ padding:0; }
+  html.sx #setBox.sxBox{ width:100%; height:100%; border-radius:0; border:0; }
+  html.sx #setBox .sxTop, html.sx .sxDlg .vela-dialog-header{ grid-template-columns:minmax(0,1fr) auto!important; padding:10px 10px 8px 12px!important; background:var(--sx-bg)!important; }
+  html.sx #setBox .sxTop h2, html.sx .sxDlg .vela-dialog-title{ display:none!important; }
+  html.sx #setBox .sxBody, html.sx .sxDlg .vela-dialog-body > div:first-child{ flex-direction:column!important; }
+  html.sx .sxRail{ width:auto; flex-direction:row; gap:6px; padding:2px 12px 10px; overflow:auto hidden; background:var(--sx-bg); scrollbar-width:none; border-bottom:1px solid var(--sx-line); }
+  html.sx .sxRail::-webkit-scrollbar{ display:none; }
+  html.sx .sxRail .sxRb{ width:auto!important; min-height:34px!important; padding:7px 13px!important; border-radius:999px!important; background:var(--sx-soft)!important; white-space:nowrap!important; font-size:13.5px!important; }
+  html.sx .sxRail .sxRb .ic{ display:none!important; }
+  html.sx .sxRail .sxSub, html.sx .sxRail .sxRb.on + .sxSub, html.sx .sxRail .sxRl{ display:none!important; }
+  html.sx #setBox .sxMain, html.sx #setBox.inVela .sxMain{ padding-left:16px; padding-right:16px; }
+  html.sx .sxDlg .vela-sd-pane > .sxNat{ padding:0 16px; } html.sx .sxDlg .vela-sd-pane > #sxLibCap{ margin-left:16px; margin-right:16px; }
+  html.sx #setBox .sxMain .swctl{ max-width:58%; }
+  html.sx #setBox .sxMain .swr{ padding:7px 0!important; }
+  html.sx .sxSeg{ flex-wrap:wrap!important; }
+  html.sx #setBox .sxMain select{ max-width:100%!important; min-width:0!important; text-overflow:ellipsis!important; }
+  html.sx #setBox .sxMain input[type=range]{ width:120px!important; }
+  html.sx .sxFoot, html.sx .sxDlg .vela-dialog-footer{ padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px)) 14px!important; }
+  html.sx .sxFoot .sxNote, html.sx .sxDlg .vela-dialog-footer .sxNote{ display:none; }
+  html.sx .vela-dialog--settings.sxDlg{ width:100vw!important; height:100%!important; max-height:100%!important; border-radius:0!important; border:0!important; }
+}
+
 </style>
 <script>(function(){ try{ var d = document.documentElement, v = null, m = null; try{ v = localStorage.getItem("acp_look"); if(!v && localStorage.getItem("acp_lux") === "classic") v = "classic"; m = localStorage.getItem("acp_motion"); }catch(e){} if(v !== "aurora" && v !== "classic") v = "new"; /* .21: someone who chose Original keeps it; everyone else gets the New look */ d.setAttribute("data-lux", v === "classic" ? "classic" : "aurora"); if(v === "new") d.classList.add("u6"); try{ if(JSON.parse(localStorage.getItem("doc_theme")) === "light") d.setAttribute("data-theme", "light"); }catch(e){} if(m === "less") d.setAttribute("data-motion", "less"); }catch(e){} })();
 </script>
@@ -15960,7 +16151,7 @@ function swDefs(){
     swH("Chart"),
     swO("fibdef", "Fib retracement: levels of a new one", [["classic", "Classic (0, 0.236 … 1)"], ["extension", "Extension"], ["ote", "OTE"]], () => store.get("fibdef", "classic"), v => { store.set("fibdef", v); window.__velaFibDefault = v; try{ VEL.w.chart.drawings.resetToolDefaults("fibretracement"); }catch(e){} }, "Every new Fib retracement starts with this set. A fib's own settings switch it under Level set."),
     swT("velwm", "Symbol name behind the chart (Vela)", () => store.get("velwm", false) === true, v => { store.set("velwm", !!v); document.body.classList.toggle("velNoWm", !v); }, "The large faint symbol and timeframe in the middle of Vela's chart."),
-    swO("engine", "Chart engine", [["vela", "Vela by LuxAlgo (WebGL, smooth zoom)"], ["classic", "Original"]], () => (typeof velWant === "function" && !velWant() ? "classic" : "vela"), v => { try{ velEngine(v); }catch(e){ store.set("engine", v); } }, "Vela draws the candles, the price scale, zoom and scrolling; every layer of this site (options, heatmaps, market orders, CoinGlass, COMEX, Pro Plan, drawings, AI) is drawn on it. Original is the site's own chart."),
+    swO("engine", "Chart engine", [["vela", "Vela"], ["classic", "Original"]], () => (typeof velWant === "function" && !velWant() ? "classic" : "vela"), v => { try{ velEngine(v); }catch(e){ store.set("engine", v); } }, "Vela (by LuxAlgo: WebGL, smooth zoom) draws the candles, the price scale, zoom and scrolling; every layer of this site (options, heatmaps, market orders, CoinGlass, COMEX, Pro Plan, drawings, AI) is drawn on it. Original is the site's own chart."),
     swProxy("ctype", "Chart type", "Candles, Heikin Ashi, line, or footprint (order flow inside each candle)."),
     swH("Candles"),
     swT("hollow", "Hollow rising candles", () => !!CFG.hollow, v => { CFG.hollow = v; swSave(); try{ draw(); }catch(e){} }, "Rising candles are drawn as an outline, falling ones stay filled."),
@@ -25305,7 +25496,7 @@ function agxFact(){
 var VEL = {on:false, ws:false, w:null, el:null, busy:false, err:"", reg:false, L:{b:new Set(), f:new Set()}, pw:600, ph:400, W:660, H:420, axw:60, frames:0,
   mk:"", tf:"", follow:0, subs:new Map(), lb:"", lbT:0, cp:new Map(), cpNow:null, thKey:"", strip:null, sideHome:null, headHome:null, headEl:null};
 const VEL_V = "0.10.19.5";
-function velWant(){ if(window.__xbot || window.__pane || /^\/runner\//.test(location.pathname)) return false; return true; }      // .103: Vela only; the hidden bot and data frames (never shown) keep their light drawing
+function velWant(){ if(window.__xbot || window.__pane || /^\/runner\//.test(location.pathname)) return false; try{ return store.get("engine", "vela") !== "classic"; }catch(e){ return true; } }      // .106: Vela unless the Original engine was chosen in Settings; the hidden bot and data frames (never shown) keep their light drawing
 function velTheme(){ return {background:COL.bg, textColor:COL.dim, gridColor:COL.grid, borderColor:COL.line, upColor:COL.up, downColor:COL.down, fontFamily:FONT}; }
 function velLoad(){
   if(window.Vela && window.Vela.VelaWorkspace) return Promise.resolve();
@@ -25313,7 +25504,15 @@ function velLoad(){
   const here = /^https?:/.test(location.protocol) ? location.origin + "/vendor/vela-" + VEL_V + ".min.js?v=b2e77aca27" : "";
   return here ? one(here) : Promise.reject(new Error("open the page from the Mac's address to use Vela"));
 }
-function velEngine(v){ try{ store.set("engine", "vela"); if(!VEL.on) velStart(); }catch(e){} }      // .103: there is only Vela
+function velEngine(v){                                    // .106: the choice of engine (Settings › Chart › Chart engine, or a button on a Vela note); it is kept, and the chart changes at once
+  const c = v === "classic"; let was = false; try{ was = !!SW.open; }catch(e){}
+  try{ store.set("engine", c ? "classic" : "vela"); }catch(e){}
+  try{ if(was) swClose(); }catch(e){}
+  const back = () => { if(!was) return; try{ if(!SW.open) swOpen("chart"); }catch(e){} };
+  if(c){ try{ if(VEL.on || VEL.w || VEL.el) velStop(); }catch(e){ try{ console.warn("Vela stop", e); }catch(x){} } try{ velCover(false); }catch(e){}
+    try{ toast("The Original chart engine is on. Vela comes back under Settings › Chart › Chart engine."); }catch(e){} setTimeout(back, 350); }
+  else { let pr = null; try{ if(!VEL.on) pr = velStart(); }catch(e){} if(pr && pr.then) pr.then(() => setTimeout(back, 250), () => {}); else setTimeout(back, 350); }
+}
 /* ── timeframes: Vela writes "15", "60", "1D", "W", "1M"; the site "15m", "1h", "1D", "1W", "1M" ── */
 function velTf(tf){ tf = tf || S.tf || {}; const ms = tf.ms || 36e5; if(tf.u === "s") return (tf.n || 1) + "S"; if(tf.u === "M") return (tf.n || 1) + "M"; if(ms >= 6048e5) return Math.round(ms/6048e5) === 1 ? "W" : Math.round(ms/6048e5) + "W"; if(ms >= 864e5) return Math.round(ms/864e5) === 1 ? "1D" : Math.round(ms/864e5) + "D"; return String(Math.max(1, Math.round(ms/6e4))); }
 function velOurTf(v){ v = String(v || "60"); if(/^\d+$/.test(v)) return tfParse(v); if(v === "D") v = "1D"; if(v === "W") v = "1W"; if(v === "M") v = "1M"; return tfParse(v); }
@@ -25783,12 +25982,13 @@ function velFailBox(){
   if(!c){ c = document.createElement("div"); c.id = "velCover"; c.style.cssText = "position:fixed;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;background:var(--bg,#0b0f1a);color:var(--dim,#8b93a7);font:500 13px/1.4 system-ui,-apple-system,sans-serif"; document.body.appendChild(c); }
   c.style.opacity = "1"; c.style.pointerEvents = "auto"; c.textContent = "";
   const f0 = (VEL.fails || [])[0] || {}, ext = (window.__bootForeign || []).length > 0, d = document.createElement("div"); d.className = "velFail"; d.setAttribute("role", "alert");
-  d.innerHTML = "<b>The Vela chart could not start</b><p>" + escH(f0.err || "No reason was given.") + " (while " + escH(VEL_STEP[f0.step] || f0.step || "starting") + ").</p><p>It was tried three times, the last time with a new layout (your saved one is kept). The details went to your Mac, so it can be fixed.</p>"
+  d.innerHTML = "<b>The Vela chart could not start</b><p>" + escH(f0.err || "No reason was given.") + " (while " + escH(VEL_STEP[f0.step] || f0.step || "starting") + ").</p><p>It was tried three times, the last time with a new layout (your saved one is kept). The details went to your Mac, so it can be fixed. Until then the Original chart works: the button below switches to it, and Settings › Chart › Chart engine switches back.</p>"
     + (ext || (window.__domWrapped || []).length ? "<p>A browser extension also put a script into this page" + ((window.__domWrapped || []).length ? " and changed some of the page's own tools (" + escH(window.__domWrapped.slice(0, 6).join(", ")) + ")" : "") + ". If this stays, turn the extensions off for this site (in Safari: Safari › Settings › Extensions) and try again.</p>" : "")
-    + "<div class='r'><button type='button' class='p' data-vf='again'>Try again</button><button type='button' data-vf='copy'>Copy details</button></div>";
+    + "<div class='r'><button type='button' class='p' data-vf='again'>Try again</button><button type='button' data-vf='orig'>Use the Original chart</button><button type='button' data-vf='copy'>Copy details</button></div>";
   c.appendChild(d);
   d.addEventListener("click", e => { const b = e.target && e.target.closest && e.target.closest("[data-vf]"); if(!b) return;
     if(b.dataset.vf === "again"){ location.reload(); return; }
+    if(b.dataset.vf === "orig"){ try{ velEngine("classic"); }catch(x){} return; }
     const t = "Chart Pro: the Vela chart could not start\nversion: " + String(window.__upd || "") + "\n" + velDiag() + "\n" + velEnv() + "\nbrowser: " + navigator.userAgent, done = ok => { b.textContent = ok ? "Copied" : "Could not copy"; };
     try{ navigator.clipboard.writeText(t).then(() => done(true), () => done(false)); }catch(x){ done(false); } });
 }
@@ -26250,7 +26450,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.105";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.106";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -30316,11 +30516,11 @@ function lean2Apply(F){
     hide(); const b = box(); if(!b) return; const d = document.createElement("div"); d.className = "vstk";
     d.innerHTML = wait ? "<div><b>Binance asked this internet address to wait</b><p>" + escH(nm) + " loads by itself when the wait is over: about <span data-left>" + vsLeft(wait) + "</span> left.</p><p>Nothing needs doing. Reloading or switching markets during the wait does not help, and asking Binance again makes the wait longer.</p><div class='r'><button type='button' data-vstk='x'>Close</button></div></div>"
       : xv ? "<div><b>No candles came for " + escH(nm.replace(/^[A-Za-z0-9]+:/, "")) + " on " + escH(xn) + "</b><p>" + escH(why) + "</p><p>" + escH(xn) + " is asked through your Mac. Likely reasons: your Mac cannot reach " + escH(xn) + " right now (or it is not offered where you are), or the market is new and has little history.</p><div class='r'><button type='button' class='p' data-vstk='again'>Try again</button><button type='button' data-vstk='x'>Close</button></div></div>"
-      : "<div><b>No candles came for " + escH(nm) + "</b><p>" + escH(why) + "</p><p>Likely reasons: the market is closed or new and has little history, or the connection to Binance dropped. The live price may still be arriving.</p><div class='r'><button type='button' class='p' data-vstk='again'>Try again</button><button type='button' data-vstk='x'>Close</button></div></div>";
+      : "<div><b>No candles came for " + escH(nm) + "</b><p>" + escH(why) + "</p><p>Likely reasons: the market is closed or new and has little history, or the connection to Binance dropped. The live price may still be arriving.</p><div class='r'><button type='button' class='p' data-vstk='again'>Try again</button><button type='button' data-vstk='orig'>Switch to the Original engine</button><button type='button' data-vstk='x'>Close</button></div></div>";
     if(getComputedStyle(b).position === "static") b.style.position = "relative"; b.appendChild(d); VS.note = d; VS.noteK = k; };
   const vsLeft = s => s >= 90 ? Math.round(s/60) + " min" : s + " s";
   document.addEventListener("click", e => { const t = e.target && e.target.closest && e.target.closest("[data-vstk]"); if(!t) return; const k = t.dataset.vstk; hide(); if(k === "x") VS.shut = Date.now();
-    if(k === "again"){ try{ sessionStorage.removeItem("vstk_last"); }catch(x){} location.reload(); } });
+    if(k === "again"){ try{ sessionStorage.removeItem("vstk_last"); }catch(x){} location.reload(); } else if(k === "orig"){ try{ velEngine("classic"); }catch(x){} } });
   const toCp = (b, why) => { const t = b + ".P"; try{ VEL.cp.set(t, {src:"binance", bin:b}); }catch(e){} VS.cp[b] = Date.now() + 6e5; VS.from = b; VS.n++;
     try{ toast(why); }catch(e){} try{ VEL.w.context().setSymbol("cp:" + t); }catch(e){ try{ VEL.w.chart.setMarket({symbol:"cp:" + t}); }catch(x){} } };
   const migrate = () => { try{ if(S.src !== "binance") return; for(const cell of VEL.w.cells()){ const ch = cell && cell.chart; if(!ch || ch.__cpMig) continue; const m = ch.market || {}, sym = String(m.symbol || ""); if(!sym) continue; ch.__cpMig = 1;
@@ -30631,7 +30831,7 @@ const HELP_TROUBLE = [
 const HELP_START = [
   ["Opening the site", "Open your site's address from any device; the Mac serves it through Tailscale. Sign in with the owner or the guest password. The guest has its own practice account and settings, and does not see owner-only pages."],
   ["Updating", "Each update is one file, the update: run it once on the Mac (it installs the server and the page and locks the page again). Reload the page afterwards. Data hub → Update history lists what each update changed."],
-  ["The layout", "On a phone: the tab bar at the bottom has Watchlist, Chart, AI, Alerts and Menu. On the Chart tab, the bar under the chart has the market, the timeframe (a sheet with your starred timeframes as tiles), indicators, drawings, Layers, More and the chart settings, and the box above it asks the AI about the chart. On a computer: Layers and Menu in the top bar, after Indicators. Layers holds everything the site draws (studies, levels and flow, option trades, limit orders, patterns, templates, sounds) with how much of each is on, plus the quick sets Minimal, Options, Order flow and Everything; Menu holds every Data hub page, the tools (Pro view, Strategy Tester, Positions, Pine Editor, TradingView drawings, scripts), Settings, Notifications, light or dark, Help and Update history. On a phone the Menu also shows the live data status (a red dot on the Menu tab means the data connection dropped) and Restore points and backup, and Trade beside the question box opens the practice-money ticket. Settings → New layout brings back the old row of menus. Under the chart's bottom bar sits the Drivers row: News (or the next big release with the time left, like CPI 41m), Pos, Flow and Liq, each with its coloured light; tap one for its reading. While the row is there, the lights on the chart step aside. Settings › Appearance › Look: New (the default: neutral greys, one blue accent, flat cards), Aurora (glass and glow) or Original. Under the chart: your starred timeframes in one row (⋯ shows every timeframe) and the Trade button; questions go to the AI tab. On a phone the level labels are short and see-through, so the candles under them stay visible (Settings › Chart › Short labels on a phone). On a computer the Menu is the round profile button at the far left of the top bar (O for owner), and the Data hub has its own button after Layers. Layers opens with Quick actions (AI, Layers, Drivers, Sounds, Pulse, Toolbar, Dark: a blue tile is on) and the groups as tiles. The quick tools bar holds your starred drawing tools: drag it by its dots, tap a tool to draw. Since .23: the Data hub button opens All pages, a page of tiles (pinned first, then every group, Tools and Help), with a box to find a page and Edit pins; All pages heads the Data hub's page list. The Menu keeps only your pinned pages and All pages. In the top bar (computer): your favourite timeframes beside the timeframe menu, Replay after Indicators, and on the right your chart tabs (name and a round button for each), Quick search, Settings, and Trade at the end. Layers › Indicators opens the chart engine's own indicators (the top bar no longer has its own Indicators button; the / key still opens them), and the switches inside each Layers group are tiles. Settings opens on All settings: a tile for every section and a search box."],
+  ["The layout", "On a phone: the tab bar at the bottom has Watchlist, Chart, AI, Alerts and Menu. On the Chart tab, the bar under the chart has the market, the timeframe (a sheet with your starred timeframes as tiles), indicators, drawings, Layers, More and the chart settings, and the box above it asks the AI about the chart. On a computer: Layers and Menu in the top bar, after Indicators. Layers holds everything the site draws (studies, levels and flow, option trades, limit orders, patterns, templates, sounds) with how much of each is on, plus the quick sets Minimal, Options, Order flow and Everything; Menu holds every Data hub page, the tools (Pro view, Strategy Tester, Positions, Pine Editor, TradingView drawings, scripts), Settings, Notifications, light or dark, Help and Update history. On a phone the Menu also shows the live data status (a red dot on the Menu tab means the data connection dropped) and Restore points and backup, and Trade beside the question box opens the practice-money ticket. Settings → New layout brings back the old row of menus. Under the chart's bottom bar sits the Drivers row: News (or the next big release with the time left, like CPI 41m), Pos, Flow and Liq, each with its coloured light; tap one for its reading. While the row is there, the lights on the chart step aside. Settings › Appearance › Look: New (the default: neutral greys, one blue accent, flat cards), Aurora (glass and glow) or Original. Under the chart: your starred timeframes in one row (⋯ shows every timeframe) and the Trade button; questions go to the AI tab. On a phone the level labels are short and see-through, so the candles under them stay visible (Settings › Chart › Short labels on a phone). On a computer the Menu is the round profile button at the far left of the top bar (O for owner), and the Data hub has its own button after Layers. Layers opens with Quick actions (AI, Layers, Drivers, Sounds, Pulse, Toolbar, Dark: a blue tile is on) and the groups as tiles. The quick tools bar holds your starred drawing tools: drag it by its dots, tap a tool to draw. Since .23: the Data hub button opens All pages, a page of tiles (pinned first, then every group, Tools and Help), with a box to find a page and Edit pins; All pages heads the Data hub's page list. The Menu keeps only your pinned pages and All pages. In the top bar (computer): your favourite timeframes beside the timeframe menu, Replay after Indicators, and on the right your chart tabs (name and a round button for each), Quick search, Settings, and Trade at the end. Layers › Indicators opens the chart engine's own indicators (the top bar no longer has its own Indicators button; the / key still opens them), and the switches inside each Layers group are tiles. Settings is one window: the sections on the left, every setting on one long page on the right, a search box that lists matching settings, and a star that keeps a setting under Favourites."],
   ["Watchlist and alerts", "Watchlist: each market with a small chart of the last 24 hours, the price and the change over 24 hours (green up, red down); tap a row to open its chart, Add puts the open chart on the list, Edit shows − to take one off. Alerts: Active, Triggered, Paused and Log. The switch on an alert pauses it without deleting it (the Mac's Telegram copy pauses too) and turns it on again; Triggered lists alerts that went off or ran out, with Restart; Log lists every alert that went off, newest first (the last 100), with Clear the log. New alert (or tap a row to change one) opens the alert window. The search box at the top of the watchlist narrows your list as you type and finds any Binance futures market (crypto, gold, silver, shares): Add puts it on the list, tapping the row opens its chart. Enter adds the first match; Esc clears the box."],
   ["Finding anything", "Search everything (Ctrl K, the Search button, or Menu → Search) finds every page, tool, market, layer, setting and indicator by name. Press ? for the keyboard shortcuts."],
   ["The two chart engines", "Vela (the default) is the TradingView-like chart with layouts, drawing tools and the symbol search with tabs. The Original engine is the site's first chart. Both draw the site's layers. Switch in Settings → Appearance."],
@@ -34892,13 +35092,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.105", "at": "2026-12-19T16:58:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.106", "at": "2026-12-20T13:17:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.105", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.106", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
@@ -37409,12 +37609,12 @@ function qxBind(p){
 (function(){
   if(window.__pane) return;
   try{ const o = swToggle; swToggle = function(){ if(QX.qs){ qxClose(); return; } try{ if(SW.open){ swClose(); return; } }catch(e){} const a = document.querySelector("[data-u8b='set']") || document.getElementById("setBtn2") || document.getElementById("setBtn"); qxOpen(a && a.getBoundingClientRect().width ? a : null); }; }catch(e){}
-  for(const id of ["setBtn", "setBtn2"]){ const b = document.getElementById(id); if(b){ b.onclick = e => { try{ e.preventDefault(); }catch(x){} qxToggle(b); }; b.title = "Quick settings (Alt+S)"; } }
+  for(const id of ["setBtn", "setBtn2"]){ const b = document.getElementById(id); if(b){ b.onclick = e => { try{ e.preventDefault(); }catch(x){} qxToggle(b); }; b.title = "Settings (Alt+S)"; } }
   document.addEventListener("click", e => { const b = e.target && e.target.closest ? e.target.closest("[data-u8b='set'],.vela-mb-settings,.vela-bb-settings") : null; if(!b) return; e.preventDefault(); e.stopPropagation(); qxToggle(b); }, true);      // the top bar's ⚙, the bottom bar's ⚙ and the phone bar's ⚙
   document.addEventListener("pointerdown", e => { if(!QX.qs) return; const p = document.getElementById("qxPop"); if(!p || p.contains(e.target)) return; if(QX.anchor && QX.anchor.contains && QX.anchor.contains(e.target)) return; if(e.target.closest && e.target.closest("[data-u8b='set'],.vela-mb-settings,.vela-bb-settings,#setBtn,#setBtn2")) return; qxClose(); }, true);
   addEventListener("keydown", e => { if(!QX.qs) return; if(e.key === "Escape" || (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyS")){ e.preventDefault(); e.stopPropagation(); qxClose(); } }, true);      // first, before the chart library's own keys
   addEventListener("resize", () => { try{ qxPlace(); }catch(e){} });
-  try{ const t = setInterval(() => { const b = document.querySelector("[data-u8b='set']"); if(b){ b.title = "Quick settings (Alt+S)"; b.setAttribute("aria-label", "Quick settings"); } if(Date.now() - QX.t0 > 60e3) clearInterval(t); }, 2000); QX.t0 = Date.now(); }catch(e){}
+  try{ const t = setInterval(() => { const b = document.querySelector("[data-u8b='set']"); if(b){ b.title = "Settings (Alt+S)"; b.setAttribute("aria-label", "Settings"); } if(Date.now() - QX.t0 > 60e3) clearInterval(t); }, 2000); QX.t0 = Date.now(); }catch(e){}
 })();
 
 /* ── 3. the premium filter: off the chart, at the top of the Option OI flow panel ── */
@@ -37471,9 +37671,10 @@ function qxTabsTick(){
   /* the search bar: the seven groups and Quick settings */
   try{ const o = lxCmdItems; lxCmdItems = function(){ const L = o.apply(this, arguments); try{
       const old = new Set(["Appearance", "Chart", "Top bar", "Layers and panels", "Option levels", "Patterns", "Liquidations", "Time", "Screen and power", "Sounds and alerts", "Data and connections", "Keyboard", "Diagnostics", "Backup and reset", "Data keys", "Auto tools", "AI"]);
-      for(let i = L.length - 1; i >= 0; i--){ const x = L[i]; if(x && x.g === "Settings" && /^Settings: /.test(x.t) && old.has(x.t.slice(10))) L.splice(i, 1); }
-      L.push({g:"Settings", ic:"⚡", t:"Quick settings", run:() => { try{ qxOpen(null); }catch(e){} }, k:"quick settings walls levels news ai alerts theme settings", hint:"Alt+S"});
-      for(const g of QX_G) L.push({g:"Settings", ic:g.icon, t:"Settings: " + g.name, run:() => { try{ swOpen(g.id); }catch(e){} }, k:("settings " + g.name + " " + g.d).toLowerCase(), hint:""}); }catch(e){} return L; }; }catch(e){}
+      for(let i = L.length - 1; i >= 0; i--){ const x = L[i]; if(x && x.g === "Settings" && /^Settings: /.test(x.t)) L.splice(i, 1); }
+      L.push({g:"Settings", ic:"⚙️", t:"Settings", run:() => { try{ swOpen(); }catch(e){} }, k:"settings favourites all settings options preferences", hint:"Alt+S"});
+      for(const s of SX_SEC) if(s[0] !== "fav") L.push({g:"Settings", ic:"⚙️", t:"Settings: " + s[1], run:() => { try{ swOpen(s[0]); }catch(e){} }, k:("settings " + s[1]).toLowerCase(), hint:""});
+      try{ if(VEL.on) L.push({g:"Settings", ic:"⚙️", t:"Settings: Chart library", run:() => { try{ swOpen("lib"); }catch(e){} }, k:"settings chart library vela symbol status line price lines scales canvas advanced", hint:""}); }catch(e){} }catch(e){} return L; }; }catch(e){}
 })();
 
 /* ── the look ── */
@@ -37532,17 +37733,278 @@ function qxTabsTick(){
     let n = 0; const t = setInterval(() => { n++; try{ if((window.__bmState && __bmState().rec.ok) || n > 40){ clearInterval(t); setTimeout(say, 2500); } }catch(e){ clearInterval(t); } }, 500); }      // once the chart is up, so other start-up notes do not hide it
 })();
 
-/* ═════════════ .103: Vela only ═════════════
-   The Original chart engine is gone from every menu and can no longer start: Settings › Chart no longer has Chart engine, Quick settings no longer has its
-   two buttons, and the chart library's own sections are called "Chart library" so nothing reads as a second engine. (The page's own drawing code is still
-   used by the Mac's hidden bot and data frames, which nobody sees.) */
+/* .106: the Vela-only layer of .103 is taken out: the Original chart engine is a choice again */
+
+/* ═════════════ .106: one Settings window: a list of sections beside one long page ═════════════
+   The window of .101 (a home page of tiles, seven groups with the rest under "More", and a separate Quick settings) made some settings harder to reach.
+   This one has no home page, no folds and no second window:
+   · on the left a list of sections; on the right EVERY setting on one long page. The list jumps to a section, shows where you are, and under the section
+     you are in it lists that section's headings, so any heading is two clicks away;
+   · a search box at the top lists matching settings as you type; Enter or a click jumps to the setting and marks it;
+   · a star beside a setting keeps it under Favourites, the first section (it starts with the option levels, news, AI, theme, chart type and data source);
+   · a few short choices sit side by side instead of in a list; the theme is two small pictures;
+   · with the Vela engine, Vela's own six sections (Symbol, Status line, Price lines, Scales and lines, Canvas, Advanced) are part of the same page, under
+     "Chart library", and the search finds their rows too.
+   The ⚙ buttons and Alt+S open this window; Quick settings is gone (its rows are the first Favourites, its panel buttons are the "Open" row). */
+const SX = window.SX = {G:null, parts:[], metas:[], sec:"fav", sub:"", want:null, hits:[], hi:0, raf:0, lockT:0, vela:false, defs0:null, row0:null, nat:[], q:"", top:0, goneAt:0, goneTop:0, railK:""};
+const SX_SEC = [["fav", "Favourites"], ["look", "Appearance"], ["chart", "Chart"], ["lay", "Layers"], ["opt", "Options"], ["liq", "Liquidations"], ["auto", "Auto tools"], ["snd", "News, AI and alerts"], ["data", "Data"], ["sys", "System"]];
+const SX_ICO = {fav:"<path d='m12 3.8 2.5 5.2 5.7.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z'/>", look:"<circle cx='12' cy='12' r='8'/><path d='M12 4a8 8 0 0 0 0 16z' fill='currentColor' stroke='none'/>",
+  chart:"<path d='M7 4v3M7 15v5M17 3v4M17 14v6'/><rect x='5' y='7' width='4' height='8' rx='1'/><rect x='15' y='7' width='4' height='7' rx='1'/>", lay:"<path d='m12 3 9 5-9 5-9-5z'/><path d='m3 13 9 5 9-5'/>",
+  opt:"<path d='M4 6h16M4 12h16M4 18h16'/><circle cx='15' cy='6' r='2' fill='currentColor'/><circle cx='9' cy='12' r='2' fill='currentColor'/>", liq:"<path d='M12 3s6 6.500 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z'/>",
+  auto:"<path d='m4 20 11-11'/><path d='m14.500 3.500.9 2.100 2.100.9-2.100.9-.9 2.100-.9-2.100-2.100-.9 2.100-.9zM19 12l.6 1.400 1.400.6-1.400.6-.6 1.400-.6-1.400-1.400-.6 1.400-.6z'/>", snd:"<path d='M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15z'/><path d='M10 20a2 2 0 0 0 4 0'/>",
+  data:"<ellipse cx='12' cy='6' rx='7' ry='2.500'/><path d='M5 6v12c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500V6M5 12c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500'/>", sys:"<circle cx='12' cy='12' r='3'/><path d='M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100'/>",
+  lib:"<rect x='3.500' y='4.500' width='17' height='15' rx='2'/><path d='m7 15 3-4 3 3 4-5'/>", q:"<circle cx='11' cy='11' r='7'/><path d='m20 20-3.600-3.600'/>"};
+/* where each of the older sections, headings and single settings goes: [section, heading] */
+const SX_CAT = {look:["look", "Theme and look"], chart:["chart", "Engine and type"], time:["chart", "Time"], pat:["chart", "Patterns"], layers:["lay", "Layers"], bar:["look", "Top bar"], opt:["opt", "Option levels"], liq:["liq", "Liquidation heatmap"], auto:["auto", "How it draws"],
+  snd:["snd", "Sounds and alerts"], ai:["snd", "AI"], data:["data", "Connections"], datakeys:["data", "Data keys"], power:["sys", "Screen and power"], pw:["sys", "Passwords"], keys:["sys", "Keyboard"], diag:["sys", "Diagnostics"], backup:["sys", "Backup"]};
+const SX_HEAD = {"look|Theme":["look", "Theme and look"], "chart|Chart":["chart", "Engine and type"], "layers|Layout":["look", "Layout"], "bar|Layouts":["look", "Top bar layouts (Original engine)"], "bar|Tools that moved here":["look", "Top bar: tools"], "bar|Show in the top bar":["look", "Top bar: what it shows"],
+  "layers|Price":["lay", "Price and liquidations"], "layers|Panels and alerts":["lay", "Panels"]};
+const SX_ITEM = {aimaster:["snd", "AI"], aitab:["snd", "AI"], autoupd:["sys", "Updates"], lean2:["snd", "Lean score"], lean3:["snd", "Lean score"], mkblean:["snd", "Lean score"], econln:["snd", "News lines"], hmxohx:["opt", "Option heatmap"],
+  cache:["sys", "Browser cache"], qcache:["sys", "Browser cache"], pgmenu:["look", "Layout"], qx_opf:["opt", "Option levels"]};
+const SX_ORD = {look:["Theme and look", "Layout", "Colours", "Right panel", "Top bar", "Top bar: what it shows", "Top bar: tools", "Top bar layouts"], chart:["Engine and type", "Candles", "Grid and crosshair", "Price scale", "Status line and price lines", "Separators", "Time", "Drawing tools", "Indicators", "Patterns"],
+  lay:["Option levels", "Order flow", "Price and liquidations", "News and sessions", "Panels"], opt:["Option levels", "Option trade flow", "Option heatmap"], snd:["AI", "News lines", "Lean score", "Sounds and alerts"],
+  sys:["Screen and power", "Browser tab", "Security", "Passwords", "Updates", "Keyboard", "Profiles", "Files", "Backup", "Browser cache", "Diagnostics", "About"]};
+const SX_FAV0 = ["p_mLay_walls", "p_mLay_prof", "p_mLay_pain", "p_mLay_gex", "p_mLay_move", "p_expiry", "qx_opf", "p_nwalls", "p_mLay_econ", "p_mLay_tg", "aimaster", "theme", "p_ctype", "p_src"];
+const SX_GO = [["tab:owall", "Walls panel"], ["tab:liqp", "OI flow · Liquidations"], ["hub:oa", "Option analysis"], ["tab:brp", "Briefing"], ["tab:aiTab", "AI chat"], ["run:alopen", "Price alerts"], ["run:sndopen", "Sounds"]];
+const SX_STAR = {toggle:1, select:1, range:1, color:1, button:1};
+const SX_FIRST = ["engine", "p_ctype", "theme", "lxlook", "aimaster", "p_src", "p_expiry"];      // these lead their heading
+function sxSvg(k, s){ return "<svg viewBox='0 0 24 24' width='" + (s || 18) + "' height='" + (s || 18) + "' fill='none' stroke='currentColor' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>" + (SX_ICO[k] || "") + "</svg>"; }
+function sxFav(){ let v = null; try{ v = store.get("sx_fav", null); }catch(e){} return Array.isArray(v) ? v.filter(x => typeof x === "string") : SX_FAV0.slice(); }
+function sxFavSet(l){ try{ store.set("sx_fav", l.slice(0, 80)); }catch(e){} }
+function sxPhone(){ try{ return innerWidth <= 760; }catch(e){ return false; } }
+
+/* every setting, sorted into the sections */
+function sxGroups(){
+  let C = []; const r0 = QX.raw; QX.raw = true; try{ C = SX.defs0() || []; }catch(e){ try{ console.warn("settings", e); }catch(x){} } QX.raw = r0;
+  const S = {}, byId = new Map(), seen = new Set(); for(const s of SX_SEC) if(s[0] !== "fav") S[s[0]] = {id:s[0], name:s[1], heads:[], hm:new Map()};
+  const put = (sec, head, it, cat) => { const g = S[sec] || S.sys; head = String(head || "Other"); let h = g.hm.get(head); if(!h){ h = {label:head, key:g.id + "|" + head, cat, items:[]}; g.hm.set(head, h); g.heads.push(h); } h.items.push(it); };
+  for(const c of C){ if(!c || !Array.isArray(c.items)) continue; let head = null; const d = SX_CAT[c.id] || ["sys", c.name || "Other"];
+    for(const it of c.items){ if(!it) continue; if(it.t === "h"){ head = it.label; continue; } if(it.t === "fold" || it.t === "foldEnd") continue;
+      if(it.id){ if(seen.has(it.id)) continue; seen.add(it.id); byId.set(it.id, it); }
+      const t = (it.id && SX_ITEM[it.id]) || SX_HEAD[c.id + "|" + head] || [d[0], head || d[1]];
+      put(t[0], t[1], it, c.id + (head ? "|" + head : "")); } }
+  try{ if(typeof OPF !== "undefined" && typeof OPF_M !== "undefined" && !byId.has("qx_opf")){ const it = qxOpfItem(); byId.set("qx_opf", it); put("opt", "Option levels", it, "opt"); } }catch(e){}
+  const secs = [];
+  for(const s of SX_SEC){ const g = S[s[0]]; if(!g || !g.heads.length) continue; const ord = SX_ORD[g.id] || [], rank = h => { const i = ord.findIndex(o => h.label === o || h.label.indexOf(o + " ") === 0 || h.label.indexOf(o + ":") === 0); return i < 0 ? 999 : i; };
+    g.heads = g.heads.map((h, i) => [h, rank(h), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0]);
+    for(const h of g.heads){ const f = h.items.filter(it => it.id && SX_FIRST.indexOf(it.id) >= 0); if(f.length){ f.sort((a, b) => SX_FIRST.indexOf(a.id) - SX_FIRST.indexOf(b.id)); h.items = f.concat(h.items.filter(it => f.indexOf(it) < 0)); } }
+    secs.push(g); }
+  return {secs, byId};
+}
+/* one row: the site's own row, with a star, and a few short choices side by side */
+function sxRow(it, fav, F){
+  let h = ""; try{ h = SX.row0(it) || ""; }catch(e){ return ""; } if(!h) return "";
+  try{
+    if(it.t === "select" && Array.isArray(it.opts) && it.opts.length >= 2 && h.indexOf("<select data-sid='") >= 0){
+      const v = String(it.get()), cards = it.id === "theme" && it.opts.length <= 3, n = it.opts.reduce((a, o) => a + String(o[1]).length, 0), seg = !cards && it.opts.length <= 4 && n <= 34 && it.opts.every(o => String(o[1]).length <= 18);
+      if(cards || seg){ const b = it.opts.map(o => "<button type='button' data-sxv='" + escH(o[0]) + "' class='" + (String(o[0]) === v ? "on" : "") + "' aria-pressed='" + (String(o[0]) === v) + "'>" + (cards ? "<i></i>" + escH(String(o[1]).replace(/\s*\(.*\)\s*$/, "")) : escH(o[1])) + "</button>").join("");
+        h = h.replace("<select data-sid='", "<select class='sxHid' tabindex='-1' aria-hidden='true' data-sid='").replace("<div class='swctl'>", "<div class='swctl'><div class='" + (cards ? "sxCards" : "sxSeg") + "' role='group' aria-label='" + escH(it.label) + "'>" + b + "</div>"); } }
+    if(it.id && SX_STAR[it.t] && h.indexOf("<div class='swctl'>") >= 0){ const on = F.indexOf(it.id) >= 0;
+      h = h.replace("<div class='swctl'>", "<button type='button' class='sxStar" + (on ? " on" : "") + "' data-sxfav='" + escH(it.id) + "' aria-pressed='" + on + "' aria-label='" + (on ? "Take out of Favourites" : "Keep under Favourites") + "' title='" + (on ? "Take out of Favourites" : "Keep under Favourites") + "'>" + sxSvg("fav", 16) + "</button><div class='swctl'>"); }
+    if(fav) h = h.replace("<div class='swr", "<div class='swr sxFavRow");
+  }catch(e){}
+  return h;
+}
+function sxGoRow(){
+  const b = []; for(const g of SX_GO){ const a = g[0]; try{ if(a.indexOf("tab:") === 0){ const t = qxTabBtn(a.slice(4)); if(!t || t.hidden) continue; } else if(a.indexOf("hub:") === 0){ if(!HUB_PAGES.some(p => p[0] === a.slice(4))) continue; } else if(a.indexOf("run:") === 0){ if(!SW.map[a.slice(4)]) continue; } }catch(e){ continue; }
+    b.push("<button type='button' data-sxgo='" + a + "'>" + escH(g[1]) + "</button>"); }
+  return b.length ? "<div class='sxGo'><span>Open</span>" + b.join("") + "</div>" : "";
+}
+function sxParts(){
+  const G = sxGroups(), F = sxFav(), parts = [], metas = [], push = (h, it) => { if(h){ parts.push(h); metas.push(it || null); } };
+  SW.map = {}; for(const [id, it] of G.byId) SW.map[id] = it;
+  push("<div class='sxCap' data-sec='fav'>Favourites<small>the settings you starred</small></div>");
+  push(sxGoRow());
+  let n = 0; for(const id of F){ const it = G.byId.get(id); if(!it || !SX_STAR[it.t]) continue; const h = sxRow(it, true, F); if(h){ push(h, it); n++; } }
+  push("<div class='swn sxTip'>" + sxSvg("fav", 14) + "<span>" + (n ? "The star beside any setting below keeps it here; a click on a gold star takes it out." : "Nothing is starred. The star beside any setting below keeps it here.") + "</span></div>");
+  for(const s of G.secs){ push("<div class='sxCap' data-sec='" + s.id + "'>" + escH(s.name) + "</div>");
+    for(const hd of s.heads){ push("<h4 class='sxH' data-sxs='" + s.id + "' data-sxa='" + escH(hd.key) + "' data-sxc='" + escH(hd.cat || "") + "'>" + escH(hd.label) + "</h4>"); for(const it of hd.items) push(sxRow(it, false, F), it); } }
+  return {G, parts, metas};
+}
+function sxQHtml(){ return "<div class='sxQw'>" + sxSvg("q", 17) + "<input type='search' id='sxQ' placeholder='Search settings' autocomplete='off' autocapitalize='off' spellcheck='false' aria-label='Search settings' aria-controls='sxHits'><div id='sxHits' role='listbox' hidden></div></div>"; }
+function sxScroller(){ return SX.vela ? document.querySelector(".sxDlg .vela-sd-pane") : document.querySelector("#setBox .sxMain"); }
+function sxRailPaint(){
+  const rail = document.getElementById("sxRail"); if(!rail || !SX.G) return; const lib = SX.vela && SX.nat.length;
+  const k = SX.G.secs.map(s => s.id + ":" + s.heads.map(h => h.label).join("|")).join(";") + (lib ? "#" + SX.nat.join("|") : "");
+  if(SX.railK !== k || !rail.firstChild){ SX.railK = k; let h = "";
+    const one = (id, name, subs) => "<button type='button' class='sxRb' data-sxsec='" + id + "'><span class='ic'>" + sxSvg(id, 18) + "</span><span class='tx'>" + escH(name) + "</span></button>" + (subs && subs.length > 1 ? "<div class='sxSub'>" + subs.map(x => "<button type='button' data-sxs='" + id + "' data-sxh='" + escH(x[0]) + "' title='" + escH(x[1]) + "'>" + escH(x[1]) + "</button>").join("") + "</div>" : "");
+    h += one("fav", "Favourites"); for(const s of SX.G.secs) h += one(s.id, s.name, s.heads.map(x => [x.key, x.label]));
+    if(lib) h += "<div class='sxRl'>Vela</div>" + one("lib", "Chart library", SX.nat.map((n, i) => ["v" + i, n]));
+    rail.innerHTML = h; }
+  sxMark(SX.sec, SX.sub, true);
+}
+function sxMark(sec, sub, force){
+  if(!force && sec === SX.sec && sub === SX.sub) return; SX.sec = sec; SX.sub = sub || ""; try{ SW.cat = sec; if(VEL.sdOn) VEL.sdCat = sec; }catch(e){}
+  const rail = document.getElementById("sxRail"); if(!rail) return; let on = null;
+  for(const b of rail.querySelectorAll(".sxRb")){ const o = b.dataset.sxsec === sec; b.classList.toggle("on", o); if(o) on = b; }
+  for(const b of rail.querySelectorAll(".sxSub button")) b.classList.toggle("on", b.dataset.sxs === sec && b.dataset.sxh === SX.sub);
+  if(on){ try{ if(sxPhone()){ const l = on.offsetLeft - 12, r = l + on.offsetWidth + 24; if(l < rail.scrollLeft) rail.scrollLeft = l; else if(r > rail.scrollLeft + rail.clientWidth) rail.scrollLeft = r - rail.clientWidth; }
+      else { const t = on.offsetTop - 8, b2 = on.offsetTop + on.offsetHeight + 8; if(t < rail.scrollTop) rail.scrollTop = t; else if(b2 > rail.scrollTop + rail.clientHeight) rail.scrollTop = b2 - rail.clientHeight; } }catch(e){} }
+}
+function sxSpy(){
+  SX.raf = 0; const sc = sxScroller(); if(!sc) return; SX.top = sc.scrollTop; if(Date.now() < SX.lockT) return;
+  const y0 = sc.getBoundingClientRect().top + 100; let sec = "fav", sub = "";
+  for(const c of document.querySelectorAll("#setBox .sxMain .sxCap[data-sec]")){ if(c.getBoundingClientRect().top <= y0) sec = c.dataset.sec; else break; }
+  const lc = SX.vela ? document.getElementById("sxLibCap") : null, end = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 3 && sc.scrollTop > 0;
+  if(SX.pin){ if(end){ sxMark(SX.pin.sec, SX.pin.sub); return; } SX.pin = null; }
+  if(lc && (lc.getBoundingClientRect().top <= y0 || end)){ sec = "lib"; for(const n of document.querySelectorAll(".sxDlg .sxNat")){ if(n.getBoundingClientRect().top <= y0 + 40) sub = n.dataset.sxsec; else break; } if(!sub) sub = "v0"; }
+  else { if(end && SX.G && SX.G.secs.length) sec = SX.G.secs[SX.G.secs.length - 1].id;
+    for(const h of document.querySelectorAll("#setBox .sxMain h4.sxH")){ if(h.dataset.sxs !== sec) continue; if(h.getBoundingClientRect().top <= y0 + 40) sub = h.dataset.sxa; else break; } }
+  sxMark(sec, sub);
+}
+function sxOnScroll(){ if(!SX.raf) SX.raf = requestAnimationFrame(sxSpy); }
+function sxResolve(cat){
+  cat = cat == null ? "" : String(cat); if(!cat) return null;
+  if(cat === "lib" || /^v\d+$/.test(cat) || SX_SEC.some(s => s[0] === cat)) return {sec:cat};
+  const d = SX_CAT[cat]; if(d) return {sec:d[0], cat};
+  return null;
+}
+function sxTarget(w){
+  const main = document.querySelector("#setBox .sxMain"); if(!main || !w) return null; if(w.el) return w.el;
+  if(w.sec === "lib") return document.getElementById("sxLibCap"); if(/^v\d+$/.test(w.sec || "")) return document.querySelector(".sxDlg .sxNat[data-sxsec='" + w.sec + "']");
+  if(w.sid){ for(const r of main.querySelectorAll(".swr[data-sid]")) if(r.dataset.sid === w.sid && !r.classList.contains("sxFavRow")) return r; }
+  if(w.key){ for(const h of main.querySelectorAll("h4.sxH")) if(h.dataset.sxa === w.key) return h; }
+  if(w.cat){ for(const h of main.querySelectorAll("h4.sxH")){ const c = h.dataset.sxc || ""; if(c === w.cat || c.indexOf(w.cat + "|") === 0) return h; } }
+  return main.querySelector(".sxCap[data-sec='" + (w.sec || "fav") + "']");
+}
+function sxGoTo(w, instant, mid){
+  const sc = sxScroller(), el = sxTarget(w); if(!sc || !el) return null;
+  let top = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop; if(mid) top -= 150; else if(!el.classList.contains("sxCap")) top -= 12; if(el.dataset && el.dataset.sec === "fav") top = 0;
+  const past = top > sc.scrollHeight - sc.clientHeight + 2;                    // the place is in the last screenful: it cannot come to the top, so the list keeps the mark on what was asked for while the page rests at its end
+  top = Math.max(0, Math.min(top, sc.scrollHeight - sc.clientHeight)); let less = false; try{ less = document.documentElement.getAttribute("data-motion") === "less" || matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){}
+  const far = Math.abs(top - sc.scrollTop) > 9000, d = top - sc.scrollTop;        // a long way: no slow ride past hundreds of rows. A middling way: most of it at once, the last stretch as a glide
+  if(!instant && !less && !far && Math.abs(d) > 1400) sc.scrollTop = top - Math.sign(d)*420;
+  SX.lockT = Date.now() + (instant || less || far ? 120 : 650);
+  SX.pin = null;
+  if(!mid){ const nat = /^v\d+$/.test(w.sec || ""), ms = nat ? "lib" : (w.sec || "fav"), mb = nat ? w.sec : (w.key || (el.dataset && el.dataset.sxa) || ""); sxMark(ms, mb, false); if(past) SX.pin = {sec:ms, sub:mb}; }
+  try{ sc.scrollTo({top, behavior:instant || less || far ? "auto" : "smooth"}); }catch(e){ sc.scrollTop = top; }
+  setTimeout(() => { SX.lockT = 0; sxSpy(); }, instant || less || far ? 140 : 700);
+  return el;
+}
+function sxHold(w){                                        // a window that has just opened on one place stays on it while the page under it settles (fonts, late rows); a touch or the wheel ends it
+  const k = SX.holdK = (SX.holdK || 0) + 1;
+  for(const ms of [50, 160, 380, 800]) setTimeout(() => { if(SX.holdK !== k || !SW.open) return; const sc = sxScroller(), el = sxTarget(w); if(!sc || !el) return;
+    let top = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop; if(!el.classList.contains("sxCap")) top -= 12; if(el.dataset && el.dataset.sec === "fav") top = 0; top = Math.max(0, Math.min(top, sc.scrollHeight - sc.clientHeight));
+    if(Math.abs(sc.scrollTop - top) > 3){ SX.lockT = Date.now() + 100; sc.scrollTop = top; setTimeout(() => { SX.lockT = 0; sxSpy(); }, 120); } }, ms);
+}
+function sxHoldTop(top){ const k = SX.holdK = (SX.holdK || 0) + 1; for(const ms of [0, 50, 160, 380, 800]) setTimeout(() => { if(SX.holdK !== k || !SW.open) return; const sc = sxScroller(); if(sc && Math.abs(sc.scrollTop - top) > 3){ SX.lockT = Date.now() + 100; sc.scrollTop = top; setTimeout(() => { SX.lockT = 0; sxSpy(); }, 120); } }, ms); }
+function sxFlash(el){ if(!el) return; try{ el.classList.remove("sxFlash"); void el.offsetWidth; el.classList.add("sxFlash"); setTimeout(() => { try{ el.classList.remove("sxFlash"); }catch(e){} }, 2000); }catch(e){} }
+
+/* the search: a list of matching settings under the box */
+function sxSearch(q){
+  const out = [], W = q.toLowerCase().split(/\s+/).filter(Boolean); if(!W.length || !SX.G) return out; const ok = t => W.every(w => t.indexOf(w) >= 0);
+  for(const s of SX.G.secs) for(const h of s.heads){
+    if(ok((h.label + " " + s.name).toLowerCase())) out.push({sc:1.500, label:h.label, crumb:s.name, w:{sec:s.id, key:h.key}});
+    for(const it of h.items){ if(!it || it.t === "note" || !it.label) continue; const lab = String(it.label), a = lab.toLowerCase(), b = a + " " + h.label.toLowerCase() + " " + s.name.toLowerCase(), c = b + " " + String(it.desc || "").toLowerCase();
+      const sc = ok(a) ? (a.indexOf(W[0]) === 0 ? 0 : 0.500) : ok(b) ? 1 : ok(c) ? 2 : -1; if(sc < 0) continue;
+      out.push({sc, label:lab, crumb:s.name + " · " + h.label, w:it.id && it.t !== "kbd" ? {sec:s.id, sid:it.id, key:h.key} : {sec:s.id, key:h.key}}); } }
+  if(SX.vela) try{ for(const pn of document.querySelectorAll(".sxDlg .sxNat")){ let hd = "";
+      for(const el of pn.querySelectorAll(".vela-field-section, .vela-sd-row")){ if(el.classList.contains("vela-field-section")){ hd = el.textContent.trim(); continue; }
+        const le = el.querySelector(".vela-field-label, .vela-field-toggle-label"), lab = (le ? le.textContent : el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 60); if(!lab) continue;
+        const a = lab.toLowerCase(), b = a + " " + hd.toLowerCase() + " " + String(pn.dataset.sxn || "").toLowerCase() + " chart library vela", sc = ok(a) ? 0.700 : ok(b) ? 1.200 : -1; if(sc < 0) continue;
+        out.push({sc, label:lab, crumb:"Chart library · " + (pn.dataset.sxn || "") + (hd ? " · " + hd : ""), w:{sec:pn.dataset.sxsec, el}}); } } }catch(e){}
+  return out.map((x, i) => [x, i]).sort((x, y) => x[0].sc - y[0].sc || x[1] - y[1]).map(x => x[0]).slice(0, 14);
+}
+function sxHitsPaint(){
+  const box = document.getElementById("sxHits"); if(!box) return; const q = SX.q.trim(); if(!q){ box.hidden = true; box.innerHTML = ""; SX.hits = []; return; }
+  SX.hits = sxSearch(q); SX.hi = 0;
+  box.innerHTML = SX.hits.length ? SX.hits.map((h, i) => "<button type='button' role='option' data-sxhit='" + i + "' class='" + (i === 0 ? "on" : "") + "'>" + escH(h.label) + "<small>" + escH(h.crumb) + "</small></button>").join("") : "<div class='none'>Nothing matches “" + escH(q) + "”.</div>";
+  box.hidden = false; box.scrollTop = 0;
+}
+function sxHitsHide(clear){ const box = document.getElementById("sxHits"); if(box) box.hidden = true; if(clear){ SX.q = ""; SX.hits = []; const i = document.getElementById("sxQ"); if(i) i.value = ""; } }
+function sxJump(hit){ if(!hit) return; sxHitsHide(true); const el = sxGoTo(hit.w, false, true); setTimeout(() => sxFlash(el), 260); try{ const i = document.getElementById("sxQ"); if(i) i.blur(); }catch(e){} }
+
+/* drawing the window */
 (function(){
   if(window.__pane) return;
-  try{ const o = swDefs; swDefs = function(){ const C = o.apply(this, arguments); try{ for(const c of C) if(c && Array.isArray(c.items)) c.items = c.items.filter(it => !(it && it.id === "engine")); }catch(e){} return C; }; }catch(e){}
-  try{ const s = QX_QS.find(x => x.id === "ch"); if(s) s.rows = s.rows.filter(r => r[0] !== "engine"); }catch(e){}
-  try{ const o = qxRailFix; qxRailFix = function(rail){ const r = o.apply(this, arguments); try{ const e = rail && rail.querySelector(".qxEng span"); if(e) e.textContent = "Chart library"; }catch(x){} return r; }; }catch(e){}
-  try{ const o = u8SdHomeHtml; u8SdHomeHtml = function(){ return String(o.apply(this, arguments) || "").replace("<h3>Chart engine <small>", "<h3>Chart library <small>"); }; }catch(e){}
-  try{ store.set("engine", "vela"); }catch(e){}
+  SX.defs0 = swDefs; SX.row0 = swRow;
+  swDefs = function(){ if(QX.raw) return SX.defs0.apply(this, arguments);
+    try{ return sxGroups().secs.map(s => { const items = []; for(const h of s.heads){ items.push(swH(h.label)); for(const it of h.items) items.push(it); } return {id:s.id, icon:"", name:s.name, items}; }); }catch(e){ try{ console.warn("settings", e); }catch(x){} return SX.defs0.apply(this, arguments); } };
+  const carry = (a, b) => { try{ for(const el of a.querySelectorAll("input[id], textarea[id]")){ if(el.type === "checkbox" || el.type === "radio" || el.type === "range" || el.type === "color") continue; if(el.value === el.defaultValue) continue; const n = b.querySelector("#" + CSS.escape(el.id)); if(n && n.value !== el.value) n.value = el.value; } }catch(e){} };
+  swRender = function(keep, why){
+    const box = $("setBox"); if(!box) return; const inV = box.classList.contains("inVela"), mode = inV ? "v" : "o"; SX.vela = inV;
+    let P; try{ P = sxParts(); }catch(e){ try{ console.warn("settings", e); }catch(x){} return; } SX.G = P.G;
+    let main = box.querySelector(".sxMain");
+    if(!main || box.dataset.sxm !== mode){ box.dataset.sxm = mode; box.classList.add("sxBox"); keep = false; SX.railK = "";
+      box.innerHTML = inV ? "<div class='sxMain' tabindex='-1'></div>"
+        : "<div class='sxTop'><h2>Settings</h2>" + sxQHtml() + "<button type='button' class='sxX' data-sw='close' aria-label='Close' title='Close (Esc)'>✕</button></div><div class='sxBody'><nav class='sxRail' id='sxRail' aria-label='Sections'></nav><div class='sxMain' tabindex='-1'></div></div>"
+          + "<div class='sxFoot'><button type='button' class='sxLink' data-sx='reset' title='Shows “Reset every setting” under System'>Reset all…</button><span class='sxNote'>Changes apply at once</span><span class='sp'></span><button type='button' class='sxDone' data-sx='done'>Done</button></div>";
+      main = box.querySelector(".sxMain"); if(!inV) main.addEventListener("scroll", sxOnScroll, {passive:true}); }
+    const bindAll = () => { for(let i = 0; i < P.metas.length; i++){ const it = P.metas[i]; if(it && it.t === "custom" && it.bind) try{ it.bind(); }catch(e){} } };
+    const pwd = $("swKeyIn") ? $("swKeyIn").value : "", msg = why === "keep-msg" && $("swKeyMsg") ? [$("swKeyMsg").className, $("swKeyMsg").textContent] : null;
+    if(keep && SX.parts.length === P.parts.length && main.children.length === P.parts.length){
+      const act = document.activeElement;
+      for(let i = 0; i < P.parts.length; i++){ if(SX.parts[i] === P.parts[i]) continue; const t = document.createElement("template"); t.innerHTML = P.parts[i]; const n = t.content.firstElementChild, o = main.children[i]; if(!n || t.content.childElementCount !== 1){ keep = false; break; }
+        const had = act && o.contains(act) ? (act.classList.contains("sxStar") ? ".sxStar" : act.dataset.sxv != null ? "[data-sxv='" + String(act.dataset.sxv).replace(/'/g, "") + "']" : "input,select,button:not(.sxStar)") : "";
+        carry(o, n); main.replaceChild(n, o); const it = P.metas[i]; if(it && it.t === "custom" && it.bind && why !== "keep-msg") try{ it.bind(); }catch(e){}
+        if(had && !(act.tagName === "INPUT" && act.type === "range")){ const f = n.querySelector(had); if(f) try{ f.focus({preventScroll:true}); }catch(e){} } }
+    }
+    if(!(keep && SX.parts.length === P.parts.length && main.children.length === P.parts.length)){
+      const sc = sxScroller(), top = keep && sc ? sc.scrollTop : null; main.innerHTML = P.parts.join(""); if(main.children.length !== P.parts.length) try{ console.warn("settings: rows", main.children.length, P.parts.length); }catch(e){}
+      bindAll(); if(top != null && sc) sc.scrollTop = top; }
+    SX.parts = P.parts; SX.metas = P.metas;
+    if(pwd && $("swKeyIn") && !$("swKeyIn").value) $("swKeyIn").value = pwd; if(msg && $("swKeyMsg")){ $("swKeyMsg").className = msg[0]; $("swKeyMsg").textContent = msg[1]; }
+    sxRailPaint(); if(!SX.raf) SX.raf = requestAnimationFrame(sxSpy);
+  };
+  /* the Vela engine: the window is Vela's settings window; Vela's own list and title give way, its six sections join the page */
+  velSdMerge = function(rail){
+    const box = $("setBox") || VEL.sdBox, wrap = rail.parentElement, pane = wrap && wrap.querySelector(".vela-sd-pane"), dlg = rail.closest(".vela-dialog"); if(!box || !pane || !dlg) return;
+    rail.dataset.cp = "1"; VEL.sdRail = rail; VEL.sdBox = box; if(!VEL.sdHome) VEL.sdHome = {p:box.parentElement, n:box.nextSibling}; dlg.classList.add("sxDlg");
+    const tabs = [...rail.querySelectorAll(".vela-sd-tab")], kids = [...pane.children]; SX.nat = [];
+    tabs.forEach((t, i) => { const pn = kids[i]; if(!pn) return; const n = t.textContent.trim(); pn.classList.add("sxNat"); pn.dataset.sxn = n; pn.dataset.sxsec = "v" + SX.nat.length; SX.nat.push(n); });
+    const host = document.createElement("div"); host.id = "velSdHost"; pane.appendChild(host); host.appendChild(box); box.classList.add("inVela", "sxBox");
+    if(SX.nat.length){ const cap = document.createElement("div"); cap.id = "sxLibCap"; cap.className = "sxCap"; cap.dataset.sec = "lib"; cap.innerHTML = "Chart library<small>Vela's own settings of the chart</small>"; pane.appendChild(cap); }
+    const my = document.createElement("nav"); my.id = "sxRail"; my.className = "sxRail"; my.setAttribute("aria-label", "Sections"); wrap.insertBefore(my, rail);
+    try{ const hd = dlg.querySelector(".vela-dialog-header"), tt = dlg.querySelector(".vela-dialog-title"), cl = dlg.querySelector(".vela-dialog-close"); if(tt) tt.textContent = "Settings";
+      if(hd && !hd.querySelector(".sxQw")){ const d = document.createElement("div"); d.innerHTML = sxQHtml(); hd.insertBefore(d.firstElementChild, cl && cl.parentElement === hd ? cl : null); } }catch(e){}
+    try{ const ft = dlg.querySelector(".vela-dialog-footer"); if(ft && !ft.querySelector(".sxDone")){ const rb = ft.querySelector(".vela-sd-btn"); if(rb){ rb.textContent = "Reset the chart library"; rb.title = "Puts Vela's own settings (Chart library, at the end of the page) back to how they came"; }
+        ft.insertAdjacentHTML("beforeend", "<span class='sxNote'>Changes apply at once</span><span class='sp'></span><button type='button' class='sxDone' data-sx='done'>Done</button>"); } }catch(e){}
+    pane.addEventListener("scroll", sxOnScroll, {passive:true});
+    VEL.sdOn = true; SW.open = true; SW.q = ""; box.innerHTML = ""; SX.parts = []; SX.railK = ""; SX.q = ""; SX.sec = "fav"; SX.sub = ""; try{ swRender(false); }catch(e){ console.warn(e); }
+    let w = SX.want; SX.want = null; VEL.sdWant = null;
+    if(!w){ const ai = tabs.findIndex(t => t.classList.contains("on") || t.getAttribute("aria-selected") === "true"); if(ai > 0) w = {sec:"v" + ai}; }      // Vela itself opened the window on one of its sections (for example from a menu of the price scale): the page opens there
+    if(w){ sxGoTo(w, true); sxHold(w); } else if(SX.goneAt && Date.now() - SX.goneAt < 250 && SX.goneTop){ pane.scrollTop = SX.goneTop; sxHoldTop(SX.goneTop); }      // a new look or theme rebuilds Vela's window while it is open: the page stays where it was
+    else { pane.scrollTop = 0; try{ if(!matchMedia("(hover:none)").matches) setTimeout(() => { const q = document.getElementById("sxQ"); if(q) try{ q.focus({preventScroll:true}); }catch(e){} }, 60); }catch(e){} }
+  };
+  velSdShow = function(cat){ const w = sxResolve(cat); if(w) sxGoTo(w); };
+  try{ const o = velSdGone; velSdGone = function(){ SX.goneAt = Date.now(); SX.goneTop = SX.top || 0; SX.parts = []; SX.railK = ""; const r = o.apply(this, arguments); try{ const b = $("setBox"); if(b){ b.innerHTML = ""; delete b.dataset.sxm; } }catch(e){} return r; }; }catch(e){}
+  try{ const o = velSdOpen; velSdOpen = function(cat){ const w = sxResolve(cat); if(VEL.sdOn && VEL.sdRail && VEL.sdRail.isConnected){ if(w) sxGoTo(w); return; } SX.want = w; return o.apply(this, arguments); }; }catch(e){}
+  try{ const o = swOpen; swOpen = function(cat){ const w = sxResolve(cat); if(VEL.on && VEL.w && !window.__pane) return velSdOpen(cat);
+      SX.parts = []; SX.railK = ""; SX.q = ""; SX.sec = "fav"; SX.sub = ""; const r = o.call(this); if(w){ sxGoTo(w, true); sxHold(w); }
+      else try{ if(!matchMedia("(hover:none)").matches) setTimeout(() => { const q = document.getElementById("sxQ"); if(q) try{ q.focus({preventScroll:true}); }catch(e){} }, 60); }catch(e){}
+      return r; }; }catch(e){}
+  /* the ⚙ buttons and Alt+S: this window (Quick settings is gone) */
+  try{ qxOpen = function(){ try{ swOpen(); }catch(e){} }; qxToggle = function(){ try{ if(SW.open) swClose(); else swOpen(); }catch(e){} }; }catch(e){}
+  try{ if(Array.isArray(SW_KEYS) && SW_KEYS.indexOf("sx_fav") < 0) SW_KEYS.push("sx_fav"); }catch(e){}
+  document.addEventListener("click", e => {
+    const t = e.target && e.target.closest ? e.target : null; if(!t) return; let b;
+    if((b = t.closest("#sxRail [data-sxh]"))){ e.preventDefault(); const k = b.dataset.sxh; sxGoTo(/^v\d+$/.test(k) ? {sec:k} : {sec:b.dataset.sxs, key:k}); return; }
+    if((b = t.closest("#sxRail [data-sxsec]"))){ e.preventDefault(); sxGoTo({sec:b.dataset.sxsec}); return; }
+    if((b = t.closest("[data-sxfav]"))){ e.preventDefault(); e.stopPropagation(); const id = b.dataset.sxfav, F = sxFav(), i = F.indexOf(id); if(i >= 0) F.splice(i, 1); else F.push(id); sxFavSet(F);
+      const sc = sxScroller(), row = b.closest(".swr"), y = row ? row.getBoundingClientRect().top : 0; try{ swRender(true); }catch(x){}
+      if(sc && row && !row.classList.contains("sxFavRow")){ const r2 = sxTarget({sid:id}); if(r2){ const d = r2.getBoundingClientRect().top - y; if(d) sc.scrollTop += d; } }      // the row you starred stays under the pointer while Favourites grows or shrinks above it
+      return; }
+    if((b = t.closest(".sxSeg [data-sxv], .sxCards [data-sxv]"))){ const row = b.closest(".swr"), sel = row && row.querySelector("select[data-sid]"); if(sel && sel.value !== b.dataset.sxv){ sel.value = b.dataset.sxv; sel.dispatchEvent(new Event("change", {bubbles:true})); } return; }
+    if((b = t.closest("[data-sxhit]"))){ e.preventDefault(); sxJump(SX.hits[+b.dataset.sxhit]); return; }
+    if((b = t.closest("[data-sxgo]"))){ e.preventDefault(); const a = b.dataset.sxgo, run = a.indexOf("run:") === 0 ? SW.map[a.slice(4)] : null; try{ swClose(); }catch(x){}
+      setTimeout(() => { try{ if(a.indexOf("tab:") === 0){ if(!qxTab(a.slice(4))) toast("That panel is switched off (Settings › Layers › Panels)."); } else if(a.indexOf("hub:") === 0) hubOpen(a.slice(4)); else if(run && run.run) run.run(); }catch(x){ try{ console.warn(x); }catch(y){} } }, 140); return; }
+    if((b = t.closest("[data-sx]"))){ const k = b.dataset.sx; if(k === "done"){ e.preventDefault(); try{ swClose(); }catch(x){} } else if(k === "reset"){ e.preventDefault(); const el = sxGoTo({sec:"sys", sid:"reset"}, false, true); setTimeout(() => sxFlash(el), 260); } return; }
+  }, true);
+  document.addEventListener("input", e => { if(e.target && e.target.id === "sxQ"){ SX.q = e.target.value; sxHitsPaint(); } }, true);
+  document.addEventListener("focusin", e => { if(e.target && e.target.id === "sxQ" && SX.q.trim()) sxHitsPaint(); });
+  document.addEventListener("pointerdown", e => { const h = document.getElementById("sxHits"); if(h && !h.hidden && !(e.target && e.target.closest && e.target.closest(".sxQw"))) h.hidden = true; }, true);
+  addEventListener("keydown", e => {                                           // first, before the window's own Esc and the chart library's keys
+    const t = e.target; if(!t || t.id !== "sxQ") return; const box = document.getElementById("sxHits"), open = box && !box.hidden;
+    if(e.key === "ArrowDown" || e.key === "ArrowUp"){ if(!open || !SX.hits.length) return; e.preventDefault(); e.stopImmediatePropagation(); SX.hi = (SX.hi + (e.key === "ArrowDown" ? 1 : SX.hits.length - 1)) % SX.hits.length;
+      [...box.querySelectorAll("button")].forEach((b, i) => { b.classList.toggle("on", i === SX.hi); if(i === SX.hi){ const tp = b.offsetTop, bt = tp + b.offsetHeight; if(tp < box.scrollTop) box.scrollTop = tp - 6; else if(bt > box.scrollTop + box.clientHeight) box.scrollTop = bt - box.clientHeight + 6; } }); }
+    else if(e.key === "Enter"){ if(open && SX.hits.length){ e.preventDefault(); e.stopImmediatePropagation(); sxJump(SX.hits[SX.hi]); } }
+    else if(e.key === "Escape"){ if(open || t.value){ e.preventDefault(); e.stopImmediatePropagation(); sxHitsHide(true); } }
+    else e.stopPropagation();                                                  // letters typed here are not the chart's shortcuts
+  }, true);
+  addEventListener("keydown", e => { try{ if(e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyS" && SW.open){ e.preventDefault(); e.stopImmediatePropagation(); swClose(); } }catch(x){} }, true);      // Alt+S closes the open window in either engine (the page's own key list rests while a window is open)
+  addEventListener("resize", () => { try{ if(SW.open) sxMark(SX.sec, SX.sub, true); }catch(e){} });
+  for(const ev of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(ev, () => { SX.holdK = (SX.holdK || 0) + 1; }, {capture:true, passive:true});
+  try{ document.documentElement.classList.remove("u8sd"); document.documentElement.classList.add("sx"); }catch(e){}
 })();
 
 /* the last line of the main script: the start-up guard knows the script ran to its end */

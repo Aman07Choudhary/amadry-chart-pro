@@ -66,12 +66,14 @@ A different port: `PORT=9000 python3 server.py` (the start files read `PORT` too
 
 **The chart.** Drawn by [Vela](https://velacharts.dev), LuxAlgo's open-source charting library: several charts side by
 side, drawing tools, indicators, replay. Live crypto prices come from Binance, Bybit, OKX, Coinbase, Hyperliquid and
-Deribit with no account. Vela is the only chart engine, on computers and phones.
+Deribit with no account. Vela is the chart engine every browser starts with; the original built-in engine can be chosen
+under Settings › Chart › Chart engine.
 
-**Settings that are quick to reach.** The ⚙ button (or Alt+S) opens *Quick settings*: the option walls and levels, news,
-AI and alerts, and the chart basics, with a search box that finds any setting and changes it right there. *All
-settings* has seven groups (Look and layout, Chart, Options, Order flow, News, AI and alerts, Data, System); each shows
-the settings you change most first and folds the rest under *More*.
+**One Settings window.** The ⚙ button (or Alt+S) opens Settings: a list of sections on the left (Favourites,
+Appearance, Chart, Layers, Options, Liquidations, Auto tools, News, AI and alerts, Data, System, and Vela's own settings
+under Chart library) and every setting on one long page on the right, with nothing folded away. The list jumps to a
+section and shows where you are; a search box lists matching settings as you type; a star beside a setting keeps it
+under Favourites, the first section.
 
 **Order flow.** Who is being forced out and where the big orders are: Liquidations, Long / Short, Big orders, Whales,
 Order book, Liquidity, Tape, Market orders over seven days, and a view across all exchanges. On the chart: footprint,
@@ -88,7 +90,7 @@ volume profiles and a liquidation heatmap. The program keeps recording while the
   contract that changed; and a chart of the session. It refreshes by itself while the page is open.
 - *Premium filter*: leaves out options whose premium is too small to matter (under 2, 5, 10 or 20% of the
   at-the-money premium, or under a price you set), however much open interest they hold. It sits at the top of the
-  Option OI flow panel, and in the Walls panel, Option analysis and Quick settings. Walls, the profile's bars, the flow
+  Option OI flow panel, and in the Walls panel, Option analysis and Settings › Options. Walls, the profile's bars, the flow
   and the put / call ratio then use only the options left; max pain and gamma still count every strike.
 - *Option history*: Dhan's expired-options data, up to five years back: premium, IV, open interest and volume of a strike
   that follows the money, a time-decay study, IV history, a CSV download, and an archive kept on your own computer so
