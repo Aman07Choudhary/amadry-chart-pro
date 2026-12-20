@@ -75,6 +75,10 @@ under Chart library) and every setting on one long page on the right, with nothi
 section and shows where you are; a search box lists matching settings as you type; a star beside a setting keeps it
 under Favourites, the first section.
 
+**Two sets of drawing tools, one chart.** Vela has its own drawing tools. Drawings made with the original engine's tools
+are kept per symbol and shown on the Vela chart too: click one there to select it, drag it, and remove, hide or lock it
+from the bar that appears. Settings › Chart › Drawings lists what is kept for the symbol.
+
 **Order flow.** Who is being forced out and where the big orders are: Liquidations, Long / Short, Big orders, Whales,
 Order book, Liquidity, Tape, Market orders over seven days, and a view across all exchanges. On the chart: footprint,
 volume profiles and a liquidation heatmap. The program keeps recording while the page is closed.
