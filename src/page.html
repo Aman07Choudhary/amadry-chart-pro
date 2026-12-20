@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.106", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.107", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* .105: a browser extension (seen in Safari) can put its own wrapper around the page's append (and kin), and that wrapper takes every added item for an element.
      Added text (Vela's market search adds the words "Navigate", "Open chart"...) then stopped it with "undefined is not an object (evaluating
@@ -7584,10 +7584,11 @@ function tooltip(r, m, an){
   ctx.textAlign = "left"; ctx.textBaseline = "middle";
   lines.forEach((l,i) => { ctx.font = (l[2] ? "700 " : "") + "12px " + FONT; ctx.fillStyle = l[1]; ctx.fillText(l[0], x+10, y + 15 + i*18); });
 }
+function ohSet(s){ const e = $("ohlc"); if(e.__h0 === s) return false; e.__h0 = s; e.__tail = ""; e.innerHTML = s; return true; }      /* .107: the legend is written only when it has changed */
 function updateLegend(i){
-  const a = S.assets[S.asset], b = i == null ? null : S.disp[i]; if(!a || !b){ $("ohlc").innerHTML = ""; $("stats").innerHTML = ""; $("indl").innerHTML = ""; return; }
+  const a = S.assets[S.asset], b = i == null ? null : S.disp[i]; if(!a || !b){ ohSet(""); { const se = $("stats"), ie = $("indl"); if(se.__h !== ""){ se.innerHTML = ""; se.__h = ""; } if(ie.__h !== ""){ ie.innerHTML = ""; ie.__h = ""; } } return; }
   const col = b.c >= b.o ? COL.up : COL.down, ch = (b.c - b.o) / b.o * 100, sp = v => "<span style='color:" + col + "'>" + v + "</span>";
-  $("ohlc").innerHTML = "<b>" + symLabel() + " · " + S.tf.k + "</b>O " + sp(fmtP(b.o)) + "  H " + sp(fmtP(b.h)) + "  L " + sp(fmtP(b.l)) + "  C " + sp(fmtP(b.c) + "  " + (ch >= 0 ? "+" : "") + ch.toFixed(2) + "%") + "  Vol " + sp(fmtQ(b.v));
+  const __oh = "<b>" + symLabel() + " · " + S.tf.k + "</b>O " + sp(fmtP(b.o)) + "  H " + sp(fmtP(b.h)) + "  L " + sp(fmtP(b.l)) + "  C " + sp(fmtP(b.c) + "  " + (ch >= 0 ? "+" : "") + ch.toFixed(2) + "%") + "  Vol " + sp(fmtQ(b.v)); ohSet(__oh);
   const an = S.an, out = [], s = (t, v, c, h, tip) => out.push("<span" + (h ? " class='hlc'" + hlA(h, (tip || "") + " Hover to see it on the chart, click to keep it there.") : "") + " style='color:" + c + "'>" + t + " <b>" + v + "</b></span>");
   if(an){
     s("Expiry", an.all ? "All expiries" : fmtExp(an.ch.ts) + " · " + left(an.ch.ts), COL.fg);
@@ -7615,7 +7616,7 @@ function updateLegend(i){
   if(S.show.heat) s("Liquidation heatmap", "estimate from volume, not exchange data", "#f5e663");
   if(S.show.levs){ try{ const q = lvLegend(); s(q[0], q[1], "#ffa94d"); }catch(e){} }
   if(S.show.liq && S.liqs.length) s("Real liquidations seen", S.liqs.length, "#ff5fa2");
-  $("indl").innerHTML = out.join("") + (() => { try{ return ixLegend(i); }catch(e){ return ""; } })();
+  { const ie = $("indl"), hs = out.join("") + (() => { try{ return ixLegend(i); }catch(e){ return ""; } })(); if(ie.__h !== hs){ ie.__h = hs; ie.innerHTML = hs; } }
 }
 
 /* ───────────── Option walls panel, alerts, layout ───────────── */
@@ -7844,11 +7845,11 @@ cv.addEventListener("wheel", e => {
 }, {passive:false});
 cv.addEventListener("dblclick", e => { dxDbl(e); });
 document.addEventListener("keydown", e => {
-  if(e.target.tagName === "INPUT") return;
+  { const tn = e.target && e.target.tagName; if(tn === "INPUT" || tn === "TEXTAREA" || tn === "SELECT" || (e.target && e.target.isContentEditable)) return; }
   if(e.key === "Escape"){ S.measure = null; S.sel = null; setTool("cursor"); }
   else if(e.key === "Delete" || e.key === "Backspace"){
-    const sd = selD(), i = sd ? S.drawings.indexOf(sd) : (S.mouse ? S.drawings.findIndex(x => hit(x, S.mouse)) : -1);
-    if(i >= 0){ S.drawings.splice(i, 1); S.sel = null; saveDrawings(); syncBar(); draw(); }
+    const vel = typeof ogOn === "function" && ogOn(), sd = selD(), i = sd ? S.drawings.indexOf(sd) : (!vel && S.mouse ? S.drawings.findIndex(x => hit(x, S.mouse)) : -1);
+    if(i >= 0){ if(vel) ogRemove(S.drawings[i]); else { S.drawings.splice(i, 1); S.sel = null; saveDrawings(); } syncBar(); draw(); }
   }
 });
 new ResizeObserver(draw).observe(cv);
@@ -7918,7 +7919,7 @@ function syncActs(){
 $("t_magnet").onclick = () => { S.magnet = S.magnet === "off" ? "weak" : S.magnet === "weak" ? "strong" : "off"; store.set("magnet", S.magnet); syncActs(); toast("Magnet: " + S.magnet); draw(); };
 $("t_keep").onclick = () => { S.keep = !S.keep; store.set("keep", S.keep); syncActs(); };
 $("t_dlock").onclick = () => { S.dlock = !S.dlock; if(S.dlock){ S.sel = null; syncBar(); } syncActs(); draw(); };
-$("t_dhide").onclick = () => { S.dhide = !S.dhide; if(S.dhide){ S.sel = null; syncBar(); } syncActs(); draw(); };
+$("t_dhide").onclick = () => { S.dhide = !S.dhide; try{ store.set("og_hide", S.dhide); }catch(e){} if(S.dhide){ S.sel = null; syncBar(); } syncActs(); draw(); };
 /* style bar: edits the selected drawing, or the default style of the active tool */
 const tplNames = () => Object.keys(S.dtpl).sort();
 function barTarget(){ const d = selD(); if(d) return {d, type:d.type, st:d.st || (d.st = {})}; return null; }
@@ -9419,8 +9420,11 @@ async function dhChainRefresh(gen = S.gen, first = false){
   }finally{ DH.chainBusy = false; }
 }
 function dhFillExpiry(){
-  const sel = $("expiry"), keep = S.expiry, u = S.assets[S.asset] ? dhUnder(S.assets[S.asset]) : {seg:"IDX_I"}; sel.innerHTML = "";
-  for(const e of (DH.exps || [])){ const ts = dhExpTs(e, u.seg); if(ts < Date.now() - 36e5) continue; const c = S.chains[e], o = document.createElement("option"); o.value = e; o.textContent = fmtExp(ts) + "  ·  " + left(ts) + (c ? "  ·  OI " + fmtQ(c.total) : ""); sel.appendChild(o); }
+  const sel = $("expiry"), keep = S.expiry, u = S.assets[S.asset] ? dhUnder(S.assets[S.asset]) : {seg:"IDX_I"}, rows = [];
+  for(const e of (DH.exps || [])){ const ts = dhExpTs(e, u.seg); if(ts < Date.now() - 36e5) continue; const c = S.chains[e]; rows.push([e, fmtExp(ts) + "  ·  " + left(ts) + (c ? "  ·  OI " + fmtQ(c.total) : "")]); }
+  { const sig = JSON.stringify(rows), O = sel.options, n = rows.length;      /* .107: the list is built again only when it has changed (an open list no longer closes at every refresh) */
+    if(n && sel.__sig === sig && O.length === n && O[0].value === rows[0][0] && O[n - 1].value === rows[n - 1][0] && O[n - 1].textContent === rows[n - 1][1]){ if(keep && sel.value !== keep) sel.value = keep; return; }
+    sel.__sig = sig; sel.innerHTML = ""; for(const r of rows){ const o = document.createElement("option"); o.value = r[0]; o.textContent = r[1]; sel.appendChild(o); } }
   if(!sel.options.length){ const o = document.createElement("option"); o.textContent = "no options listed"; o.disabled = true; sel.appendChild(o); sel.value = ""; return; }
   if(keep) sel.value = keep;
 }
@@ -12381,7 +12385,7 @@ function ixAct(k, a){
 function ixAdd(id, params){
   const d = IXC.BYID[id]; if(!d) return null;
   if(d.layer){ ixLayerOn(d); return null; }
-  if(d.tool){ try{ setTool(d.tool); toast("Click the start and the end of the range on the chart."); }catch(e){} return null; }
+  if(d.tool){ try{ setTool(d.tool); try{ if(typeof OG !== "undefined") OG.arm = d.tool; }catch(x){} toast("Click the start and the end of the range on the chart."); }catch(e){} return null; }
   const it = {k:ixUid(), id, p:Object.assign({}, params || {}), c:{}, v:1, h:0}; ixList().push(it); ixPersist(); IXS.ovSig = ""; try{ ixSoon(); }catch(e){} draw(); return it;
 }
 function ixLayerOn(d){
@@ -22411,7 +22415,7 @@ document.addEventListener("keydown", e => {
   if(e.key === "Enter" && S.pend && S.pend.length && !NPTS[S.tool] && S.tool !== "cursor"){ e.preventDefault(); e.stopPropagation(); dxFinish(); return; }
   const mod = e.ctrlKey || e.metaKey;
   if(mod && !e.altKey && !e.shiftKey){ if(e.code === "KeyC" && selD() && !String(getSelection ? getSelection() : "")){ DXS.clip = dxClone(selD()); toast("Drawing copied. Ctrl+V pastes it under the pointer."); } else if(e.code === "KeyV" && DXS.clip){ e.preventDefault(); dxPaste(); } return; }
-  if(e.altKey && !mod){ const k = e.shiftKey ? {KeyR:"rect", KeyH:"hline"}[e.code] : {KeyT:"trend", KeyV:"vline", KeyC:"cross", KeyJ:"hray", KeyF:"fib"}[e.code]; if(k){ e.preventDefault(); e.stopPropagation(); setTool(k); } }
+  if(e.altKey && !mod){ const k = e.shiftKey ? {KeyR:"rect", KeyH:"hline"}[e.code] : {KeyT:"trend", KeyV:"vline", KeyC:"cross", KeyJ:"hray", KeyF:"fib"}[e.code]; if(k){ e.preventDefault(); e.stopPropagation(); if(typeof ogOn === "function" && ogOn()){ ogVelaTool(k); ogCalm(); } else setTool(k); } }
 }, true);
 
 /* ───────────── p21: the motivational quote sits at the bottom right of the chart; phone top bar menus open again ───────────── */
@@ -26450,7 +26454,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.106";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.107";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -27273,7 +27277,8 @@ function tvslHook(){
 }
 (function tvslBoot(){
   try{ const o = dxOverlay; dxOverlay = function(pw, ph){ try{ tvslDraw(pw, ph); }catch(e){} return o(pw, ph); }; }catch(e){}
-  try{ const o = updateLegend; updateLegend = function(i){ const r = o(i); try{ if(TVSL.v.day){ const el = $("ohlc"), d = el && el.innerHTML ? tvslDay() : null, B = S.bars; if(d && d.how !== "bar" && B && B.length) el.insertAdjacentHTML("beforeend", "  " + tvslDayHtml(d, B[B.length - 1].c)); } }catch(e){} return r; }; }catch(e){}
+  try{ const o = updateLegend; updateLegend = function(i){ const r = o(i); try{ const el = $("ohlc"); let t = ""; if(TVSL.v.day && el && el.__h0){ const d = tvslDay(), B = S.bars; if(d && d.how !== "bar" && B && B.length) t = "  " + tvslDayHtml(d, B[B.length - 1].c); }
+      if(el && (el.__tail || "") !== t){ if(el.__tail) el.innerHTML = el.__h0 || ""; if(t) el.insertAdjacentHTML("beforeend", t); el.__tail = t; } }catch(e){} return r; }; }catch(e){}
   try{ const o = swDefs; swDefs = function(){ const C = o(); try{ const c = C.find(x => x.id === "chart"); if(c){ c.items.push(swH("Status line and price lines"));
         for(const r of TVSL_ROWS) c.items.push(swT("tvsl_" + r[0], r[1] + (r[0] === "day" ? "" : " (Vela)"), () => !!TVSL.v[r[0]], v => tvslSet(r[0], v), r[2]));
         for(const r of TVSL_LINES) c.items.push(swT("tvsl_" + r[0], r[1], () => !!TVSL.v[r[0]], v => tvslSet(r[0], v), r[2])); } }catch(e){} return C; }; }catch(e){}
@@ -28007,7 +28012,7 @@ function velCursorTool(){ try{ const bs = VEL.el.querySelectorAll(".vela-dtb but
   const box = () => { try{ return window.botcBox ? window.botcBox() : null; }catch(e){ return null; } };
   const at = e => { const r = box(); if(!r) return null; return {x:e.clientX - r.left, y:e.clientY - r.top, in:e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom}; };
   const ppHit = (p, touch) => { try{ if(typeof PPX === "undefined" || !PPX.P || !PPX.hit || !PPX.hit.length) return false; const tol = touch ? 16 : 6; return PPX.hit.some(x => x.kind !== "pos" && (Math.abs(p.y - x.y) <= tol || (Math.abs(p.y - x.ty) <= 9 && p.x >= x.xl && p.x <= x.xr))); }catch(e){ return false; } };
-  const wants = (p, e) => { try{ if(p.x > plotW() || p.y > plotH() || p.y < 0 || p.x < 0) return false; if(typeof PPX !== "undefined" && PPX.pick) return true; if(!velCursorTool()) return false; if(ppHit(p, e.pointerType === "touch")) return true; if(typeof alPaneHit === "function" && alPaneHit(p)) return true; }catch(x){} return false; };
+  const wants = (p, e) => { try{ if(p.x > plotW() || p.y > plotH() || p.y < 0 || p.x < 0) return false; if(typeof PPX !== "undefined" && PPX.pick) return true; if(!velCursorTool()) return false; if(ppHit(p, e.pointerType === "touch")) return true; if(typeof alPaneHit === "function" && alPaneHit(p)) return true; if(typeof ogWants === "function" && ogWants(p, e)) return true; }catch(x){} return false; };
   let fw = null;
   const send = (type, e, p) => { try{ const r = cv.getBoundingClientRect(), ev = new PointerEvent(type, {bubbles:true, cancelable:true, composed:true, view:window, clientX:r.left + p.x, clientY:r.top + p.y, screenX:e.screenX, screenY:e.screenY, button:e.button, buttons:e.buttons, pointerId:e.pointerId, pointerType:e.pointerType, isPrimary:e.isPrimary, ctrlKey:e.ctrlKey, shiftKey:e.shiftKey, altKey:e.altKey, metaKey:e.metaKey, width:e.width, height:e.height, pressure:e.pressure});
       ev.__fw = 1; cv.dispatchEvent(ev); }catch(x){} };
@@ -28828,7 +28833,7 @@ function gtdOpen(){
     "#gtdBtn{display:inline-flex;align-items:center;gap:5px}"; document.head.appendChild(st); }catch(e){}
   const ICON = "<svg viewBox='0 0 24 24' aria-hidden='true'><rect x='3.5' y='5' width='17' height='15.5' rx='2.5'/><path d='M8 3v4M16 3v4M3.5 10h17M9 15.5h6m-2.5-2.5 2.5 2.5-2.5 2.5'/></svg>";
   function place(){
-    try{ const last = [...document.querySelectorAll("#velWs .vela-widget-bottombar > .vela-bb-range")].pop(); let b = document.getElementById("gtdBtnV");
+    try{ const last = [...document.querySelectorAll("#velWs .vela-widget-bottombar > .vela-bb-range")].filter(x => x.id !== "gtdBtnV").pop(); let b = document.getElementById("gtdBtnV");
       if(last){ if(!b){ b = document.createElement("button"); b.id = "gtdBtnV"; b.type = "button"; b.className = "vela-bb-range"; b.title = "Go to date (Alt+G)"; b.setAttribute("aria-label", "Go to date"); b.innerHTML = ICON; b.addEventListener("click", e => { e.stopPropagation(); gtdOpen(); }); } if(b.previousElementSibling !== last) last.after(b); }
       const v = document.getElementById("vwb"); if(v && !document.getElementById("gtdBtn")){ const c = document.createElement("button"); c.id = "gtdBtn"; c.type = "button"; c.title = "Go to date (Alt+G)"; c.setAttribute("aria-label", "Go to date"); c.innerHTML = ICON + "<span>Go to</span>"; c.addEventListener("click", () => gtdOpen()); v.insertBefore(c, document.getElementById("tzBtn")); } }catch(e){}
   }
@@ -35064,7 +35069,7 @@ function atSoon(){ clearTimeout(AT.soon); AT.soon = setTimeout(() => atTick(true
 function atKeep(){ let n = 0; for(const c of atCharts()){ const D = c.drawings, L = D.all().filter(atTag); if(!L.length) continue; atQuiet(c, () => { for(const d of L){ D.update(d.id, {style:{auto:""}}); D.lock(d.id, false); n++; } }); }
   const cfg = atCfg(); cfg.on = false; atSave(); try{ toast(n ? n + " auto drawing" + (n === 1 ? " is" : "s are") + " now your own. Auto tools is off." : "Nothing was drawn by Auto tools on this chart."); }catch(e){} return n; }
 function atCount(){ let n = 0; for(const c of atCharts()) try{ for(const d of c.drawings.all()) if(atTag(d)) n++; }catch(e){} return n; }
-function atBtn(){ try{ const on = atCfg().on; document.querySelectorAll(".vela-dtb [data-extra='auto']").forEach(b => { b.dataset.active = on ? "1" : ""; }); }catch(e){} }
+function atBtn(){ try{ const on = atCfg().on; document.querySelectorAll(".vela-dtb [data-extra='auto']").forEach(b => { const v = on ? "1" : ""; if(b.dataset.active !== v) b.dataset.active = v; }); }catch(e){} }
 function atOpen(){ try{ swOpen("auto"); }catch(e){} }
 /* the panel: one switch per tool */
 (() => {
@@ -35092,13 +35097,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.106", "at": "2026-12-20T13:17:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.107", "at": "2026-12-20T21:02:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.106", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.107", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
@@ -38005,6 +38010,152 @@ function sxJump(hit){ if(!hit) return; sxHitsHide(true); const el = sxGoTo(hit.w
   addEventListener("resize", () => { try{ if(SW.open) sxMark(SX.sec, SX.sub, true); }catch(e){} });
   for(const ev of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(ev, () => { SX.holdK = (SX.holdK || 0) + 1; }, {capture:true, passive:true});
   try{ document.documentElement.classList.remove("u8sd"); document.documentElement.classList.add("sx"); }catch(e){}
+})();
+
+/* ── .107: drawings made with the Original chart's tools, on the Vela chart ──
+   The Original engine has drawing tools of its own. What is drawn with them is saved per symbol and shared with every device, and the page paints it over
+   the Vela chart as well. There it could not be touched: Vela's tools do not know these drawings, so a click went through them, no menu named them and no
+   setting hid them. A fib left behind in the Original engine looked like something the site had drawn by itself.
+   Now a press that lands on such a drawing (with Vela's cursor tool) goes to the Original engine's own handlers, as the practice account's lines already do:
+   it selects the drawing, a drag moves it, and a small bar over the chart names it, says when it was made, and removes, hides or locks it.
+   Settings › Chart › Drawings lists what is kept for the symbol. */
+const OG = {mv:0, hov:0, gone:null, goneT:0, arm:null};
+function ogOn(){ try{ return typeof VEL !== "undefined" && !!VEL.on && !!VEL.ws; }catch(e){ return false; } }
+function ogName(d){ try{ return dxToolName(d.type) || d.type; }catch(e){ return String(d && d.type || "Drawing"); } }
+function ogMade(d){ const t = parseInt(String((d && d.id) || "").slice(0, 8), 36); return t > 1.4e12 && t < Date.now() + 864e5 ? t : 0; }      // a drawing's id starts with the time it was made
+function ogWhen(t){ try{ return new Date(t).toLocaleString(undefined, {day:"numeric", month:"short", year:"numeric", hour:"numeric", minute:"2-digit"}); }catch(e){ return ""; } }
+function ogWants(p, e){ try{ if(!ogOn()) return false; if(OG.arm && S.tool === OG.arm) return true;      // a study asked for clicks on the chart (Fixed range volume profile): they go to its tool
+    if(S.dhide || S.dlock || S.tool !== "cursor" || !S.drawings.length) return false; TOL = e && e.pointerType === "touch" ? 12 : 7; return !!pickDraw(p); }catch(x){ return false; } }
+function ogVelaTool(k){      // Alt+T, Alt+F and their kin pick Vela's tool on the Vela chart (they used to arm the Original engine's tool, out of sight)
+  const id = {trend:"trendline", vline:"vline", cross:"crossline", hray:"hray", fib:"fibretracement", rect:"rectangle", hline:"hline"}[k]; if(!id) return false;
+  try{ const D = VEL.w.chart.drawings; if(D.getMode && D.getMode()) D.setMode(null); D.setTool(id); return true; }catch(e){ return false; } }
+function ogCalm(){ try{ if(ogOn() && S.tool !== "cursor" && S.tool !== "replay" && S.tool !== OG.arm && !(typeof PPX !== "undefined" && PPX.pick)){ S.pend = null; setTool("cursor"); } }catch(e){} }
+function ogPlace(b){ try{ const r = botcBox(); if(!r) return; const w = b.offsetWidth || 320, mid = (r.left + Math.min(r.right, r.left + plotW()))/2; b.style.left = Math.round(Math.max(8, Math.min(innerWidth - w - 8, mid - w/2))) + "px"; b.style.top = Math.round(r.top + 8) + "px"; }catch(e){} }
+function ogBar(){
+  let b = document.getElementById("ogBar"); const d = ogOn() ? selD() : null, gone = OG.gone && Date.now() - OG.goneT < 9000 && OG.gone.asset === S.asset ? OG.gone : null;
+  if(!d && !gone){ if(b) b.hidden = true; return; }
+  if(!b){ b = document.createElement("div"); b.id = "ogBar"; b.setAttribute("role", "toolbar"); b.setAttribute("aria-label", "Drawing made with the Original chart's tools"); document.body.appendChild(b);
+    b.addEventListener("click", ogBarClick); for(const ev of ["pointerdown", "mousedown", "touchstart", "wheel"]) b.addEventListener(ev, e => e.stopPropagation()); }
+  if(!d){ b.innerHTML = '<span class="ogN"><b>' + escH(ogName(gone.d)) + ' removed</b></span><button type="button" data-og="undo">Undo</button><button type="button" data-og="x" aria-label="Close">✕</button>'; }
+  else { const made = ogMade(d);
+    b.innerHTML = '<span class="ogN"><b>' + escH(ogName(d)) + '</b><i>Drawn with the Original chart’s tools' + (made ? " · " + escH(ogWhen(made)) : "") + '</i></span>' +
+      (d.type === "fib" ? '<button type="button" data-og="set" title="Levels, colours and labels of this fib">Levels</button>' : "") +
+      '<button type="button" data-og="lock" title="A locked drawing cannot be moved">' + (d.lock ? "Unlock" : "Lock") + '</button><button type="button" data-og="hide" title="Keep it, but do not draw it">Hide</button>' +
+      '<button type="button" data-og="del" class="ogDel" title="Remove this drawing from every device (Delete)">Remove</button><button type="button" data-og="x" aria-label="Close">✕</button>'; }
+  b.hidden = false; ogPlace(b);
+}
+function ogRemove(d){ const i = S.drawings.indexOf(d); if(i < 0) return false; S.drawings.splice(i, 1); OG.gone = {d, i, asset:S.asset}; OG.goneT = Date.now(); clearTimeout(OG.goneTm); OG.goneTm = setTimeout(() => { try{ ogBar(); }catch(x){} }, 9200); S.sel = null; saveDrawings(); return true; }      // the bar offers Undo for nine seconds
+function ogBarClick(e){
+  const t = e.target && e.target.closest ? e.target.closest("[data-og]") : null; if(!t) return; const a = t.dataset.og, d = selD();
+  try{
+    if(a === "undo"){ const g = OG.gone; OG.gone = null; if(g && g.asset === S.asset){ S.drawings.splice(Math.min(g.i, S.drawings.length), 0, g.d); saveDrawings(); S.sel = g.d.id; } }
+    else if(a === "x"){ OG.gone = null; S.sel = null; }
+    else if(!d) return;
+    else if(a === "set"){ fbOpen(d); return; }
+    else if(a === "lock"){ d.lock = !d.lock; saveDrawings(); }
+    else if(a === "hide"){ d.hide = true; S.sel = null; saveDrawings(); toast("Hidden, not removed. Settings › Chart › Drawings shows it again."); }
+    else if(a === "del") ogRemove(d);
+  }catch(x){ try{ console.warn("[drawings]", x); }catch(y){} }
+  try{ syncBar(); draw(); }catch(x){}
+}
+function ogKinds(){ const m = new Map(); for(const d of S.drawings) m.set(ogName(d), (m.get(ogName(d)) || 0) + 1); return [...m].map(([k, n]) => n > 1 ? n + " × " + k : k).join(", "); }
+(function(){
+  if(window.__pane) return;
+  try{ const o = syncBar; syncBar = function(){ const r = o.apply(this, arguments); try{ if(S.tool === "cursor") OG.arm = null; ogBar(); }catch(e){} return r; }; }catch(e){}
+  // a press anywhere else on the chart lets go of the selected drawing (the press itself is left to Vela)
+  window.addEventListener("pointerdown", e => { try{ if(e.__fw || !ogOn() || !S.sel) return; const t = e.target; if(t && t.closest && t.closest("#ogBar, #fibP, [role=dialog], [role=menu], button, input, select, textarea")) return;
+      const r = botcBox(); if(!r || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return; S.sel = null; syncBar(); draw(); }catch(x){} }, true);
+  // the pointer shows a hand over such a drawing
+  window.addEventListener("pointermove", e => { try{
+      if(e.buttons || !S.drawings.length || !ogOn()){ if(OG.hov){ OG.hov = 0; document.body.classList.remove("uxOg"); } return; }
+      const now = performance.now(); if(now - OG.mv < 50) return; OG.mv = now;
+      const r = botcBox(), p = r ? {x:e.clientX - r.left, y:e.clientY - r.top} : null;
+      const on = !!(p && e.target && e.target.tagName === "CANVAS" && p.x >= 0 && p.y >= 0 && p.x <= plotW() && p.y <= plotH() && S.tool === "cursor" && !S.dhide && !S.dlock && pickDraw(p) && velCursorTool());
+      if(on !== !!OG.hov){ OG.hov = on ? 1 : 0; document.body.classList.toggle("uxOg", on); } }catch(x){} }, true);
+  addEventListener("resize", () => { try{ const b = document.getElementById("ogBar"); if(b && !b.hidden) ogPlace(b); }catch(e){} });
+  // the Original engine's tool is never left armed behind the Vela chart
+  try{ const o = velStart; velStart = function(){ const r = o.apply(this, arguments); try{ setTimeout(ogCalm, 0); }catch(e){} return r; }; }catch(e){}
+  // Settings › Chart › Drawings
+  try{ const o = SX.defs0; SX.defs0 = function(){ const D = o.apply(this, arguments); try{
+      const c = D.find(x => x && x.id === "chart"); if(c){ const n = S.drawings.length, hid = S.drawings.filter(d => d.hide).length, re = () => { try{ swRender(true); }catch(e){} };
+        c.items.push(swH("Drawings"));
+        c.items.push(swN("The Original chart has drawing tools of its own. What is drawn with them is kept per symbol, on every device, and is painted on the Vela chart too. On the Vela chart, click such a drawing to select it: a bar over the chart names it and removes, hides or locks it, and a drag moves it. Vela's own drawings are in Vela's object list."));
+        c.items.push(swT("ogshow", "Show drawings made with the Original chart's tools", () => !S.dhide, v => { S.dhide = !v; try{ store.set("og_hide", S.dhide); }catch(e){} if(S.dhide) S.sel = null; try{ syncActs(); }catch(e){} try{ syncBar(); draw(); }catch(e){} }, "Off hides them on both chart engines and keeps them saved."));
+        c.items.push(swB("ogrm", n ? "On this symbol: " + n + " (" + ogKinds() + ")" : "On this symbol: none", n ? "Remove " + (n === 1 ? "it" : "all " + n) : "Nothing to remove", () => { const k = S.drawings.length; if(!k) return; if(!window.confirm("Remove " + (k === 1 ? "the drawing" : "all " + k + " drawings") + " made with the Original chart's tools on this symbol? This cannot be undone.")) return; S.drawings = []; S.sel = null; S.measure = null; saveDrawings(); try{ syncBar(); draw(); }catch(e){} toast(k + " drawing" + (k === 1 ? "" : "s") + " removed."); re(); }, "Only the drawings of the symbol on the chart. Vela's own drawings are not touched."));
+        if(hid) c.items.push(swB("ogunhide", hid + " hidden one" + (hid === 1 ? "" : "s"), "Show " + (hid === 1 ? "it" : "them") + " again", () => { for(const d of S.drawings) delete d.hide; saveDrawings(); try{ draw(); }catch(e){} re(); })); }
+    }catch(e){ try{ console.warn("[drawings] settings", e); }catch(x){} } return D; }; }catch(e){}
+  try{ S.dhide = store.get("og_hide", false) === true; }catch(e){}
+  try{ const st = document.createElement("style"); st.textContent = "body.uxOg #velWs canvas{cursor:pointer!important}" +
+      "#ogBar{position:fixed;z-index:2147482000;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 16px);padding:6px 8px 6px 12px;border-radius:10px;background:var(--sx-bg,var(--panel));color:var(--sx-fg,var(--fg));border:1px solid var(--sx-line,var(--line));box-shadow:0 8px 28px rgba(0,0,0,.35);font:12px/1.25 var(--sx-font,inherit)}" +
+      "#ogBar[hidden]{display:none}#ogBar .ogN{display:flex;flex-direction:column;min-width:0;margin-right:6px}#ogBar .ogN b{font-weight:600;white-space:nowrap}#ogBar .ogN i{font-style:normal;opacity:.66;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      "#ogBar button{all:unset;box-sizing:border-box;cursor:pointer;padding:6px 10px;border-radius:7px;border:1px solid var(--sx-line,var(--line));font:inherit;white-space:nowrap}#ogBar button:hover{background:rgba(127,127,127,.16)}#ogBar button:focus-visible{outline:2px solid #4c8dff;outline-offset:1px}" +
+      "#ogBar button.ogDel{color:#fff;background:#d6455a;border-color:#d6455a}#ogBar button.ogDel:hover{background:#c23a4e}#ogBar button[data-og=x]{border-color:transparent;padding:6px 8px}" +
+      "body.velWsOn #fibP{z-index:2147482100}@media (max-width:640px){#ogBar .ogN i{display:none}#ogBar button{padding:8px 9px}}"; document.head.appendChild(st); }catch(e){}
+  window.__og = OG;
+})();
+
+/* ── .107: less work while nothing happens, and a speed report from the browsers that really use the site ──
+   Measured on .106 with nothing happening: the page changed itself about 32 times a second. Most of it was the same value written again: the legend rebuilt
+   twice a second, the expiry list emptied and filled again at every refresh, dozens of buttons given the title, the hidden state and the class they already had.
+   Every such write makes the browser check styles and often lay out and paint again.
+   1. Writing the value an element already has is now skipped at the door (title, hidden, class, the safe attributes, and text that is already there).
+      Nothing a user can see depends on such a write; it only saved the code a comparison.
+   2. The legend and the expiry list are rebuilt only when what they show has changed (see the build notes).
+   3. Once a day each browser measures how the page really runs there (frame pacing while idle and while the chart is moved, long pauses, the cost of painting
+      the site's layers, what the browser stores) and sends those numbers to the Mac's start log (data/bootlog.jsonl, kind "speed"). Numbers and setting names only. */
+(function(){
+  const Q = window.__quiet = {attr:0, prop:0, text:0, on:true};
+  try{ const SAFE = /^(?:class|title|hidden|style|role|tabindex|disabled|aria-[a-z]+|data-[a-z0-9_.\-]+)$/i, sa = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function(n, v){ if(Q.on && typeof n === "string" && SAFE.test(n)){ try{ if(this.getAttribute(n) === String(v)){ Q.attr++; return; } }catch(e){} } return sa.apply(this, arguments); }; }catch(e){}
+  const quietProp = (proto, prop, same) => { try{ const d = Object.getOwnPropertyDescriptor(proto, prop); if(!d || !d.set || !d.get || !d.configurable) return;
+      Object.defineProperty(proto, prop, {configurable:true, enumerable:d.enumerable, get:d.get, set(v){ if(Q.on){ let s = false; try{ s = same(this, v, d.get); }catch(e){} if(s){ Q.prop++; return; } } return d.set.call(this, v); }}); }catch(e){} };
+  quietProp(HTMLElement.prototype, "title", (el, v, get) => get.call(el) === String(v) && el.hasAttribute("title"));
+  quietProp(HTMLElement.prototype, "hidden", (el, v, get) => typeof v === "boolean" && get.call(el) === v);
+  quietProp(Element.prototype, "className", (el, v) => typeof v === "string" && el.getAttribute("class") === v);
+  try{ const d = Object.getOwnPropertyDescriptor(Node.prototype, "textContent"); if(d && d.set && d.get && d.configurable) Object.defineProperty(Node.prototype, "textContent", {configurable:true, enumerable:d.enumerable, get:d.get,
+      set(v){ if(Q.on){ try{ const s = v == null ? "" : String(v), t = this.nodeType; if(t === 1){ const f = this.firstChild; if(f ? (f.nodeType === 3 && !f.nextSibling && f.data === s) : s === ""){ Q.text++; return; } } else if(t === 3 && this.data === s){ Q.text++; return; } }catch(e){} } return d.set.call(this, v); }}); }catch(e){}
+  // class lists: adding a class that is there, or removing one that is not, changes nothing and is skipped
+  try{ const T = DOMTokenList.prototype, add = T.add, rem = T.remove;
+    T.add = function(){ if(Q.on){ let all = arguments.length > 0; for(let i = 0; i < arguments.length && all; i++) if(!this.contains(arguments[i])) all = false; if(all){ Q.attr++; return; } } return add.apply(this, arguments); };
+    T.remove = function(){ if(Q.on){ let any = false; for(let i = 0; i < arguments.length && !any; i++) if(this.contains(arguments[i])) any = true; if(!any && arguments.length){ Q.attr++; return; } } return rem.apply(this, arguments); }; }catch(e){}
+})();
+/* Vela's cursor tool is asked for at every move of the pointer: remembered for a moment instead of searching the toolbar each time */
+try{ const o = velCursorTool; let at = 0, val = true; velCursorTool = function(){ const n = performance.now(); if(n - at > 120){ at = n; val = o(); } return val; };
+  addEventListener("pointerup", () => { at = 0; }, true); addEventListener("keyup", () => { at = 0; }, true); }catch(e){}
+/* the speed report */
+const SPD = {on:false, idle:null, move:null, lt:[], rc:{n:0, ms:0, max:0}, sent:false};
+function spdFrames(ms, done){ const iv = []; let last = 0, t0 = performance.now(); const f = t => { if(last) iv.push(t - last); last = t; if(t - t0 < ms && !document.hidden) requestAnimationFrame(f); else done(iv); }; requestAnimationFrame(f); }
+function spdSum(iv){ if(!iv || iv.length < 10) return null; const s = iv.slice().sort((a, b) => a - b), n = s.length, sum = s.reduce((a, b) => a + b, 0), over = k => Math.round(1000*s.filter(x => x > k).length/n)/10;
+  return {fps:Math.round(10000*n/sum)/10, med:Math.round(s[n >> 1]*10)/10, p95:Math.round(s[Math.floor(n*0.95)]*10)/10, max:Math.round(s[n - 1]), o33:over(33.5), o50:over(50), o100:over(100), n}; }
+function spdStore(){ let n = 0, tot = 0; const big = []; try{ for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i), v = localStorage.getItem(k) || ""; n++; tot += k.length + v.length; big.push([k, v.length]); } }catch(e){} big.sort((a, b) => b[1] - a[1]);
+  return {n, tot, big:big.slice(0, 12).map(x => x[0].slice(0, 40) + " " + x[1]).join(" · ")}; }
+function spdSend(){ if(SPD.sent) return; SPD.sent = true; try{
+    const fr = x => x ? x.fps + " frames/s · typical " + x.med + " ms · 95% under " + x.p95 + " ms · longest " + x.max + " ms · over 33 ms " + x.o33 + "% · over 50 ms " + x.o50 + "% · over 100 ms " + x.o100 + "% (" + x.n + " frames)" : "not measured";
+    const lt = SPD.lt, st = spdStore(), rc = SPD.rc, L = [];
+    let sym = ""; try{ sym = (VEL.on ? VEL.w.chart.market.symbol + " " + VEL.w.chart.market.timeframe : (S.asset + " " + (S.tf && S.tf.k))) + " · source " + S.src; }catch(e){}
+    let lay = 0; try{ for(const k in S.show) if(S.show[k] === true) lay++; }catch(e){}
+    L.push("speed: " + sym + " · engine " + (typeof VEL !== "undefined" && VEL.on ? "Vela" : "Original") + " · layers on " + lay + " · charts " + (() => { try{ return atCharts().length; }catch(e){ return 1; } })() + " · window " + innerWidth + "x" + innerHeight + "@" + (devicePixelRatio || 1) + " · cores " + (navigator.hardwareConcurrency || "?") + " · memory " + (navigator.deviceMemory || "?") + " GB");
+    L.push("speed idle: " + fr(SPD.idle)); L.push("speed moving the chart: " + fr(SPD.move));
+    L.push("speed pauses over 50 ms: " + (window.PerformanceObserver && SPD.ltOk ? lt.length + " in " + Math.round((performance.now() - SPD.t0)/1000) + " s" + (lt.length ? " · longest " + Math.max(...lt) + " ms · together " + lt.reduce((a, b) => a + b, 0) + " ms" : "") : "this browser does not report them"));
+    L.push("speed painting the site's layers: " + rc.n + " times · " + (rc.n ? Math.round(10*rc.ms/rc.n)/10 : 0) + " ms each on average · longest " + Math.round(rc.max) + " ms · " + Math.round(rc.ms) + " ms together");
+    try{ if(performance.memory) L.push("speed memory: " + Math.round(performance.memory.usedJSHeapSize/1048576) + " MB in use · page elements " + document.getElementsByTagName("*").length); else L.push("speed page elements: " + document.getElementsByTagName("*").length); }catch(e){}
+    L.push("speed storage: " + st.n + " keys · " + st.tot + " characters · largest: " + st.big);
+    try{ L.push("speed writes skipped as unchanged: attributes " + __quiet.attr + " · properties " + __quiet.prop + " · text " + __quiet.text); }catch(e){}
+    if(typeof window.__bootReport === "function") window.__bootReport("speed", {why:"speed report", err:L[1] + " | " + L[2], errs:L});
+    try{ localStorage.setItem("acp_speed_at", String(Date.now())); }catch(e){}
+  }catch(e){} }
+(function(){
+  if(window.__pane) return;
+  try{ const o = renderCore; renderCore = function(){ if(!SPD.on) return o.apply(this, arguments); const a = performance.now(); try{ return o.apply(this, arguments); } finally { const d = performance.now() - a; SPD.rc.n++; SPD.rc.ms += d; if(d > SPD.rc.max) SPD.rc.max = d; } }; }catch(e){}
+  const due = () => { try{ return Date.now() - (+localStorage.getItem("acp_speed_at") || 0) > 20*36e5; }catch(e){ return false; } };
+  setTimeout(() => { try{ if(!due() || document.hidden || !/^https?:/.test(location.protocol)) return; SPD.on = true; SPD.t0 = performance.now();
+      try{ new PerformanceObserver(l => { for(const e of l.getEntries()) SPD.lt.push(Math.round(e.duration)); }).observe({entryTypes:["longtask"]}); SPD.ltOk = true; }catch(e){}
+      spdFrames(10000, iv => { SPD.idle = spdSum(iv); });
+      const onDown = e => { try{ if(SPD.moveBusy || SPD.move) return; const r = typeof botcBox === "function" ? botcBox() : null; if(!r || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return; SPD.moveBusy = true; spdFrames(8000, iv => { SPD.move = spdSum(iv); SPD.moveBusy = false; }); }catch(x){} };
+      setTimeout(() => addEventListener("pointerdown", onDown, true), 11000);
+      setTimeout(() => { removeEventListener("pointerdown", onDown, true); SPD.on = false; spdSend(); }, 150000);
+    }catch(e){} }, 45000);
+  window.__spd = SPD;
 })();
 
 /* the last line of the main script: the start-up guard knows the script ran to its end */
