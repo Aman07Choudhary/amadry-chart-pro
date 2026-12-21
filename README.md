@@ -81,6 +81,15 @@ estimates it: it reads the option chain once a minute and splits each strike's t
 where the last price sat between the best bid and ask, and by how far the premium moved beyond what the index move
 explains. The titles say "estimated". It needs the Dhan box ticked so the server can read the chain.
 
+**Indicator panes under the chart.** RSI, MACD and the other pane indicators, and the Delta pane, sit in a strip under
+the Vela chart. Each pane's top edge is a handle: drag it to make the pane taller or smaller, double-click to put it
+back. The strip keeps its height while the mouse moves.
+
+**US oil numbers from the EIA's weekly tables.** The Oil page reads the Weekly Petroleum Status Report in the form the
+EIA publishes since 9 December 2026 (stocks, production, demand, refinery use, imports by country). The EIA no longer
+publishes a year-ago column for most lines; those cells fill in from the EIA's series pages when they can be read, or
+from the program's own record of weeks once it is a year long.
+
 **Two sets of drawing tools, one chart.** Vela has its own drawing tools. Drawings made with the original engine's tools
 are kept per symbol and shown on the Vela chart too: click one there to select it, drag it, and remove, hide or lock it
 from the bar that appears. Settings › Chart › Drawings lists what is kept for the symbol.

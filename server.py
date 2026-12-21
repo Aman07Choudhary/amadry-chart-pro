@@ -23,6 +23,7 @@ Settings can be changed with environment variables, see CONFIG below.
 """
 import os, sys, json, time, ssl, select, socket, base64, struct, hashlib, hmac, threading, gzip, re, html, math, array, signal
 import datetime, bisect
+import ast, tarfile
 import email.utils
 import shutil, subprocess, queue, collections, csv, io, calendar, tempfile
 import http.server, socketserver, urllib.request, urllib.error, urllib.parse
@@ -9232,6 +9233,295 @@ def upd_state():
     except Exception:
         return {}
 
+# ───────────────────────────── .104: updates that install themselves ─────────────────────────────
+AUTO_ENABLED = False                                          # the public edition ships this switched off
+AUTO_DIR = os.path.join(UPD_DIR, "auto")
+AUTO = {"seen": {}, "busy": False}
+AUTO_PARTS = ("server.py", "page.html", "unlock_tpl.html", "sums.txt")
+
+
+def _ver_key(v):
+    m = re.match(r"^(\d{4})-(\d\d)-(\d\d)\.(\d+)$", str(v or "").strip())
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def _sha_bytes(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def _sha_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def auto_on():
+    try:
+        with open(os.path.join(DATA, "autoupd.json")) as fh:
+            return json.load(fh).get("on") is not False
+    except Exception:
+        return True
+
+
+def auto_note(what, ver, msg):
+    log("auto update:", what, ver, msg)
+    try:
+        os.makedirs(DATA, exist_ok=True)
+        with open(os.path.join(DATA, "autoupd.jsonl"), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"t": int(time.time() * 1000), "what": what, "ver": ver, "msg": str(msg)[:400]}) + "\n")
+    except Exception:
+        pass
+
+
+def auto_status():
+    last = []
+    try:
+        with open(os.path.join(DATA, "autoupd.jsonl"), encoding="utf-8", errors="replace") as fh:
+            for ln in fh.readlines()[-4:]:
+                try:
+                    last.append(json.loads(ln))
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return {"can": bool(AUTO_ENABLED and os.path.isdir(AUTO_DIR)), "on": auto_on(), "last": last}
+
+
+def auto_unpack(path):
+    """an update file -> (version, {name: bytes}); raises ValueError with the reason when it is not a whole, matching update file"""
+    with open(path, "rb") as fh:
+        raw = fh.read(64 << 20)
+    i = raw.find(b"\n__PAYLOAD_BELOW__\n")
+    if i < 0:
+        raise ValueError("the packed part is missing")
+    m = re.search(rb'^VER="(\d{4}-\d\d-\d\d\.\d+)"\s*$', raw[:i], re.M)
+    if not m:
+        raise ValueError("the file names no version")
+    try:
+        blob = base64.b64decode(b"".join(raw[i + 19:].split()), validate=True)
+        files = {}
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as t:
+            for ti in t.getmembers():
+                if ti.name in AUTO_PARTS and ti.isfile() and ti.size < (40 << 20):
+                    files[ti.name] = t.extractfile(ti).read()
+    except Exception as e:
+        raise ValueError("it could not be unpacked (%s)" % type(e).__name__)
+    if any(n not in files for n in AUTO_PARTS):
+        raise ValueError("a part is missing")
+    want = {}
+    for ln in files["sums.txt"].decode("ascii", "replace").splitlines():
+        p = ln.split()
+        if len(p) == 2:
+            want[p[1]] = p[0].lower()
+    for n in AUTO_PARTS[:3]:
+        if want.get(n) != _sha_bytes(files[n]):
+            raise ValueError("%s does not match its checksum" % n)
+    return m.group(1).decode(), files
+
+
+def auto_tpl(packed):
+    """the lock page that goes with the new chart page: the one in use now when it can install updates (passwords and look stay), else the packed one"""
+    try:
+        with open(os.path.join(HERE, "index.html"), encoding="utf-8") as fh:
+            text = fh.read()
+        i = text.find("var D = ")
+        if 'class="lk"' not in text[:1500] or not 0 < i < 40000:
+            return None
+        D, end = json.JSONDecoder().raw_decode(text, i + 8)
+        if not (isinstance(D, dict) and D.get("c") and D.get("i") and isinstance(D.get("k"), list) and isinstance(D.get("g"), dict)):
+            return None
+        tpl = text[:i + 8] + "__" + "D__" + text[end:]
+        if tpl.count("__" + "D__") == 1 and "/rec/upd/install" in tpl:
+            return tpl
+    except Exception:
+        return None
+    return packed if "/rec/upd/install" in packed else None
+
+
+def auto_trial(code):
+    """starts the new server once on the side (its own port, an empty data folder, no recording) and asks it one question -> (ok, why)"""
+    d = tempfile.mkdtemp(prefix="acp_trial_")
+    p = None
+    try:
+        f = os.path.join(d, "server.py")
+        with open(f, "wb") as fh:
+            fh.write(code)
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("OC_")}
+        env.update({"PORT": str(port), "DATA_DIR": os.path.join(d, "data"), "NO_REC": "1", "NO_CAFFEINATE": "1", "NO_AUTO": "1", "NO_RESTART": "1", "BIND_ADDR": "127.0.0.1"})
+        errf = open(os.path.join(d, "err.txt"), "wb")
+        p = subprocess.Popen([sys.executable, f], env=env, cwd=d, stdout=subprocess.DEVNULL, stderr=errf)
+        t0 = time.time()
+        while time.time() - t0 < 45:
+            if p.poll() is not None:
+                errf.close()
+                tail = ""
+                try:
+                    with open(os.path.join(d, "err.txt"), encoding="utf-8", errors="replace") as fh:
+                        tail = fh.read()[-300:].strip().replace("\n", " | ")
+                except Exception:
+                    pass
+                return False, "it stopped by itself when started (%s)" % (tail or "exit %s" % p.returncode)
+            try:
+                with urllib.request.build_opener(urllib.request.ProxyHandler({})).open("http://127.0.0.1:%d/rec/bootlog/ping" % port, timeout=2) as r:
+                    if b'"bootlog"' in r.read(400):
+                        return True, ""
+            except Exception:
+                pass
+            time.sleep(0.5)
+        return False, "it did not answer within 45 seconds"
+    except Exception as e:
+        return False, "the trial could not be run (%s)" % e
+    finally:
+        try:
+            if p and p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(5)
+                except Exception:
+                    p.kill()
+        except Exception:
+            pass
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def _auto_put(path, data, mode=0o600):
+    tmp = path + ".new"
+    with open(tmp, "wb") as fh:
+        fh.write(data)
+    try:
+        os.chmod(tmp, mode)
+    except Exception:
+        pass
+    os.replace(tmp, path)
+
+
+def _auto_away(path, sub, name):
+    """takes a handled update file out of the watched folder (kept under done/ or refused/, the last three of each)"""
+    try:
+        d = os.path.join(AUTO_DIR, sub)
+        os.makedirs(d, exist_ok=True)
+        os.replace(path, os.path.join(d, name))
+        for x in (path + ".sha256",):
+            if os.path.exists(x):
+                os.remove(x)
+        old = sorted((os.path.getmtime(os.path.join(d, f)), f) for f in os.listdir(d))
+        for _t, f in old[:-3]:
+            os.remove(os.path.join(d, f))
+    except Exception as e:
+        log("auto update: could not move the file away:", e)
+
+
+def auto_once():
+    if not AUTO_ENABLED or not os.path.isdir(AUTO_DIR) or AUTO["busy"]:
+        return
+    c = [f for f in os.listdir(AUTO_DIR) if f.endswith(".command") and not f.startswith(".") and os.path.isfile(os.path.join(AUTO_DIR, f))]
+    if not c:
+        return
+    c.sort(key=lambda f: os.path.getmtime(os.path.join(AUTO_DIR, f)))
+    name = c[-1]
+    path = os.path.join(AUTO_DIR, name)
+    age = time.time() - os.path.getmtime(path)
+    if age < 4:
+        return                                                # still being written
+    if not auto_on():
+        if not AUTO["seen"].get("off:" + name):
+            AUTO["seen"]["off:" + name] = 1
+            auto_note("waiting", "", "an update file arrived, but installing by itself is switched off (Settings > System)")
+        return
+    side = path + ".sha256"
+    try:
+        with open(side) as fh:
+            want = fh.read().split()[0].strip().lower()
+    except Exception:
+        want = ""
+    got = _sha_file(path)
+    if want != got:
+        if age > 900:
+            auto_note("refused", "", "%s: %s" % (name, "its checksum file never arrived" if not want else "it does not match its checksum file (the copy is damaged)"))
+            _auto_away(path, "refused", "%d_%s" % (time.time(), name))
+        return                                                # the copy is not complete yet
+    if AUTO["seen"].get(got):
+        return
+    AUTO["busy"] = True
+    try:
+        AUTO["seen"][got] = 1
+        try:
+            ver, files = auto_unpack(path)
+        except ValueError as e:
+            auto_note("refused", "", "%s: %s" % (name, e))
+            return _auto_away(path, "refused", "%d_%s" % (time.time(), name))
+        cur, pend = str(upd_state().get("ver") or ""), upd_pending()
+        newest = max([k for k in (_ver_key(cur), _ver_key(pend)) if k] or [(0, 0, 0, 0)])
+        if _ver_key(ver) < newest:
+            auto_note("refused", ver, "the site already has a newer update (%s)" % (pend or cur))
+            return _auto_away(path, "refused", "%s_older.command" % ver)
+        same_srv = _sha_bytes(files["server.py"]) == _sha_file(os.path.join(HERE, "server.py"))
+        page_done = cur == ver and not pend
+        if same_srv and (page_done or pend == ver):
+            auto_note("already", ver, "this update is in place already")
+            return _auto_away(path, "done", "%s.command" % ver)
+        try:
+            ast.parse(files["server.py"].decode("utf-8"))
+        except Exception as e:
+            auto_note("refused", ver, "the new server.py does not read as a program (%s)" % type(e).__name__)
+            return _auto_away(path, "refused", "%s_unreadable.command" % ver)
+        tpl = auto_tpl(files["unlock_tpl.html"].decode("utf-8", "replace"))
+        if not tpl:
+            auto_note("refused", ver, "the installed lock page is not one this update can work with")
+            return _auto_away(path, "refused", "%s_lockpage.command" % ver)
+        if not same_srv:
+            ok, why = auto_trial(files["server.py"])
+            if not ok:
+                auto_note("refused", ver, "the new server was started once on the side and failed: %s. The site was left as it was." % why)
+                return _auto_away(path, "refused", "%s_trial.command" % ver)
+        if not page_done and pend != ver:
+            os.makedirs(UPD_DIR, exist_ok=True)
+            try:
+                os.remove(os.path.join(UPD_DIR, "ver.txt"))
+            except OSError:
+                pass
+            _auto_put(os.path.join(UPD_DIR, "page.html"), files["page.html"])
+            _auto_put(os.path.join(UPD_DIR, "unlock_tpl.html"), tpl.encode("utf-8"))
+            _auto_put(os.path.join(UPD_DIR, "ver.txt"), ver.encode())
+        _auto_away(path, "done", "%s.command" % ver)
+        if same_srv:
+            auto_note("installed", ver, "the new chart page waits for the owner's sign-in; the server did not change")
+            return
+        shutil.copy2(os.path.join(HERE, "server.py"), os.path.join(HERE, "server_backup.py"))
+        _auto_put(os.path.join(HERE, "server.py"), files["server.py"])
+        auto_note("installed", ver, "the new server is in place (the one before is server_backup.py) and the chart page waits for the owner's sign-in; restarting")
+        os.environ["OC_AUTO_VER"] = ver
+        restart_now()
+    except Exception as e:
+        auto_note("failed", "", "%s: %s" % (type(e).__name__, e))
+    finally:
+        AUTO["busy"] = False
+
+
+def auto_loop():
+    v = os.environ.pop("OC_AUTO_VER", "")
+    if v:
+        auto_note("started", v, "the new server is running")
+    if AUTO_ENABLED:
+        try:
+            os.makedirs(AUTO_DIR, exist_ok=True)
+            os.chmod(UPD_DIR, 0o700)
+        except Exception:
+            pass
+    time.sleep(15)
+    while True:
+        try:
+            auto_once()
+        except Exception as e:
+            log("auto update: check failed:", e)
+        time.sleep(20)
+
 
 def upd_tpl():
     f = os.path.join(UPD_DIR, "unlock_tpl.html")
@@ -15495,7 +15785,8 @@ try:
     import zoneinfo
 except Exception:
     zoneinfo = None
-OIL_WPSR = [u for u in (os.environ.get("EIA_WPSR"), "https://ir.eia.gov/wpsr/psw00.json", "https://ir.eia.gov/wpsr/wpsr.json") if u]
+OIL_WPSR = [u for u in (os.environ.get("EIA_WPSR"),) if u]                # the weekly file in its form before 9 Dec 2026: retired by the EIA, read only when an address is given
+OIL_IR = os.environ.get("EIA_IR", "https://ir.eia.gov/wpsr").rstrip("/") + "/"         # the EIA's weekly tables since 9 Dec 2026
 OIL_API = os.environ.get("EIA_API", "https://api.eia.gov/v2/seriesid/")
 OIL_DNAV = os.environ.get("EIA_DNAV", "https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx")      # the EIA's page for one weekly series, with its whole history: read when the consolidated weekly file cannot be
 OIL_UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", "Accept": "application/json,text/csv,*/*"}
@@ -15563,6 +15854,63 @@ def oil_dnav_parse(html):
                 out[datetime.date(y, mm, dd).isoformat()] = float(v)
             except ValueError:
                 pass
+    return sorted(out.items())
+
+
+def oil_get(url, timeout=20):
+    """one of the EIA's files or pages as text. Python's own download first; when the EIA's site refuses it or the connection fails, once more with this computer's curl
+    (a different client, which sites that turn Python away often accept). A file that is not there (404) is not asked for twice."""
+    try:
+        return get_url(url, timeout=timeout, headers=OIL_UA).decode("utf-8", "replace")
+    except Exception as e:
+        if getattr(e, "code", None) == 404 or os.environ.get("NO_CURL") or not shutil.which("curl"):
+            raise
+        try:
+            r = subprocess.run(["curl", "-sS", "-L", "--fail", "--compressed", "--max-time", str(int(timeout)), "-A", OIL_UA["User-Agent"], "-H", "Accept: " + OIL_UA["Accept"], url],
+                               capture_output=True, timeout=timeout + 5)
+        except Exception:
+            raise e
+        if r.returncode != 0 or not r.stdout:
+            raise e
+        return r.stdout.decode("utf-8", "replace")
+
+
+def oil_long_parse(text):
+    """one of the EIA's weekly tables since 9 Dec 2026 (one row per series and kind of number) ->
+    {week, released, by: {series key: (this week, the week before, None, description)}}. The week before is this week less the published change."""
+    text = text.lstrip("\ufeff \r\n\t")
+    rows = list(csv.DictReader(io.StringIO(text)))
+    if not rows or "Sourcekey" not in rows[0] or "Frequency" not in rows[0] or "Value" not in rows[0]:
+        raise ValueError("not one of the EIA's weekly tables")
+    wk = max((str(r.get("Date") or "") for r in rows if re.match(r"^\d{4}-\d\d-\d\d$", str(r.get("Date") or ""))), default="")
+    if not wk:
+        raise ValueError("the weekly table names no week")
+    now, chg, name = {}, {}, {}
+    for r in rows:
+        if str(r.get("Date") or "") != wk or str(r.get("Suppression_Flag") or "").strip():
+            continue
+        k, f, v = str(r.get("Sourcekey") or "").strip(), str(r.get("Frequency") or "").strip().lower(), oil_num(r.get("Value"))
+        if not k or v is None:
+            continue
+        if f == "weekly":
+            now.setdefault(k, v)
+            name.setdefault(k, re.sub(r"\s+", " ", str(r.get("Description") or "")).strip())
+        elif f.startswith("change"):
+            chg.setdefault(k, v)
+    if not now:
+        raise ValueError("the weekly table has no values for its week")
+    rel = max((str(r.get("Release_Date") or "") for r in rows if re.match(r"^\d{4}-\d\d-\d\d$", str(r.get("Release_Date") or ""))), default="")
+    return {"week": wk, "released": rel, "by": {k: (v, (v - chg[k]) if k in chg else None, None, name.get(k, k)) for k, v in now.items()}}
+
+
+def oil_hist_parse(text, key="WCESTUS1"):
+    """the EIA's six years of commercial crude stocks (psw00.csv) -> [(yyyy-mm-dd, thousand barrels)] for the whole US, oldest first"""
+    out = {}
+    for r in csv.DictReader(io.StringIO(text.lstrip("\ufeff \r\n\t"))):
+        if str(r.get("Sourcekey") or "").strip() == key and not str(r.get("Suppression_Flag") or "").strip():
+            d, v = str(r.get("Date") or "").strip(), oil_num(r.get("Value"))
+            if re.match(r"^\d{4}-\d\d-\d\d$", d) and v is not None:
+                out[d] = v
     return sorted(out.items())
 
 
@@ -15658,21 +16006,105 @@ class Oil:
     def wpsr(self):
         def fetch():
             err = ""
+            try:
+                out = self.wpsr_new()                                  # the EIA's weekly tables since 9 Dec 2026
+                self.wpsr_keep(out)
+                return out
+            except Exception as e:
+                err = "%s (%s)" % (str(e)[:90], "psw02.2.csv")
             for u in OIL_WPSR:
                 for url in (u, re.sub(r"\.json$", ".csv", u)):
                     try:
-                        m = oil_wpsr_parse(get_url(url, timeout=20, headers=OIL_UA).decode("utf-8", "replace"))
+                        m = oil_wpsr_parse(oil_get(url))
                         if m["by"].get("WCESTUS1") is None and len(m["by"]) < 10:
                             raise ValueError("the file has none of the expected series")
-                        return self.wpsr_shape(m)
+                        out = self.wpsr_shape(m)
+                        self.wpsr_keep(out)
+                        return out
                     except Exception as e:
                         err = "%s (%s)" % (str(e)[:90], url.rsplit("/", 1)[-1])
-            return self.wpsr_dnav(err)                                 # the consolidated weekly file is not there (the EIA is changing how it publishes it): the same numbers, series by series
-        return self.part("wpsr", 900, fetch, 180)
+            out = self.wpsr_dnav(err)                                  # the weekly tables cannot be read: the same numbers, series by series
+            self.wpsr_keep(out)
+            return out
+        v = self.part("wpsr", 900, fetch, 180)
+        if not v.get("rows"):                                          # nothing could be read and this server has not read it since it started: the last report it read, kept on disk
+            old = self.wpsr_kept()
+            if old:
+                old.update(ok=False, err=v.get("err") or "no answer", stale=True)
+                return old
+        return v
 
-    def dnav(self, sk):
+    def wpsr_keep(self, out):
+        try:
+            os.makedirs(DATA, exist_ok=True)
+            tmp = os.path.join(DATA, "oil_wpsr.json.tmp")
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(dict(out, at=int(time.time() * 1000)), fh)
+            os.replace(tmp, os.path.join(DATA, "oil_wpsr.json"))
+        except Exception as e:
+            log("oil: the weekly report could not be kept:", e)
+
+    def wpsr_kept(self):
+        try:
+            with open(os.path.join(DATA, "oil_wpsr.json"), encoding="utf-8") as fh:
+                j = json.load(fh)
+            return j if isinstance(j, dict) and j.get("rows") and j.get("week") else None
+        except Exception:
+            return None
+
+    def wpsr_new(self):
+        m = oil_long_parse(oil_get(OIL_IR + "psw02.2.csv", 25))
+        if m["by"].get("WCESTUS1") is None and sum(1 for r in OIL_ROWS if r[3] in m["by"]) < 10:
+            raise ValueError("the weekly table has none of the expected series")
+        wk = m["week"]
+        d = datetime.date.fromisoformat(wk)
+        m["prev"] = (d - datetime.timedelta(days=7)).isoformat()
+        ya = (d - datetime.timedelta(days=364)).isoformat()
+        m["imp"], m["year"] = [], ""
+        try:                                                           # crude imports by country
+            t3 = oil_long_parse(oil_get(OIL_IR + "psw03.2.csv", 15))
+            if t3["week"] == wk:
+                for k, (a, b, _c, nm) in t3["by"].items():
+                    c = re.sub(r"^.*\bimports from\s+", "", nm, flags=re.I).strip()
+                    if c and c != nm and not re.search(r"total|opec|persian|other", c, re.I):
+                        m["imp"].append((c, a, b))
+        except Exception as e:
+            log("oil: imports by country could not be read:", str(e)[:120])
+        year = {}                                                      # series key -> the value a year ago
+        try:                                                           # commercial crude: the EIA's own six years of weeks
+            h = dict(oil_hist_parse(oil_get(OIL_IR + "psw00.csv", 15)))
+            if h.get(wk) is not None and abs(h[wk] - m["by"]["WCESTUS1"][0]) < 1 and h.get(ya) is not None:
+                year["WCESTUS1"] = h[ya]
+        except Exception as e:
+            log("oil: the crude stock history could not be read:", str(e)[:120])
+        with self.lk:                                                  # the other series: this server's own record of the weeks it has read, once it is a year long
+            own = self.d["weeks"].get(ya) or {}
+        for key, name, grp, sk, kind, eff in OIL_ROWS:
+            if sk not in year and own.get(key) is not None:
+                year[sk] = own[key] * (1000.0 if kind == "stock" else 1.0)
+        if len(year) < 8:                                              # and the EIA's page of each series, when this computer can read those pages (one is tried first)
+            try:
+                probe = self.dnav("WGTSTUS1", 10)
+                if probe.get("rows"):
+                    need = [r for r in OIL_ROWS if r[3] not in year and r[3] in m["by"]]
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+                        for r, dn in zip(need, ex.map(lambda r: self.dnav(r[3], 12), need)):
+                            hh = dict(dn.get("rows") or [])
+                            if hh.get(wk) is not None and abs(hh[wk] - m["by"][r[3]][0]) <= max(1.0, abs(hh[wk]) * 0.0005) and hh.get(ya) is not None:
+                                year[r[3]] = hh[ya]                    # only when the page already has this week and agrees with the table
+            except Exception as e:
+                log("oil: the series pages could not be read:", str(e)[:120])
+        for sk, yv in year.items():
+            t = m["by"].get(sk)
+            if t:
+                m["by"][sk] = (t[0], t[1], yv, t[3])
+        if year:
+            m["year"] = ya
+        return self.wpsr_shape(m)
+
+    def dnav(self, sk, timeout=25):
         def fetch():
-            rows = oil_dnav_parse(get_url("%s?n=PET&s=%s&f=W" % (OIL_DNAV, sk), timeout=25, headers=OIL_UA).decode("utf-8", "replace"))
+            rows = oil_dnav_parse(oil_get("%s?n=PET&s=%s&f=W" % (OIL_DNAV, sk), timeout))
             if len(rows) < 10:
                 raise ValueError("the EIA's page for %s has no weekly values" % sk)
             return {"rows": rows[-330:]}
@@ -15688,7 +16120,7 @@ class Oil:
                 weeks[sk] = rows
         base = weeks.get("WCESTUS1") or (max(weeks.values(), key=lambda r: r[-1][0]) if weeks else None)
         if not base:
-            raise ValueError("The EIA's weekly numbers could not be read: " + (why or "no answer"))
+            raise ValueError(why or "the EIA's site gave no answer")
         wk, pv = base[-1][0], base[-2][0]
         ya = (datetime.date.fromisoformat(wk) - datetime.timedelta(days=364)).isoformat()
         for sk, rows in weeks.items():
@@ -20302,6 +20734,33 @@ class H(http.server.SimpleHTTPRequestHandler):
         newsai.config(o.get("on") if isinstance(o.get("on"), bool) else None, model)
         return self.send_json({"ok": True, "status": newsai.status()})
 
+    def upd_auto_post(self):
+        """/rec/upd/auto {"on": true|false}: the owner switches updates that install themselves on or off. Same sign-in rules as the Restart button."""
+        if (self.headers.get("Sec-Fetch-Site") or "same-origin") not in ("same-origin", "none", "same-site"):
+            return self.send_json({"error": "cross-site request"}, 403)
+        if "application/json" not in (self.headers.get("Content-Type") or ""):
+            return self.send_json({"error": "send JSON"}, 415)
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0 or n > 2000:
+            return self.send_json({"error": "bad body"}, 400)
+        try:
+            o = json.loads(self.rfile.read(n).decode("utf-8"))
+        except Exception:
+            return self.send_json({"error": "bad body"}, 400)
+        if self.via_funnel() and not pstore.d["token"]:
+            return self.send_json({"error": "through the public link this needs the page sign-in (Settings) to be set up first"}, 403)
+        okay, why = pstore.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
+        if not okay:
+            return self.send_json({"error": why}, 401 if why == "locked" else 403)
+        if not isinstance(o, dict) or not isinstance(o.get("on"), bool):
+            return self.send_json({"error": "send {\"on\": true} or {\"on\": false}"}, 400)
+        try:
+            _auto_put(os.path.join(DATA, "autoupd.json"), json.dumps({"on": o["on"], "at": int(time.time() * 1000)}).encode())
+        except Exception as e:
+            return self.send_json({"error": "could not be saved: %s" % e}, 500)
+        auto_note("switch", "", "installing by itself was switched %s by the owner" % ("on" if o["on"] else "off"))
+        return self.send_json({"ok": True, "auto": auto_status()})
+
     def restart_post(self):
         """/rec/restart: the page's "Restart server" button. Same sign-in rules as the other buttons that act on this Mac. The answer is sent first, then the server saves its data and starts again."""
         if (self.headers.get("Sec-Fetch-Site") or "same-origin") not in ("same-origin", "none", "same-site"):
@@ -20623,7 +21082,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if path == "/rec/upd/status":
             info = gate.load()
             st = upd_state()
-            return self.send_json({"ok": True, "pending": upd_pending(), "gate": bool(info and info.get("shell") is not None), "done": st.get("ver", ""), "at": st.get("at", 0)})
+            return self.send_json({"ok": True, "pending": upd_pending(), "gate": bool(info and info.get("shell") is not None), "done": st.get("ver", ""), "at": st.get("at", 0), "auto": auto_status()})
         if path == "/rec/comex":
             if g("retry") == "1":
                 comex.retry(g("k") or "gold")
@@ -21039,6 +21498,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                 return self.notify_post()
             if self.path.split("?")[0] == "/rec/bootlog":
                 return self.bootlog_post()
+            if self.path.split("?")[0] == "/rec/upd/auto":
+                return self.upd_auto_post()
             if self.path.split("?")[0] == "/rec/restart":
                 return self.restart_post()
             if self.path.split("?")[0] == "/rec/newsai":
@@ -21215,6 +21676,8 @@ def restart_now():
 def main():
     keep_awake()
     start_background()
+    if not os.environ.get("NO_AUTO"):
+        threading.Thread(target=auto_loop, daemon=True).start()                  # .104: updates that install themselves
     if not NO_REC:
         threading.Thread(target=lambda: (time.sleep(10), macro.get(cap=40)), daemon=True).start()      # the macro numbers are ready by the time the Briefing is opened
 
@@ -21223,7 +21686,7 @@ def main():
         os._exit(0)
     signal.signal(signal.SIGTERM, stop)
     try:
-        srv = Srv(("0.0.0.0", PORT), H)
+        srv = Srv((os.environ.get("BIND_ADDR") or "0.0.0.0", PORT), H)      # the side trial of an update answers on this computer only
     except OSError as e:
         print("Could not start on port %d: %s\nIs the server already running? Close the other one first." % (PORT, e))
         sys.exit(1)
