@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.108", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.109", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* .105: a browser extension (seen in Safari) can put its own wrapper around the page's append (and kin), and that wrapper takes every added item for an element.
      Added text (Vela's market search adds the words "Navigate", "Open chart"...) then stopped it with "undefined is not an object (evaluating
@@ -26454,7 +26454,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.108";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.109";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -35097,13 +35097,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.108", "at": "2026-12-21T11:35:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.109", "at": "2026-12-21T14:45:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.108", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.109", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
@@ -38206,6 +38206,89 @@ function dhfFix(){      // the two flow views are offered where the server count
   // Settings › Options › Option trade flow: the same note
   try{ const o = SX.defs0; SX.defs0 = function(){ const D = o.apply(this, arguments); try{ if(isDh()) for(const c of D){ if(!c || !Array.isArray(c.items)) continue; const i = c.items.findIndex(it => it && /(^|_)fF4$/.test(String(it.id || ""))); if(i >= 0){ c.items.splice(i + 1, 0, swN(DHF_NOTE)); break; } } }catch(e){} return D; }; }catch(e){}
   window.__dhf = DHF;
+})();
+
+/* ── .109: updates that install themselves ──
+   The server (.104) watches a private folder on the Mac. When an update file arrives there it checks it, starts the new server once on the side,
+   puts it in place and restarts; the new chart page then waits for the owner's sign-in as before. Settings › System shows what happened last and
+   has the switch. Nothing here installs anything: the page only shows the server's account of it. */
+const AU = {st:null, at:0, busy:false};
+async function auPull(force){ if(AU.busy || (!force && Date.now() - AU.at < 30000)) return; AU.busy = true;
+  try{ const r = await fetch(location.origin + "/rec/upd/status", {cache:"no-store"}); const j = r.ok ? await r.json() : null; if(j && j.ok){ const was = JSON.stringify(AU.st && AU.st.auto); AU.st = j; AU.at = Date.now(); if(was !== JSON.stringify(j.auto) && typeof SW !== "undefined" && SW.open){ try{ swRender(true); }catch(e){} } } }catch(e){} finally{ AU.busy = false; } }
+function auWhen(t){ try{ return new Date(t).toLocaleString(undefined, {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"}); }catch(e){ return ""; } }
+function auText(){ const a = AU.st && AU.st.auto; if(!a) return "";
+  const L = (a.last || []).slice().reverse().find(x => x && x.what !== "switch"), p = AU.st.pending;
+  return (L ? "Last: " + auWhen(L.t) + " · " + (L.ver ? "update " + String(L.ver).replace(/^.*\./, ".") + " · " : "") + L.msg + "." : "Nothing has arrived this way yet.") + (p ? " Update " + String(p).replace(/^.*\./, ".") + " is waiting for your sign-in as the owner." : ""); }
+async function auSet(on){ try{ const r = await fetch(location.origin + "/rec/upd/auto", {method:"POST", headers:{"Content-Type":"application/json", "X-Store-Token":(typeof SYNC !== "undefined" && SYNC.token) || ""}, body:JSON.stringify({on:!!on})}); const j = await r.json().catch(() => null);
+    if(!r.ok || !j || !j.ok) throw new Error((j && (j.error || j.err)) || ("the server answered " + r.status)); AU.st = Object.assign(AU.st || {ok:true}, {auto:j.auto}); toast(on ? "Updates install themselves again." : "Updates wait for you: run the update file on the Mac to install one."); }
+  catch(e){ toast("Could not be changed: " + (e && e.message || e)); } try{ swRender(true); }catch(e){} }
+(function(){
+  if(window.__pane) return;
+  try{ const o = SX.defs0; SX.defs0 = function(){ const D = o.apply(this, arguments); try{ for(const c of D){ if(!c || !Array.isArray(c.items)) continue; const i = c.items.findIndex(it => it && it.id === "autoupd"); if(i < 0) continue; auPull(false);
+        const a = AU.st && AU.st.auto; if(!a || !a.can) break;                    // only where the server can do it
+        c.items.splice(i + 1, 0, swT("autoinst", "Install updates by themselves on the Mac", () => !a || a.on !== false, v => { auSet(!!v); }, "A new update is checked, the new server is started once on the side to see that it runs, then it is put in place and the server restarts. The new chart page still waits for your sign-in as the owner. Off: updates wait until you run the update file on the Mac."), swN(auText()));
+        break; } }catch(e){} return D; }; }catch(e){}
+  setTimeout(() => { try{ auPull(true); }catch(e){} }, 25000);
+  window.__au = AU;
+})();
+
+/* ── .109: the indicator panes under the Vela chart: a steady height, and edges that can be dragged ──
+   The strip under Vela's chart holds the site's Delta / CVD pane and its indicator panes (RSI, MACD …). Its height was worked out from the chart's height,
+   and the chart gets what the strip leaves: with two panes the rounding went back and forth by 2 px on every frame, so the chart and the panes twitched
+   whenever the mouse moved. And the strip had no edges to drag at all: the handles of the Original chart sat, unreachable, under Vela's canvases.
+   Now the heights are worked out from the height the chart and the strip have TOGETHER (which does not change when one grows and the other shrinks), kept
+   until something really changes, and every pane has a top edge to drag (double-click: back to its own height).
+   Two more faults of the same strip are fixed with it: the panes were drawn for a taller strip than the one shown, so the first pane lost its top (and its name);
+   and a second copy of every pane was painted over the bottom of the chart itself. */
+const VP = {sig:"", hf:0, need:0, rows:[], k:22, el:null};
+(function(){
+  if(typeof velPanes !== "function" || typeof velPanesShow !== "function") return;
+  const old = velPanes;
+  try{ const st = document.createElement("style"); st.textContent = "#velPanes .vpRz{position:absolute;left:0;right:0;height:9px;margin-top:-4px;cursor:row-resize;touch-action:none;z-index:3}#velPanes .vpRz.top{margin-top:0;height:7px}#velPanes .vpRz::after{content:'';position:absolute;left:0;right:0;top:3px;height:2px;border-radius:2px;background:transparent;transition:background .08s}#velPanes .vpRz.top::after{top:0}#velPanes .vpRz:hover::after,#velPanes .vpRz.on::after{background:var(--p-acc, var(--accent))}@media (pointer:coarse){#velPanes .vpRz{height:16px;margin-top:-8px}#velPanes .vpRz::after{top:7px}#velPanes .vpRz.top{height:12px;margin-top:0}}body.velWsOn #ixOv{display:none}"; document.head.appendChild(st); }catch(e){}
+  function full(I){                                          // the height the chart's plot and the strip have together, as the site counts it (plot + its own time-axis line + strip); null when Vela's layout is not the known one
+    const cell = I.cv.closest ? I.cv.closest(".vela-cell") : null, main = I.cv.closest ? I.cv.closest(".vela-ws-main") : null; if(!cell || !main) return null;
+    const mh = main.getBoundingClientRect().height, ch = cell.getBoundingClientRect().height, cvh = I.cv.getBoundingClientRect().height; if(!(mh > 60) || !(ch > 60)) return null;
+    const sh = VEL.paneEl && VEL.paneEl.isConnected ? VEL.paneEl.getBoundingClientRect().height : 0;
+    if(Math.abs(cvh - ch) < 1.5 && I.a.bounds && I.a.bounds.height > 10){ const k = Math.round(cvh - I.a.bounds.height); if(k >= 0 && k <= 90) VP.k = k; }      // what Vela keeps of the cell for its own time axis: read when its canvas has caught up with its cell
+    return Math.round(ch * (mh + sh) / mh - VP.k + AXIS_H); }
+  function handles(){
+    const host = VEL.paneEl; if(!host) return; const have = [...host.querySelectorAll(".vpRz")];
+    VP.rows.forEach((r, i) => { let e = have[i]; if(!e){ e = document.createElement("div"); e.className = "vpRz"; e.setAttribute("role", "separator"); e.setAttribute("aria-orientation", "horizontal"); host.appendChild(e); }
+      e.dataset.i = i; e.classList.toggle("top", i === 0); const t = Math.round(r.y) + "px"; if(e.style.top !== t) e.style.top = t; const ti = "Drag to change the height of " + (r.k === "__delta" ? "the Delta pane" : "this pane") + " · double-click to reset"; if(e.title !== ti) e.title = ti; });
+    for(let i = VP.rows.length; i < have.length; i++) have[i].remove();
+    if(!host.__vp){ host.__vp = 1;
+      host.addEventListener("pointerdown", e => { const z = e.target.closest && e.target.closest(".vpRz"); if(!z || e.button > 0) return; const r = VP.rows[+z.dataset.i]; if(!r) return; e.preventDefault(); e.stopPropagation();
+        const it = r.k === "__delta" ? null : ixList().find(x => x.k === r.k); if(r.k !== "__delta" && !it) return; const y = e.clientY, h0 = r.h, top = Math.round(VP.hf * 0.6), idx = +z.dataset.i;
+        z.classList.add("on"); document.body.classList.add("rszing"); document.body.style.cursor = "row-resize";
+        const mv = ev => { const h = Math.max(it ? 40 : 56, Math.min(top, Math.round(h0 - (ev.clientY - y)))); if(it) it.h = h; else LAYX.ph = h; try{ velPanes(); }catch(x){} const cur = host.querySelector(".vpRz[data-i='" + idx + "']"); if(cur) cur.classList.add("on"); };
+        const up = () => { window.removeEventListener("pointermove", mv, true); window.removeEventListener("pointerup", up, true); window.removeEventListener("pointercancel", up, true); document.body.classList.remove("rszing"); document.body.style.cursor = ""; for(const x of host.querySelectorAll(".vpRz.on")) x.classList.remove("on");
+          try{ if(it) ixPersist(); else ui2Save(); }catch(x){} try{ velPanes(); }catch(x){} };
+        window.addEventListener("pointermove", mv, true); window.addEventListener("pointerup", up, true); window.addEventListener("pointercancel", up, true); }, true);
+      host.addEventListener("dblclick", e => { const z = e.target.closest && e.target.closest(".vpRz"); if(!z) return; const r = VP.rows[+z.dataset.i]; if(!r) return; e.preventDefault();
+        try{ if(r.k === "__delta"){ LAYX.ph = 0; ui2Save(); } else { const it = ixList().find(x => x.k === r.k); if(it){ it.h = 0; ixPersist(); } } }catch(x){} try{ velPanes(); }catch(x){} }); } }
+  velPanes = function(){
+    try{ if(typeof U8R !== "undefined" && U8R.on) return velPanesShow(0); }catch(e){}                     // the replay: the live panes step aside (as before)
+    try{ if(velMobile() && VEL.w.context().panels.openId()) return velPanesShow(0); }catch(e){}
+    const I = [...VEL.L.f].find(i => velActive(i)); if(!I || !I.a || !VEL.w || !velSynced()) return velPanesShow(0);
+    let hf = null; try{ hf = full(I); }catch(e){} if(!hf) return old.apply(this, arguments);                 // an unknown layout: the way it was done before
+    velSlave(I.a); const pw = VEL.pw, H0 = H;
+    let items = ""; try{ items = ixPaneItems().map(it => it.k + ":" + (it.h || 0)).join(","); }catch(e){}
+    const sig = [W < 700 ? 1 : 0, S.show.delta ? 1 : 0, isDh() ? 1 : 0, (typeof LAYX !== "undefined" && LAYX && LAYX.ph) || 0, items].join("|");
+    if(sig !== VP.sig || Math.abs(hf - VP.hf) > 2 || !VEL.paneEl !== !VP.el){                            // only now are the heights worked out again; a change of a pixel or two in the measured height is not a reason
+      VEL.panes = true; H = hf; let L = {rows:[], total:0}, dH = 0; try{ L = ixLayout(); dH = paneH(); }catch(e){} finally{ VEL.panes = false; H = H0; }
+      const need = Math.round(dH + L.total), phv = hf - AXIS_H - need;
+      VP.sig = sig; VP.hf = hf; VP.need = need; VP.rows = L.rows.map(r => ({k:r.it.k, y:r.y0 - phv, h:r.h})); if(dH > 0) VP.rows.push({k:"__delta", y:L.total, h:dH}); }
+    const need = VP.need; if(need < 20){ VP.el = null; return velPanesShow(0); }
+    const cvs = velPanesShow(need); if(!cvs) return; if(VP.el !== VEL.paneEl || VEL.paneEl.querySelectorAll(".vpRz").length !== VP.rows.length || VP.drawn !== VP.sig + "|" + VP.hf){ VP.el = VEL.paneEl; VP.drawn = VP.sig + "|" + VP.hf; try{ handles(); }catch(e){} }
+    const dpr = window.devicePixelRatio || 1; let RC = VEL.rcP; { const now = performance.now(), kk = need + "|" + innerWidth + "|" + innerHeight; if(!RC || RC.c !== cvs || RC.i !== I.cv || RC.k !== kk || now - RC.at > 300){ const r1 = cvs.getBoundingClientRect(); RC = VEL.rcP = {c:cvs, i:I.cv, k:kk, at:now, r:r1, x0:I.cv.getBoundingClientRect().left - r1.left}; } } const r = RC.r, x0 = RC.x0;
+    if(cvs.width !== Math.round(r.width*dpr) || cvs.height !== Math.round(need*dpr)){ cvs.width = Math.round(r.width*dpr); cvs.height = Math.round(need*dpr); }
+    const g = cvs.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = COL.bg; g.fillRect(0, 0, cvs.width, cvs.height);
+    const phv = VP.hf - AXIS_H - need; VEL.panes = true; H = VP.hf; g.setTransform(dpr, 0, 0, dpr, x0*dpr, -phv*dpr);
+    ctx = g; try{ try{ ixDrawPanes(pw, phv); }catch(e){} if(paneH()) drawPane(pw, phv + ixH()); }catch(e){ console.warn("vela panes", e); } finally{ ctx = ctx0; VEL.panes = false; H = H0; }
+  };
+  try{ const o = ixOvSync; ixOvSync = function(){ if(typeof VEL !== "undefined" && VEL.ws){ const ov = document.getElementById("ixOv"); if(ov && ov.firstChild){ ov.textContent = ""; IXS.ovSig = ""; } return; } return o.apply(this, arguments); }; }catch(e){}      // the Original chart's pane buttons and edges are not built under Vela's canvases any more
+  try{ const od = ixDrawPanes; ixDrawPanes = function(){ if(typeof VEL !== "undefined" && VEL.ws && !VEL.panes){ VP.skip = (VP.skip || 0) + 1; return; } return od.apply(this, arguments); }; }catch(e){}      // on the Vela chart the panes are drawn in the strip only: they were also painted over the bottom of the chart itself, covering candles
+  window.__vp = VP;
 })();
 
 /* the last line of the main script: the start-up guard knows the script ran to its end */
