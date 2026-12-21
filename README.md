@@ -75,6 +75,12 @@ under Chart library) and every setting on one long page on the right, with nothi
 section and shows where you are; a search box lists matching settings as you type; a star beside a setting keeps it
 under Favourites, the first section.
 
+**Bought and sold per strike on NIFTY and BANKNIFTY.** The option profile's Trade flow, Net flow and "Four bars per
+strike" views count real buys and sells on Deribit. NSE publishes no trade side, so for NIFTY and BANKNIFTY the server
+estimates it: it reads the option chain once a minute and splits each strike's traded volume into bought and sold by
+where the last price sat between the best bid and ask, and by how far the premium moved beyond what the index move
+explains. The titles say "estimated". It needs the Dhan box ticked so the server can read the chain.
+
 **Two sets of drawing tools, one chart.** Vela has its own drawing tools. Drawings made with the original engine's tools
 are kept per symbol and shown on the Vela chart too: click one there to select it, drag it, and remove, hide or lock it
 from the bar that appears. Settings › Chart › Drawings lists what is kept for the symbol.

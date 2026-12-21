@@ -3279,6 +3279,8 @@ class OiRec:
         self.saved_at = 0
         for a in OI_DERIBIT + list(OI_DHAN):
             self.snaps[a] = []
+        self.flow = {a: [] for a in OI_DHAN}                  # .103: per minute, per expiry and strike: volume bought / sold (an estimate, see _flow_split)
+        self.fprev = {}                                       # (market, expiry) -> the reading before, to measure the volume in between
         self._load_key()
         self.ivd = {}                                         # .95: market -> {India day: at-the-money volatility in %, about a month out}
         self.iv_file = os.path.join(DATA, "iv_hist.json")
@@ -3324,6 +3326,154 @@ class OiRec:
     def _file(self, a):
         return os.path.join(DATA, "oi_%s.json" % a)
 
+    def _flow_file(self, a):
+        return os.path.join(DATA, "oiflow_%s.json" % a)
+
+    # ── .103: who started the trades, estimated from two readings of the chain ──
+    @staticmethod
+    def _flow_q(x):
+        """one option of the chain -> (day volume, last price, best bid, best ask, delta or None)"""
+        def f(v):
+            try:
+                v = float(v or 0)
+                return v if v == v and abs(v) < 1e15 else 0.0
+            except (TypeError, ValueError):
+                return 0.0
+        g = x.get("greeks") if isinstance(x.get("greeks"), dict) else {}
+        d = g.get("delta")
+        try:
+            d = float(d) if d is not None else None
+            if d is not None and not (-1.5 < d < 1.5):
+                d = None
+        except (TypeError, ValueError):
+            d = None
+        return (f(x.get("volume")), f(x.get("last_price")), f(x.get("top_bid_price")), f(x.get("top_ask_price")), d)
+
+    @staticmethod
+    def _flow_split(prev, cur, du):
+        """(volume bought, volume sold) between two readings of one option, or None when nothing traded. du = index move in between."""
+        dv = cur[0] - prev[0]
+        if not (dv > 0):
+            return None
+        ltp, bid, ask = cur[1], cur[2], cur[3]
+        two = bid > 0 and ask > bid
+        spread = (ask - bid) if two else 0.0
+        q = r = None
+        if two and ltp > 0:
+            mid = (ask + bid) / 2.0
+            if abs(ltp - mid) <= 2.0 * spread + 0.05:           # a last price far outside the quote is an old trade: it says nothing about now
+                q = max(-1.0, min(1.0, (ltp - mid) / (spread / 2.0)))
+        if ltp > 0 and prev[1] > 0:
+            resid = ltp - prev[1]
+            if cur[4] is not None and du is not None:
+                resid -= cur[4] * du
+            scale = max(spread, 0.01 * ltp, 0.05)
+            r = math.tanh(resid / scale)
+        if q is None and r is None:
+            score = 0.0
+        elif q is None:
+            score = r
+        elif r is None:
+            score = q
+        else:
+            score = 0.5 * q + 0.5 * r
+        buy = dv * (1.0 + score) / 2.0
+        return (buy, dv - buy)
+
+    def _flow_exp(self, a, exp, oc, u):
+        """the strikes of one expiry that traded since the reading before -> {"k": [...], "cb": [...], "cs": [...], "pb": [...], "ps": [...]} or None"""
+        now = now_ms()
+        day = datetime.datetime.fromtimestamp(now / 1000.0, IST).strftime("%Y-%m-%d")
+        cur = {}
+        for ks, v in (oc or {}).items():
+            try:
+                k = _num(ks)
+            except (TypeError, ValueError):
+                continue
+            v = v or {}
+            cur[k] = (self._flow_q(v.get("ce") or {}), self._flow_q(v.get("pe") or {}))
+        prev = self.fprev.get((a, exp))
+        self.fprev[(a, exp)] = {"t": now, "day": day, "u": u, "m": cur}
+        if not prev or prev.get("day") != day or now - prev["t"] > 30 * 60000:
+            return None                                       # the first reading of the day (or after a long gap) is only where counting starts
+        du = (u - prev["u"]) if (u and prev.get("u")) else None
+        K, CB, CS, PB, PS = [], [], [], [], []
+        for k in sorted(cur):
+            p = prev["m"].get(k)
+            if not p:
+                continue
+            c = self._flow_split(p[0], cur[k][0], du)
+            q = self._flow_split(p[1], cur[k][1], du)
+            if not c and not q:
+                continue
+            K.append(k)
+            CB.append(round(c[0], 1) if c else 0)
+            CS.append(round(c[1], 1) if c else 0)
+            PB.append(round(q[0], 1) if q else 0)
+            PS.append(round(q[1], 1) if q else 0)
+        return {"k": K, "cb": CB, "cs": CS, "pb": PB, "ps": PS} if K else None
+
+    def _flow_add(self, a, e):
+        """keeps one bucket a minute for the last three hours and one every ten minutes (added up) before that"""
+        now = now_ms()
+        with self.lk:
+            L = self.flow.setdefault(a, [])
+            if e:
+                L.append({"t": now, "e": e})
+            keep = []
+            for x in L:
+                age = now - x["t"]
+                if age >= OI_KEEP_MS:
+                    continue
+                if age > OI_FINE_MS and keep and keep[-1].get("b") == int(x["t"] // 600000) and now - keep[-1]["t"] > OI_FINE_MS:
+                    self._flow_merge(keep[-1], x)
+                    continue
+                if age > OI_FINE_MS and "b" not in x:
+                    x["b"] = int(x["t"] // 600000)
+                keep.append(x)
+            self.flow[a] = keep
+
+    @staticmethod
+    def _flow_merge(into, x):
+        for exp, o in (x.get("e") or {}).items():
+            t = into["e"].get(exp)
+            if not t:
+                into["e"][exp] = o
+                continue
+            m = {k: [t["cb"][i], t["cs"][i], t["pb"][i], t["ps"][i]] for i, k in enumerate(t["k"])}
+            for i, k in enumerate(o["k"]):
+                v = m.setdefault(k, [0, 0, 0, 0])
+                v[0] += o["cb"][i]; v[1] += o["cs"][i]; v[2] += o["pb"][i]; v[3] += o["ps"][i]
+            ks = sorted(m)
+            into["e"][exp] = {"k": ks, "cb": [round(m[k][0], 1) for k in ks], "cs": [round(m[k][1], 1) for k in ks], "pb": [round(m[k][2], 1) for k in ks], "ps": [round(m[k][3], 1) for k in ks]}
+        into["t"] = max(into["t"], x["t"])
+
+    def flow_get(self, a, ago):
+        """the sums per expiry and strike of everything counted in the last `ago` milliseconds"""
+        with self.lk:
+            L = list(self.flow.get(a) or [])
+        if a not in self.flow:
+            return {"ok": False, "why": "not recorded"}
+        want = now_ms() - ago
+        acc, n, t0, t1 = {}, 0, 0, 0
+        for x in L:
+            if x["t"] <= want:
+                continue
+            n += 1
+            t0 = t0 or x["t"]
+            t1 = x["t"]
+            for exp, o in (x.get("e") or {}).items():
+                m = acc.setdefault(exp, {})
+                for i, k in enumerate(o["k"]):
+                    v = m.setdefault(k, [0, 0, 0, 0])
+                    v[0] += o["cb"][i]; v[1] += o["cs"][i]; v[2] += o["pb"][i]; v[3] += o["ps"][i]
+        e = {}
+        for exp, m in acc.items():
+            ks = sorted(m)
+            e[exp] = {"k": ks, "cb": [round(m[k][0]) for k in ks], "cs": [round(m[k][1]) for k in ks], "pb": [round(m[k][2]) for k in ks], "ps": [round(m[k][3]) for k in ks]}
+        prev = [v["t"] for (aa, _x), v in list(self.fprev.items()) if aa == a]
+        return {"ok": True, "asset": a, "n": n, "t0": t0, "t1": t1, "since": L[0]["t"] if L else 0, "seen": max(prev) if prev else 0, "on": bool(self.key), "market": nse_open(), "e": e}
+
     def load(self):
         now = now_ms()
         for a in list(self.snaps):
@@ -3332,6 +3482,14 @@ class OiRec:
                     j = json.load(fh)
                 if isinstance(j, list):
                     self.snaps[a] = [x for x in j if isinstance(x, dict) and isinstance(x.get("t"), (int, float)) and isinstance(x.get("e"), dict) and now - x["t"] < OI_KEEP_MS]
+            except Exception:
+                pass
+        for a in list(self.flow):                             # .103
+            try:
+                with open(self._flow_file(a)) as fh:
+                    j = json.load(fh)
+                if isinstance(j, list):
+                    self.flow[a] = [x for x in j if isinstance(x, dict) and isinstance(x.get("t"), (int, float)) and isinstance(x.get("e"), dict) and now - x["t"] < OI_KEEP_MS]
             except Exception:
                 pass
 
@@ -3346,6 +3504,16 @@ class OiRec:
             os.replace(tmp, self._file(a))
         except Exception as ex:
             log("oi save failed", a, ex)
+        if a in self.flow:                                    # .103
+            try:
+                tmp = self._flow_file(a) + ".tmp"
+                with self.lk:
+                    data = list(self.flow[a])
+                with open(tmp, "w") as fh:
+                    json.dump(data, fh, separators=(",", ":"))
+                os.replace(tmp, self._flow_file(a))
+            except Exception as ex:
+                log("oi flow save failed", a, ex)
 
     def add(self, a, e):
         if not e:
@@ -3515,7 +3683,7 @@ class OiRec:
             self.exps[a] = cached = (time.time(), sorted(x for x in (j.get("data") or []) if isinstance(x, str)))
             time.sleep(OI_DHAN_GAP)
         today = datetime.datetime.now(IST).strftime("%Y-%m-%d")
-        out, ivp = {}, []
+        out, ivp, flows = {}, [], {}
         for exp in [e for e in cached[1] if e >= today][:OI_DHAN_EXPIRIES]:
             j = self.dhan_post("/optionchain", {"UnderlyingScrip": uid, "UnderlyingSeg": seg, "Expiry": exp})
             d = j.get("data") if isinstance(j.get("data"), dict) else j
@@ -3535,6 +3703,17 @@ class OiRec:
                 ce, pe = (v or {}).get("ce") or {}, (v or {}).get("pe") or {}
                 rows.append((k, float(ce.get("oi") or 0), float(pe.get("oi") or 0), _px(ce), _px(pe)))
             rows.sort()
+            try:                                              # .103: what was bought and what was sold since the reading before (an estimate)
+                uu = 0.0
+                try:
+                    uu = float((d or {}).get("last_price") or 0)
+                except (TypeError, ValueError):
+                    uu = 0.0
+                fx = self._flow_exp(a, exp, (d or {}).get("oc") or {}, uu)
+                if fx:
+                    flows[exp] = fx
+            except Exception as ex:
+                log("oi flow failed", a, exp, ex)
             if rows:                                          # .100: each strike's premium (last traded, else the middle of bid and ask) and the index price go with the open interest
                 out[exp] = {"k": [_num(r[0]) for r in rows], "c": [round(r[1], 1) for r in rows], "p": [round(r[2], 1) for r in rows],
                             "cl": [r[3] for r in rows], "pl": [r[4] for r in rows]}
@@ -3551,6 +3730,10 @@ class OiRec:
                 self.iv_put(a, m, "rec")
         except Exception:
             pass
+        try:
+            self._flow_add(a, flows)
+        except Exception as ex:
+            log("oi flow add failed", a, ex)
         return out
 
     def cycle(self):
@@ -20609,6 +20792,15 @@ class H(http.server.SimpleHTTPRequestHandler):
             if not oirec or a not in oirec.snaps or ago < 30000 or ago > 26 * 3600e3:
                 return self.send_json({})
             return self.send_json(oirec.get(a, ago))
+        if path == "/rec/oi/flow":                                     # .103: volume bought / sold per strike since N ms ago (an estimate from minute data)
+            a = g("asset").upper()
+            try:
+                ago = int(float(g("ago", "3600000")))
+            except ValueError:
+                return self.send_json({"error": "bad ago"}, 400)
+            if not oirec or a not in OI_DHAN:
+                return self.send_json({"ok": False, "why": "not recorded"})
+            return self.send_json(oirec.flow_get(a, max(60000, min(ago, int(OI_KEEP_MS)))))
         if path == "/rec/oi/series":                                   # .100: the session's call and put open interest, for the OI flow chart
             a, exp = g("asset").upper(), g("exp")
             if exp and not re.match(r"^\d{4}-\d\d-\d\d$", exp):
