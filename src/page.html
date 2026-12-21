@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.107", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.108", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* .105: a browser extension (seen in Safari) can put its own wrapper around the page's append (and kin), and that wrapper takes every added item for an element.
      Added text (Vela's market search adds the words "Navigate", "Open chart"...) then stopped it with "undefined is not an object (evaluating
@@ -5547,7 +5547,7 @@ const selTxt = () => { const l = Object.keys(FSEL_TXT).filter(k => S.fsel[k]).ma
 const FLOW_MS = SNAP_MS;
 S.flow = {asset:null, tr:[], ids:new Set(), last:0, cover:0, busy:false, done:false, partial:false, err:"", mk:"", m:new Map()};
 function flowStart(){ if(S.chgbase === "day"){ const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); } return Date.now() - (FLOW_MS[S.chgbase] || 864e5); }
-const flowLabel = () => S.chgbase === "day" ? "since 00:00 UTC" : "last " + S.chgbase;
+const flowLabel = () => isDh() ? (S.chgbase === "day" ? "today" : "last " + S.chgbase) + " · estimated" : S.chgbase === "day" ? "since 00:00 UTC" : "last " + S.chgbase;
 async function flowLoad(){
   if(isDh()) return;
   const f = S.flow, a = S.assets[S.asset]; if(!a || a.bnOnly || f.busy) return;
@@ -9443,12 +9443,12 @@ const dhFull = r => Object.assign({seg:"", id:"", ins:"", sym:"", disp:"", name:
 function dhSyncUI(){                               // controls that only make sense for one source
   const on = isDh();
   $("dhBtn").hidden = !on;
-  for(const o of $("metric").options) o.disabled = on && (o.value === "flow" || o.value === "net");
+  for(const o of $("metric").options) o.disabled = on && (o.value === "flow" || o.value === "net") && !dhfCan();
   for(const o of $("ctype").options) o.disabled = on && o.value === "footprint";
   $("chgbase").options[0].textContent = on ? "Since previous close" : "Since first visit today";
   $("asset").placeholder = on ? "Search NSE / BSE / MCX…" : "Search coin…";
   if(on){
-    if(S.metric === "flow" || S.metric === "net"){ S.metric = "oi"; $("metric").value = "oi"; }
+    if((S.metric === "flow" || S.metric === "net") && !dhfCan()){ S.metric = "oi"; $("metric").value = "oi"; }
     if(S.ctype === "footprint"){ S.ctype = "candles"; $("ctype").value = "candles"; }
   }else{ S.metric = store.get("metric", "oi"); S.ctype = store.get("ctype", "candles"); $("metric").value = S.metric; $("ctype").value = S.ctype; }
 }
@@ -26454,7 +26454,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.107";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.108";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -35097,13 +35097,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.107", "at": "2026-12-20T21:02:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.108", "at": "2026-12-21T11:35:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.107", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.108", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
@@ -38156,6 +38156,56 @@ function spdSend(){ if(SPD.sent) return; SPD.sent = true; try{
       setTimeout(() => { removeEventListener("pointerdown", onDown, true); SPD.on = false; spdSend(); }, 150000);
     }catch(e){} }, 45000);
   window.__spd = SPD;
+})();
+
+/* ── .108: bought / sold per strike on NIFTY and BANKNIFTY: Trade flow, Net flow and "Four bars per strike" ──
+   On Deribit every option trade says who started it, so those three views count real buys and sells. NSE publishes no such thing, and the page
+   switched the views off on Dhan markets: the Profile list had them greyed out and "Four bars per strike" did nothing.
+   Your server already reads the option chain of NIFTY and BANKNIFTY once a minute. From .103 of the server it also splits the volume traded
+   in each minute, strike by strike, into bought and sold (see the server: where the last price sat between the best bid and ask, and how far the
+   premium moved beyond what the index move explains). The page asks it for the sums of the chosen window (/rec/oi/flow) and feeds them to the
+   same drawing code the Deribit trades use. It is an estimate from minute data and every title says so. */
+const DHF = {at:0, key:"", busy:false, since:0, t1:0, n:0, seen:0, told:""};
+const DHF_F = [["cb", true, true], ["cs", true, false], ["pb", false, true], ["ps", false, false]];
+const DHF_NOTE = "NIFTY and BANKNIFTY: an estimate. NSE does not publish who started a trade. Your server reads the option chain once a minute and splits each strike's traded volume into bought and sold: by where the last price sat between the best bid and ask, and by how far the premium moved beyond what the index move explains.";
+function dhfCan(){ try{ return !isDh() || !S.asset || !!oiAsset(); }catch(e){ return true; } }
+function dhfOn(){ try{ return isDh() && !!S.asset && !!oiAsset() && (S.metric === "flow" || S.metric === "net"); }catch(e){ return false; } }
+async function dhfPull(force){
+  if(!dhfOn()) return; const as = oiAsset(), base = oiBase(), f = S.flow, cb = S.chgbase, key = S.asset + "|" + cb;
+  if(!base){ f.err = "this needs your own server"; f.done = true; return; }
+  if(!force && DHF.key === key && Date.now() - DHF.at < 55e3) return; if(DHF.busy) return; DHF.busy = true;
+  try{
+    const ago = Math.max(60000, Math.round(Date.now() - flowStart()));
+    const r = await fetch(base + "/oi/flow?asset=" + encodeURIComponent(as) + "&ago=" + ago, {cache:"no-store"}), j = r.ok ? await r.json() : null;
+    if(!isDh() || oiAsset() !== as || S.chgbase !== cb) return;
+    const now = Date.now(), tr = [], a = S.assets[S.asset], seg = a ? dhUnder(a).seg : "IDX_I", und = (S.an && S.an.under) || 0;
+    if(j && j.ok && j.e) for(const exp of Object.keys(j.e)){ const o = j.e[exp], ch = S.chains[exp], ets = ch ? ch.ts : dhExpTs(exp, seg), u = (ch && ch.under) || und || 0;
+      if(!o || !Array.isArray(o.k)) continue;
+      for(let i = 0; i < o.k.length; i++) for(const [fld, c, b] of DHF_F){ const v = +(o[fld] || [])[i]; if(v > 0) tr.push({ts:now, k:+o.k[i], c, b, exp, ets, a:v, u:v*u}); } }
+    Object.assign(f, {asset:S.asset, tr, done:true, partial:false, mk:""});
+    f.err = tr.length ? "" : !j ? "your server did not answer" : j.ok === false ? "your server does not record this market" : !j.on ? "tick the box in the Dhan window so your server can read the option chain" : j.n ? "nothing traded in this window" : j.market ? "counting starts with the next minute" : "the market is closed and nothing was counted in this window";
+    DHF.key = key; DHF.at = now; DHF.since = (j && j.since) || 0; DHF.t1 = (j && j.t1) || 0; DHF.n = (j && j.n) || 0; DHF.seen = (j && j.seen) || 0;
+    try{ draw(); }catch(e){}
+  }catch(e){ f.err = "your server did not answer"; f.done = true; }
+  finally{ DHF.busy = false; }
+}
+function dhfFix(){      // the two flow views are offered where the server counts (NIFTY, BANKNIFTY); any other Dhan market goes back to open interest
+  try{ if(!isDh() || !S.asset) return; const can = !!oiAsset(), sel = $("metric"), fl = S.metric === "flow" || S.metric === "net";
+    for(const o of sel.options) if((o.value === "flow" || o.value === "net") && o.disabled !== !can) o.disabled = !can;
+    if(!can && fl){ S.metric = "oi"; sel.value = "oi"; try{ analyse(); draw(); }catch(e){} if(DHF.told !== S.asset){ DHF.told = S.asset; try{ toast("Bought and sold per strike is estimated for NIFTY and BANKNIFTY only. Showing open interest here."); }catch(e){} } return; }
+    if(fl && S.flow.asset !== S.asset){ Object.assign(S.flow, {asset:S.asset, tr:[], done:false, partial:false, err:"", mk:""}); DHF.key = ""; }
+  }catch(e){} }
+(function(){
+  if(window.__pane) return;
+  setInterval(() => { try{ dhfFix(); if(dhfOn() && !document.hidden) dhfPull(false); }catch(e){} }, 4000);
+  for(const id of ["metric", "chgbase"]){ try{ const el = $(id), o = el.onchange; el.onchange = function(e){ const r = o ? o.call(this, e) : undefined; try{ if(isDh()){ dhfFix(); if(dhfOn()){ DHF.key = ""; dhfPull(true); } } }catch(x){} return r; }; }catch(e){} }
+  // the strike tooltip on a Dhan market: what was bought and sold there
+  try{ const o = dhTipLines; dhTipLines = function(lines, r){ const x = o.apply(this, arguments); try{ if(isDh() && oiAsset() && S.flow.tr.length && r){ const e = flowMap().get(r.k); if(e){ lines.push(["Bought / sold " + flowLabel() + " (" + UNIT_NAME() + ")", COL.fg, true]); lines.push(["Calls   bought " + fmtV(e.cb) + "     sold " + fmtV(e.cs), COL.call]); lines.push(["Puts    bought " + fmtV(e.pb) + "     sold " + fmtV(e.ps), COL.put]); } } }catch(e){} return x; }; }catch(e){}
+  // the Flow menu says what the numbers are on a Dhan market
+  try{ const o = syncFlowMenu; syncFlowMenu = function(){ const r = o.apply(this, arguments); try{ const pop = $("flowPop"); if(pop){ let n = document.getElementById("fDhNote"); if(!n){ n = document.createElement("div"); n.id = "fDhNote"; n.style.cssText = "margin:8px 2px 2px;font-size:11px;line-height:1.45;opacity:.82;max-width:310px;white-space:normal"; pop.appendChild(n); } const on = isDh(); if(n.hidden !== !on) n.hidden = !on; if(on && n.textContent !== DHF_NOTE) n.textContent = DHF_NOTE; } }catch(e){} return r; }; }catch(e){}
+  // Settings › Options › Option trade flow: the same note
+  try{ const o = SX.defs0; SX.defs0 = function(){ const D = o.apply(this, arguments); try{ if(isDh()) for(const c of D){ if(!c || !Array.isArray(c.items)) continue; const i = c.items.findIndex(it => it && /(^|_)fF4$/.test(String(it.id || ""))); if(i >= 0){ c.items.splice(i + 1, 0, swN(DHF_NOTE)); break; } } }catch(e){} return D; }; }catch(e){}
+  window.__dhf = DHF;
 })();
 
 /* the last line of the main script: the start-up guard knows the script ran to its end */
