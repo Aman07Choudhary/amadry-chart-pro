@@ -15857,22 +15857,128 @@ def oil_dnav_parse(html):
     return sorted(out.items())
 
 
-def oil_get(url, timeout=20):
-    """one of the EIA's files or pages as text. Python's own download first; when the EIA's site refuses it or the connection fails, once more with this computer's curl
-    (a different client, which sites that turn Python away often accept). A file that is not there (404) is not asked for twice."""
-    try:
-        return get_url(url, timeout=timeout, headers=OIL_UA).decode("utf-8", "replace")
-    except Exception as e:
-        if getattr(e, "code", None) == 404 or os.environ.get("NO_CURL") or not shutil.which("curl"):
-            raise
+EIA_LK = threading.Lock()
+EIA = {"ok": {}, "down": {}, "log": []}                      # per part of the EIA's site: the way of asking that got through last · a part that refused every way: (until, why, status) · the last attempts
+EIA_WAYS = ("py-safari", "py-plain", "curl", "curl-safari")
+
+
+class EiaRefused(Exception):
+    def __init__(self, msg, status=0, code=""):
+        Exception.__init__(self, msg)
+        self.status, self.code = status, code
+
+
+def eia_note(part, path, way, status, note):
+    rec = {"t": int(time.time() * 1000), "part": part, "path": path[:70], "way": way, "status": status, "note": re.sub(r"\s+", " ", str(note))[:170]}
+    with EIA_LK:
+        EIA["log"].append(rec)
+        del EIA["log"][:-90]
         try:
-            r = subprocess.run(["curl", "-sS", "-L", "--fail", "--compressed", "--max-time", str(int(timeout)), "-A", OIL_UA["User-Agent"], "-H", "Accept: " + OIL_UA["Accept"], url],
-                               capture_output=True, timeout=timeout + 5)
+            os.makedirs(DATA, exist_ok=True)
+            tmp = os.path.join(DATA, "eia_diag.json.tmp")
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump({"at": rec["t"], "ok": EIA["ok"], "down": {k: [int(v[0] * 1000), v[1], v[2]] for k, v in EIA["down"].items()}, "log": EIA["log"]}, fh)
+            os.replace(tmp, os.path.join(DATA, "eia_diag.json"))
         except Exception:
-            raise e
-        if r.returncode != 0 or not r.stdout:
-            raise e
-        return r.stdout.decode("utf-8", "replace")
+            pass
+    if status != 200:
+        log("oil: the EIA said no:", part.split("/")[0] + path[:50], way, status, rec["note"][:90])
+
+
+def eia_one(way, url, timeout):
+    """one request in one way -> (status, body)"""
+    if way.startswith("py"):
+        h = dict(OIL_UA) if way == "py-safari" else {"User-Agent": "Python-urllib/%d.%d" % sys.version_info[:2], "Accept": "*/*"}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
+                return getattr(r, "status", 200), r.read()
+        except urllib.error.HTTPError as e:
+            try:
+                body = e.read(6000)
+            except Exception:
+                body = b""
+            return e.code, body
+    cmd = ["curl", "-sS", "-L", "--compressed", "--max-time", str(int(timeout)), "-w", "\n__HTTP__%{http_code}", "-K", "-"]      # the address goes in on standard input, not on the command line (it can carry the key)
+    if way == "curl-safari":
+        cmd += ["-A", OIL_UA["User-Agent"], "-H", "Accept: " + OIL_UA["Accept"]]
+    r = subprocess.run(cmd, input=('url = "%s"\n' % url.replace("\\", "").replace('"', "")).encode(), capture_output=True, timeout=timeout + 6)
+    k = r.stdout.rfind(b"\n__HTTP__")
+    if r.returncode != 0 or k < 0:
+        raise OSError("curl: " + (r.stderr.decode("utf-8", "replace").strip()[:90] or "exit %d" % r.returncode))
+    return int(r.stdout[k + 9:k + 12] or b"0"), r.stdout[:k]
+
+
+def eia_fetch(url, timeout=20, secret=""):
+    """one of the EIA's files, pages or data-service answers as text (see the note at the top of this part)"""
+    u = urllib.parse.urlsplit(url)
+    part = u.netloc + "/" + u.path.strip("/").split("/")[0]
+    with EIA_LK:
+        dn, first = EIA["down"].get(part), EIA["ok"].get(part)
+    if dn and dn[0] > time.time():
+        raise EiaRefused(dn[1], dn[2])
+    ways = ([first] if first in EIA_WAYS else []) + [w for w in EIA_WAYS if w != first]
+    if os.environ.get("NO_CURL") or not shutil.which("curl"):
+        ways = [w for w in ways if not w.startswith("curl")]
+    last, door, net, skip = None, 0, 0, ""
+    for way in ways:
+        if skip and way.startswith(skip):
+            continue
+        try:
+            status, body = eia_one(way, url, timeout)
+        except Exception as e:                                 # no answer at all (no connection, a timeout): not a matter of how it is asked, so once more with the other program at most
+            last = EiaRefused("%s" % (str(e)[:100] or type(e).__name__))
+            eia_note(part, u.path, way, 0, type(e).__name__ + ": " + str(e))
+            net += 1
+            if net >= 2:
+                break
+            skip = "py" if way.startswith("py") else "curl"
+            continue
+        if status == 200 and body:
+            with EIA_LK:
+                EIA["ok"][part] = way
+                EIA["down"].pop(part, None)
+            eia_note(part, u.path, way, 200, "%d bytes" % len(body))
+            return body.decode("utf-8", "replace")
+        txt = body.decode("utf-8", "replace")
+        code = msg = ""
+        try:
+            er = json.loads(txt).get("error")
+            if isinstance(er, dict):
+                code, msg = str(er.get("code") or ""), str(er.get("message") or "")
+            elif er:
+                msg = str(er)
+        except Exception:
+            m = re.match(r"\s*(API_KEY_[A-Z_]+|OVER_RATE_LIMIT)\b\s*(.*)", txt, re.S)
+            if m:
+                code, msg = m.group(1), m.group(2)
+        snip = re.sub(r"\s+", " ", re.sub(r"<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", txt, flags=re.S | re.I)).strip()
+        if secret:
+            snip, msg = snip.replace(secret, "(key)"), msg.replace(secret, "(key)")
+        if not code and re.search(r"Access Restricted|release window", snip, re.I):
+            code, msg = "ACCESS_RESTRICTED", "the EIA has retired this file or keeps it locked until its release"
+        eia_note(part, u.path, way, status, code or snip or "(empty answer)")
+        if code or msg:                                        # the EIA's own answer: asking in another way would hear the same
+            raise EiaRefused(("%s: %s" % (code, re.sub(r"\s+", " ", msg)[:110])) if code else re.sub(r"\s+", " ", msg)[:140], status, code)
+        if status == 404:
+            raise EiaRefused("HTTP 404: the EIA has nothing at this address", 404)
+        if status in (401, 403, 406, 429, 503):
+            door += 1
+        last = EiaRefused("HTTP %d from the EIA's site%s" % (status, (": " + snip[:60]) if snip else ""), status)
+    if door and door == len(ways):                             # its front door turned every way of asking away: left alone for half an hour
+        why = "the EIA's site (%s) turns this computer's requests away (HTTP %d, however it is asked); it will be tried again in half an hour" % (u.netloc, last.status)
+        with EIA_LK:
+            EIA["down"][part] = (time.time() + 1800, why, last.status)
+        raise EiaRefused(why, last.status)
+    if net and not door:                                       # it could not be reached: not tried again for three minutes, so a page does not wait on one timeout after another
+        why = "the EIA's site (%s) could not be reached: %s" % (u.netloc, str(last)[:90])
+        with EIA_LK:
+            EIA["down"][part] = (time.time() + 180, why, 0)
+        raise EiaRefused(why)
+    raise last or EiaRefused("no answer")
+
+
+def oil_get(url, timeout=20):
+    return eia_fetch(url, timeout)
 
 
 def oil_long_parse(text):
@@ -16082,6 +16188,36 @@ class Oil:
         for key, name, grp, sk, kind, eff in OIL_ROWS:
             if sk not in year and own.get(key) is not None:
                 year[sk] = own[key] * (1000.0 if kind == "stock" else 1.0)
+        if self.d["key"] and not self.key_bad() and len(year) < 8:     # with a working key: the EIA's data service
+            need = [r for r in OIL_ROWS if r[3] not in year and r[3] in m["by"]]
+            yac, yano = self.__dict__.setdefault("yac", {}), self.__dict__.setdefault("yano", {})
+
+            def ya_one(r):
+                if (r[3], ya) not in yac:
+                    if yano.get((r[3], wk), 0) > time.time():
+                        return None
+                    hh = dict(self.api("PET.%s.W" % r[3], 60))
+                    if hh.get(wk) is None or abs(hh[wk] - m["by"][r[3]][0]) > max(1.0, abs(hh[wk]) * 0.0005):
+                        yano[(r[3], wk)] = time.time() + 3600          # the service does not have this week yet, or disagrees with the table: not used, asked again in an hour
+                        return None
+                    yac[(r[3], ya)] = hh.get(ya)
+                return yac[(r[3], ya)]
+            try:
+                if need:
+                    v0 = ya_one(need[0])                               # one first: when the service refuses, the others are not asked
+                    if v0 is not None:
+                        year[need[0][3]] = v0
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+                        def safe(r):
+                            try:
+                                return ya_one(r)
+                            except Exception:
+                                return None
+                        for r, yv in zip(need[1:], ex.map(safe, need[1:])):
+                            if yv is not None:
+                                year[r[3]] = yv
+            except Exception as e:
+                log("oil: a year ago could not be read from the data service:", str(e)[:120])
         if len(year) < 8:                                              # and the EIA's page of each series, when this computer can read those pages (one is tried first)
             try:
                 probe = self.dnav("WGTSTUS1", 10)
@@ -16333,9 +16469,28 @@ class Oil:
         return self.part("news", 120, fetch, 60)
 
     # ── with an EIA key: five years of weekly history and the world balance ──
-    def api(self, sid, start):
-        u = OIL_API + urllib.parse.quote(sid, safe=".") + "?" + urllib.parse.urlencode({"api_key": self.d["key"], "start": start})
-        j = json.loads(get_url(u, timeout=25, headers=OIL_UA).decode("utf-8", "replace"))
+    def key_bad(self):
+        kb = getattr(self, "keybad", None)
+        return kb[1] if kb and kb[0] > time.time() else ""
+
+    def api(self, sid, n):
+        """the newest n values of one series from the EIA's data service (its 'start' is ignored on this route, 'length' is not), oldest first"""
+        if self.key_bad():
+            raise ValueError(self.key_bad())
+        u = OIL_API + urllib.parse.quote(sid, safe=".") + "?" + urllib.parse.urlencode({"api_key": self.d["key"], "length": int(n)})
+        try:
+            txt = eia_fetch(u, 25, self.d["key"])
+        except EiaRefused as e:
+            if e.code.startswith("API_KEY"):
+                words = {"API_KEY_INVALID": "the EIA says the saved key is not valid", "API_KEY_DISABLED": "the EIA has switched the saved key off", "API_KEY_UNVERIFIED": "the saved key has not been confirmed yet (the EIA's e-mail has a link to click)",
+                         "API_KEY_UNAUTHORIZED": "the EIA says the saved key may not read this", "API_KEY_MISSING": "the EIA says no key reached it"}.get(e.code, "the EIA does not accept the saved key")
+                msg = "%s (%s). A new key is free at eia.gov/opendata; save it below." % (words, e.code)
+                self.keybad = (time.time() + 1800, msg)
+                raise ValueError(msg)
+            if e.code == "OVER_RATE_LIMIT":
+                raise ValueError("the EIA says this key has asked too often for now (OVER_RATE_LIMIT); it clears by itself within the hour")
+            raise ValueError(str(e)[:170])
+        j = json.loads(txt)
         if j.get("error"):
             raise ValueError(str(j["error"].get("message") if isinstance(j["error"], dict) else j["error"])[:120])
         rows = (j.get("response") or {}).get("data") or []
@@ -16350,22 +16505,39 @@ class Oil:
         def fetch():
             start = (datetime.date.today() - datetime.timedelta(days=366 * 6)).isoformat()
             sk = {r[0]: (r[3], r[4]) for r in OIL_ROWS}
-            out, errs = {}, []
+            out, errs, via = {}, [], {}
 
             def one(k):
-                try:
-                    if keyed:
-                        rows = self.api("PET.%s.W" % sk[k][0], start)
-                    else:
-                        d = self.dnav(sk[k][0])
-                        if not d.get("rows"):
-                            raise ValueError(d.get("err") or "no answer")
-                        rows = [(a, b) for a, b in d["rows"] if a >= start]
-                    div = 1000.0 if sk[k][1] == "stock" else 1.0
-                    return k, [(d, v / div) for d, v in rows]
+                div = 1000.0 if sk[k][1] == "stock" else 1.0
+                why = []
+                if keyed:                                              # 1. the EIA's data service, with the key
+                    try:
+                        rows = [(a, b) for a, b in self.api("PET.%s.W" % sk[k][0], 330) if a >= start]
+                        if rows:
+                            via[k] = "key"
+                            return k, [(d, v / div) for d, v in rows]
+                        why.append("no values")
+                    except Exception as e:
+                        why.append(str(e)[:170])
+                try:                                                   # 2. the EIA's page of the series
+                    d = self.dnav(sk[k][0])
+                    rows = [(a, b) for a, b in (d.get("rows") or []) if a >= start]
+                    if rows:
+                        via[k] = "page"
+                        return k, [(d, v / div) for d, v in rows]
+                    why.append(d.get("err") or "no answer")
                 except Exception as e:
-                    errs.append(str(e)[:100])
-                    return k, None
+                    why.append(str(e)[:170])
+                if k == "crude":                                       # 3. commercial crude: the six years of weeks that come with the weekly report
+                    try:
+                        rows = [(a, b) for a, b in oil_hist_parse(oil_get(OIL_IR + "psw00.csv", 20)) if a >= start]
+                        if len(rows) > 150:
+                            via[k] = "report"
+                            return k, [(d, v / div) for d, v in rows]
+                    except Exception as e:
+                        why.append(str(e)[:170])
+                errs.append(why[0] if why else "no answer")
+                return k, None
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
                 for k, rows in ex.map(one, OIL_HIST):
                     if not rows:
@@ -16380,9 +16552,21 @@ class Oil:
                         o["vs"] = (last_v / o["avg"] - 1) * 100 if o["avg"] else None
                     out[k] = o
             if not out:
-                raise ValueError(("The EIA key did not return history: " if keyed else "The EIA's series pages did not return history: ") + (errs[0] if errs else "no answer"))
-            return {"s": out, "keyed": keyed}
-        return self.part("hist", 6 * 3600, fetch, 300)
+                raise ValueError(errs[0] if errs else "no answer")
+            res = {"s": out, "keyed": keyed, "via": via}
+            if len(out) < len(OIL_HIST):                               # some lines could not be read: say which route is missing and why, and look again sooner
+                res["note"] = "%d of %d lines could be read. The others need the EIA's data service or its series pages: %s" % (len(out), len(OIL_HIST), errs[0] if errs else "no answer")
+                res["part"] = True
+            return res
+        v = self.part("hist", 6 * 3600, fetch, 300)
+        if v.get("part") and v.get("ok") is not False:                 # an incomplete table is looked at again after 20 minutes, not after 6 hours
+            with self.lk:
+                c = self.c.get("hist")
+                if c and time.time() - c[0] > 1200:
+                    self.c.pop("hist", None)
+        if keyed and self.key_bad():
+            v = dict(v, key_bad=True)
+        return v
 
     # ── more: oil volatility, energy shares, the margin of each product, pump prices, the calendar tendency ──
     def more(self):
@@ -16442,7 +16626,7 @@ class Oil:
 
             def one(t):
                 try:
-                    return t[0], self.api("STEO.%s.M" % t[2], start)[-20:]
+                    return t[0], self.api("STEO.%s.M" % t[2], 20)
                 except Exception as e:
                     errs.append(str(e)[:100])
                     return t[0], None
@@ -16451,16 +16635,20 @@ class Oil:
                     if rows:
                         out[k] = rows
             if not out.get("wprod") or not out.get("wcons"):
-                raise ValueError("The EIA's world balance could not be read: " + (errs[0] if errs else "no answer"))
+                raise ValueError(errs[0] if errs else "no answer")
             cons = dict(out["wcons"])
             bal = [(d, v - cons[d]) for d, v in out["wprod"] if d in cons]
             return {"s": out, "bal": bal, "now": datetime.date.today().isoformat()[:7], "names": {k: n for k, n, _ in OIL_STEO}}
-        return self.part("steo", 12 * 3600, fetch, 600)
+        v = self.part("steo", 12 * 3600, fetch, 600)
+        if self.key_bad():
+            v = dict(v, key_bad=True)
+        return v
 
     def set_key(self, key):
         key = re.sub(r"[^A-Za-z0-9]", "", str(key or ""))[:80]
         with self.lk:
             self.d["key"] = key
+            self.keybad = None                                         # a new key starts with a clean slate
             self.c.pop("hist", None)
             self.c.pop("steo", None)
             self.save()
@@ -16540,6 +16728,15 @@ class Oil:
 
 
 oil = Oil()
+
+
+def oil_warm():
+    time.sleep(40)
+    for name in ("wpsr", "hist", "steo"):
+        try:
+            getattr(oil, name)()
+        except Exception as e:
+            log("oil: reading", name, "after the start failed:", str(e)[:120])
 
 
 # ── a smaller locked page ──
@@ -21678,6 +21875,8 @@ def main():
     start_background()
     if not os.environ.get("NO_AUTO"):
         threading.Thread(target=auto_loop, daemon=True).start()                  # .104: updates that install themselves
+    if not NO_REC and not os.environ.get("NO_OIL_WARM"):
+        threading.Thread(target=oil_warm, daemon=True).start()                   # .105
     if not NO_REC:
         threading.Thread(target=lambda: (time.sleep(10), macro.get(cap=40)), daemon=True).start()      # the macro numbers are ready by the time the Briefing is opened
 

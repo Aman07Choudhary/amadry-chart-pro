@@ -88,7 +88,9 @@ back. The strip keeps its height while the mouse moves.
 **US oil numbers from the EIA's weekly tables.** The Oil page reads the Weekly Petroleum Status Report in the form the
 EIA publishes since 9 December 2026 (stocks, production, demand, refinery use, imports by country). The EIA no longer
 publishes a year-ago column for most lines; those cells fill in from the EIA's series pages when they can be read, or
-from the program's own record of weeks once it is a year long.
+from the program's own record of weeks once it is a year long. With a free EIA key the page adds a five-year comparison,
+the world balance and the year-ago column from the EIA's data service; without one, commercial crude is still compared
+with its five-year range. When the EIA refuses a request the page says whether it refused the key or the request.
 
 **Two sets of drawing tools, one chart.** Vela has its own drawing tools. Drawings made with the original engine's tools
 are kept per symbol and shown on the Vela chart too: click one there to select it, drag it, and remove, hide or lock it
