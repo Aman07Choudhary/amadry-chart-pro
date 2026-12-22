@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.109", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.110", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* .105: a browser extension (seen in Safari) can put its own wrapper around the page's append (and kin), and that wrapper takes every added item for an element.
      Added text (Vela's market search adds the words "Navigate", "Open chart"...) then stopped it with "undefined is not an object (evaluating
@@ -26454,7 +26454,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.109";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.110";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -28963,9 +28963,9 @@ function hubOil(){
   const hi = d.hist || {}, st = d.steo || {}, HN = {crude:["Commercial crude stocks", "M", 1], cushing:["Cushing stocks", "M", 1], gasoline:["Petrol stocks", "M", 1], distillate:["Distillate stocks", "M", 1], prod:["Crude production", "k b/d", 0], demand:["Products supplied", "k b/d", 0], runs:["Refinery runs", "k b/d", 0]};
   h += "<section class='hbC'><header><h3>Against the last five years</h3><span>the same week of each of the last 5 years</span></header>";
   if(hi.need_key) h += oilKeyCard("The 5-year range and the world balance below", d.key);
-  else if(!hi.s) h += oilErr(hi, "The five-year comparison could not be read") || "<div class='pvE'>Not in yet.</div>";
+  else if(!hi.s) h += (oilErr(hi, "The five-year comparison could not be read") || "<div class='pvE'>Not in yet.</div>") + (hi.key_bad && window.__role !== "guest" ? oilKeyCard("These numbers", d.key) : "");
   else if(hi.s){ h += "<div class='hbT oilT'><div class='hbR h' style='--c:minmax(0,1.6fr) 1fr 1fr 1.4fr 1fr 150px'><span></span><span class='n'>Latest</span><span class='n'>5-year average</span><span class='n'>5-year low – high</span><span class='n'>Against average</span><span>Two years</span></div>" +
-      Object.keys(HN).filter(k => hi.s[k]).map(k => { const x = hi.s[k], n = HN[k], eff = /prod|crude|cushing|gasoline|distillate/.test(k) ? -1 : 1; return "<div class='hbR' style='--c:minmax(0,1.6fr) 1fr 1fr 1.4fr 1fr 150px'><span>" + n[0] + " <small>" + n[1] + "</small></span><b class='n'>" + oilN(x.last, n[2]) + "</b><span class='n'>" + oilN(x.avg, n[2]) + "</span><span class='n'>" + oilN(x.lo, n[2]) + " – " + oilN(x.hi, n[2]) + "</span><span class='n " + oilCls(x.vs, eff) + "'>" + (x.vs != null ? oilS(x.vs, 1) + "%" : "–") + "</span><span>" + oilSpark(x.ser, 150, 26) + "</span></div>"; }).join("") + "</div><p class='oilNote'>Stocks below their 5-year average mean a tighter market than usual for the season; above it, a looser one.</p>" + oilErr(hi, "The history could not be refreshed") + (window.__role !== "guest" ? "<p class='oilNote'><button class='hbBtn' data-oil='keyopen'>Change or remove the EIA key</button></p>" + (OIL.keyOpen ? oilKeyCard("These numbers", true) : "") : ""); }
+      Object.keys(HN).filter(k => hi.s[k]).map(k => { const x = hi.s[k], n = HN[k], eff = /prod|crude|cushing|gasoline|distillate/.test(k) ? -1 : 1; return "<div class='hbR' style='--c:minmax(0,1.6fr) 1fr 1fr 1.4fr 1fr 150px'><span>" + n[0] + " <small>" + n[1] + "</small></span><b class='n'>" + oilN(x.last, n[2]) + "</b><span class='n'>" + oilN(x.avg, n[2]) + "</span><span class='n'>" + oilN(x.lo, n[2]) + " – " + oilN(x.hi, n[2]) + "</span><span class='n " + oilCls(x.vs, eff) + "'>" + (x.vs != null ? oilS(x.vs, 1) + "%" : "–") + "</span><span>" + oilSpark(x.ser, 150, 26) + "</span></div>"; }).join("") + "</div><p class='oilNote'>Stocks below their 5-year average mean a tighter market than usual for the season; above it, a looser one.</p>" + (hi.note ? "<div class='oilW'>" + escH(hi.note) + "</div>" : "") + oilErr(hi, "The history could not be refreshed") + (window.__role !== "guest" ? (hi.key_bad ? oilKeyCard("The other lines and the world balance", d.key) : "<p class='oilNote'><button class='hbBtn' data-oil='keyopen'>" + (d.key ? "Change or remove the EIA key" : "Add an EIA key") + "</button></p>" + (OIL.keyOpen ? oilKeyCard("These numbers", d.key) : "")) : ""); }
   else h += (oilErr(hi, "The history could not be read") || "<div class='pvE'>Loading…</div>") + (window.__role !== "guest" ? oilKeyCard("These numbers", d.key) : "");
   h += "</section>";
   h += "<section class='hbC'><header><h3>World balance (EIA Short-Term Energy Outlook)</h3><span>million barrels a day · months after " + escH(st.now || "now") + " are the EIA's forecast</span></header>";
@@ -28974,7 +28974,7 @@ function hubOil(){
     h += "<div class='hbT oilT oilSt'><div class='hbR h' style='--c:" + cols + "'><span>Month</span><span class='n'>Production</span><span class='n'>Demand</span><span class='n'>Balance</span><span class='n'>OPEC crude</span><span class='n'>US crude</span><span class='n'>Brent $</span></div>" +
       M.map(m => { const bal = st.bal.find(x => x[0] === m)[1], fc = m > st.now; return "<div class='hbR" + (fc ? " fc" : "") + "' style='--c:" + cols + "'><span>" + escH(m) + (fc ? " <small>forecast</small>" : "") + "</span><span class='n'>" + oilN(get("wprod", m), 2) + "</span><span class='n'>" + oilN(get("wcons", m), 2) + "</span><b class='n " + (bal > 0.05 ? "dn" : bal < -0.05 ? "up" : "") + "'>" + oilS(bal, 2) + "</b><span class='n'>" + oilN(get("opec", m), 2) + "</span><span class='n'>" + oilN(get("usprod", m), 2) + "</span><span class='n'>" + oilN(get("brent", m), 1) + "</span></div>"; }).join("") + "</div>" +
       "<p class='oilNote'>Balance = production minus demand. A plus means the world makes more than it uses and stocks build (red: weighs on the price); a minus means stocks are drawn (green).</p>" + oilErr(st, "The world balance could not be refreshed"); }
-  else h += oilErr(st, "The world balance could not be read") || "<div class='pvE'>Loading…</div>";
+  else h += (oilErr(st, "The world balance could not be read") || "<div class='pvE'>Loading…</div>") + (st.key_bad ? "<p class='oilNote'>" + (window.__role !== "guest" ? "Save a new key in the box under the five-year table above." : "Only the owner of this site can change the key.") + "</p>" : "");
   h += "</section>";
   /* 6b. more: the margin of each product, energy shares against oil, pump prices, the calendar tendency */
   try{ const mc = (d.more && d.more.cards) || []; if(mc.length && typeof mxCard === "function") h += "<div class='hbGrid g2'>" + mc.map(mxCard).join("") + "</div>"; }catch(x){}
@@ -35097,13 +35097,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.109", "at": "2026-12-21T14:45:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.110", "at": "2026-12-22T10:07:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.109", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.110", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
