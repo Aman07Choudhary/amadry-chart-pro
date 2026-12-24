@@ -15530,6 +15530,16 @@ RUNNER_TOOLS = re.compile(r"^(hdiutil|diskimages-helper|hdiejectd|installer|ditt
 RUNNER_SHELLS = re.compile(r"^(bash|sh|zsh|python[0-9.]*|Python|perl|ruby)$")
 # .107: data/runner_try.json may name further ways to try (written by hand, for finding out what makes the hidden Chrome stay). What such a way may and may not contain:
 RUNNER_TRY = os.path.join(DATA, "runner_try.json")
+RUNNER_LOOK = os.path.join(DATA, "runner_look.json")               # .108: what macOS's own log said when data/runner_try.json asked for a look (only then)
+# .108: on macOS 27 the system itself closes a hidden Chrome about half a minute after its start when Google Chrome may not run in the background (System Settings ›
+# General › Login Items & Extensions › Background App Activity). Seen on the owner's Mac on 24 Dec 2026: loginwindow's quit support force-quit it 32 s after every
+# start, a polite quit (exit code 0). An ending is taken for this when it is such a quit between these many seconds after the start; three in a row and the owner is told.
+RUNNER_MAC = (os.environ.get("RUNNER_PLATFORM") or sys.platform) == "darwin"
+RUNNER_BG = tuple(float(x) for x in (os.environ.get("RUNNER_BG_S") or "5,60").split(","))
+RUNNER_BG_NO = re.compile(r"not allowed to run background processes|not allowed to run in the background|not allowed by BTM")
+RUNNER_BG_YES = re.compile(r"already allowed to run in the background|BTM said this application is allowed|is allowed by BTM")
+RUNNER_BG_FIX = ("on the Mac open System Settings › General › Login Items & Extensions and switch Google Chrome on under Background App Activity; "
+                 "if macOS asks whether Google Chrome may keep running in the background, allow it.")
 RUNNER_SW_RE = re.compile(r"^--[a-z0-9][a-z0-9-]{1,60}(=[A-Za-z0-9_.,:;*/=+@%-]{0,300})?$")
 RUNNER_SW_NO = ("--remote-debugging-port", "--remote-debugging-address", "--remote-allow-origins", "--remote-debugging-targets", "--no-sandbox", "--disable-setuid-sandbox", "--disable-web-security",
                 "--user-data-dir", "--load-extension", "--disable-extensions-except", "--proxy-server", "--proxy-pac-url", "--host-rules", "--host-resolver-rules", "--ignore-certificate-errors",
@@ -15612,6 +15622,7 @@ class Runner:
         self.proc, self.err, self.exe = None, "", ""
         self.way, self.good, self.ended, self.ring, self.wlife, self.early, self.mute_n, self.ver, self.ctl_w = 0, "", True, None, {}, 0, 0, "", None
         self.ways, self.try_sig, self.try_apply, self.try_now, self.vleft, self.cur, self.try_sys = [], 0, None, False, 10, "", False
+        self.bgq, self.bg_sure, self.bg_log, self.look_due, self.look_busy, self.try_look = 0, False, False, 0.0, False, None      # .108
         self.exits = {"early": 0, "since": 0, "list": []}
         try:
             with open(RUNNER_EXITS) as fh:
@@ -15620,6 +15631,20 @@ class Runner:
                 self.exits = {"early": int(j.get("early") or 0), "since": int(j.get("since") or 0), "list": [x for x in j["list"] if isinstance(x, dict)][-40:]}
         except Exception:
             pass
+        try:                                                        # .108: .107 kept every line of macOS's log that carried the hidden Chrome's process number; other programs' lines go
+            cut = 0
+            for x in self.exits["list"]:
+                sy = x.get("syslog")
+                if isinstance(sy, dict) and "kept" not in sy and isinstance(sy.get("lines"), list):
+                    n = len(sy["lines"])
+                    sy["lines"] = self._syslog_keep(sy["lines"], int(x.get("pid") or 0))
+                    sy["kept"] = len(sy["lines"])
+                    cut += n - len(sy["lines"])
+            if cut:
+                self._keep()
+                log("runner: data/runner_exits.json: %d lines that server .107 had kept from macOS's own log are removed (lines of other programs and parts of long messages; .108 does not keep such lines)" % cut)
+        except Exception as ex:
+            log("runner: what .107 kept of macOS's log could not be cut down:", str(ex)[:120])
         try:
             with open(RUNNER_LAUNCH) as fh:
                 g = str(json.load(fh).get("good") or "")
@@ -15634,6 +15659,13 @@ class Runner:
             self.ways = self._builtin()
         if self.good not in [w["name"] for w in self.ways]:
             self.good = ""
+        if RUNNER_MAC and self.exits["early"]:                      # .108: the run of such endings that was going on when the server last stopped
+            for x in reversed(self.exits["list"]):
+                if not (x.get("early") and x.get("why") == "exit" and x.get("code") == 0 and RUNNER_BG[0] <= float(x.get("life") or 0) <= RUNNER_BG[1] and x.get("bg") != "yes"):
+                    break
+                self.bgq += 1
+                self.bg_sure = self.bg_sure or x.get("bg") == "no"
+            self.bgq = min(self.bgq, int(self.exits["early"]))
         self.snap, self.snap_file, self.snap_at = None, os.path.join(DATA, "runner_state.json"), 0.0
         try:
             with open(self.snap_file) as fh:
@@ -15862,6 +15894,22 @@ class Runner:
             return None
         return {"name": w["name"], "extra": list(add), "session": w.get("session", "new"), "drop": list(drop), "env": dict(env), "v": w.get("v", None), "exp": True}
 
+    @staticmethod
+    def _try_look(o):
+        """.108: "look": {"id": 1, "from": "2026-12-24 22:43:30", "to": "2026-12-24 22:51:30"} in data/runner_try.json (the Mac's own time): one stretch of the past,
+        at most 30 minutes long and not older than a week, for which macOS's log is asked once about the hidden Chrome. None when it is not usable."""
+        try:
+            if not isinstance(o, dict) or not isinstance(o.get("id"), int) or isinstance(o.get("id"), bool) or not 0 <= o["id"] < 10 ** 9:
+                return None
+            t0 = time.mktime(time.strptime(str(o.get("from")), "%Y-%m-%d %H:%M:%S"))
+            t1 = time.mktime(time.strptime(str(o.get("to")), "%Y-%m-%d %H:%M:%S"))
+            now = time.time()
+            if not (0 < t1 - t0 <= 1800 and now - 7 * 86400 <= t0 and t1 <= now + 60):
+                return None
+            return (o["id"], t0, t1)
+        except Exception:
+            return None
+
     def _try_sync(self, first=False):
         """.107: data/runner_try.json may list further ways of starting the hidden Chrome. It is read again whenever it changes; its ways are tried before the built-in ones.
         True when the ways changed."""
@@ -15874,12 +15922,14 @@ class Runner:
             return False
         self.try_sig = sig
         extra, apply_, bad, sysl = [], None, 0, False
+        self.try_look = None
         if sig is not None:
             try:
                 with open(RUNNER_TRY) as fh:
                     j = json.load(fh)
                 apply_ = j.get("apply") if isinstance(j, dict) else None
                 sysl = isinstance(j, dict) and j.get("syslog") is True
+                self.try_look = self._try_look(j.get("look")) if (sysl and isinstance(j, dict)) else None
                 seen = set()
                 for w in ((j.get("ways") if isinstance(j, dict) else None) or [])[:8]:
                     ok = self._try_way(w)
@@ -15892,7 +15942,7 @@ class Runner:
                 log("runner: data/runner_try.json could not be read:", str(ex)[:120])
         if sysl != self.try_sys:
             self.try_sys = sysl
-            log("runner: data/runner_try.json: macOS's own log lines from or about the hidden Chrome are %s at its early endings" % ("now read" if sysl else "no longer read"))
+            log("runner: data/runner_try.json: macOS's own log lines from or about the hidden Chrome are %s" % ("now read: at its early endings and 45 s after each start" if sysl else "no longer read"))
         had = [w["name"] for w in self.ways if w.get("exp")]
         cur = self.cur if (self.proc is not None and not self.ended) else ""      # the way the hidden Chrome that is running now was started
         self.ways = extra + self._builtin()
@@ -15997,21 +16047,132 @@ class Runner:
                 mine = b
         return {"chrome_apps": chromes, "me": [self._mask(l.strip())[:220] for l in mine.splitlines() if l.strip()][:14] if mine else None}
 
-    def _syslog(self, pid, t0):
-        """.107, only when data/runner_try.json says "syslog": true (off otherwise): what macOS's own log holds from this hidden Chrome or naming its process number, from its start
-        to now. At most 150 lines; home folder names and the bots' secret address are cut out."""
+    @staticmethod
+    def _bg_said(lines):
+        """What macOS's own log lines say about Google Chrome running in the background: "no", "yes", or None when they say nothing. Only loginwindow and macOS's
+        background-task keeper are heard, and the line that asks the question is not an answer. A "no" stands."""
+        said = None
+        for l in lines:
+            if "asking BTM" in l or not (" loginwindow[" in l or " backgroundtaskmanagementd[" in l):
+                continue
+            if RUNNER_BG_NO.search(l):
+                said = "no"
+            elif said is None and RUNNER_BG_YES.search(l):
+                said = "yes"
+        return said
+
+    @staticmethod
+    def _syslog_keep(raw, pid):
+        """Of the lines macOS's log gave, the ones that are kept: those of loginwindow, launchservicesd, launchd, the kernel and macOS's background-task keeper, and
+        the hidden Chrome's own lines about being registered, quit or terminated. Not kept: any other program's lines, the heading, notes of connections, and the
+        continuation lines of long messages (other programs' state is listed in some of those)."""
+        who = re.compile(r"^\S+ \S+\s+\S+\s+(loginwindow|launchservicesd|launchd|kernel|backgroundtaskmanagementd)\[")
+        own = re.compile(r"^\S+ \S+\s+\S+\s+Google Chrome\[%d:" % pid) if pid else None
+        keep_own = re.compile(r"AppKit|launchservices|appleevents|processmanager|hiservices|AutomaticTermination|quit|terminat", re.I)
+        out = []
+        for l in raw:
+            if not isinstance(l, str) or not re.match(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", l):
+                continue
+            if "com.apple.xpc:connection" in l:
+                continue
+            if own is not None and own.match(l):
+                if not keep_own.search(l):
+                    continue
+            elif not who.match(l):
+                continue
+            out.append(l)
+        return out
+
+    def _syslog(self, pid, t0, more=(), t1=None):
+        """Only when data/runner_try.json says "syslog": true (off otherwise): what macOS's own log holds about this hidden Chrome, from its start to now (or to t1).
+        Asked for, and kept: loginwindow's lines that name Google Chrome or its process number (or one of the numbers in more); the lines of macOS's background-task
+        keeper that name Chrome or Google's updater; the lines of launchservicesd, launchd and the kernel that name the process number; and this Chrome's own lines
+        about being registered, quit or terminated. Nothing from any other program, no continuation lines of long messages (other programs' state is listed in some
+        of those). At most 420 lines; home folder names and the bots' secret address are cut out."""
         try:
             fmt = lambda t: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
-            n = str(int(pid))
-            pred = "processID == " + n + "".join(' OR eventMessage CONTAINS "%s"' % x for x in (":" + n + "]", "[" + n + "]", "(" + n + ")", "pid=" + n, "pid " + n, "PID " + n, "pid: " + n))
-            p = subprocess.run(["log", "show", "--start", fmt(t0 - 2), "--end", fmt(time.time() + 1), "--style", "compact", "--info", "--predicate", pred],
-                               stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
-            lines = [self._mask(l)[:320] for l in p.stdout.decode("utf-8", "replace").splitlines() if l.strip()]
-            if len(lines) > 150:
-                lines = lines[:40] + ["… (%d lines left out)" % (len(lines) - 150)] + lines[-110:]
-            return {"code": p.returncode, "lines": lines, "err": self._mask(p.stderr.decode("utf-8", "replace").strip())[:200]}
+            pid = int(pid or 0)
+            pids = ([pid] if pid else []) + [int(x) for x in list(more)[:12] if int(x) and int(x) != pid]
+            forms = lambda n: (":%d]" % n, "[%d]" % n, "(%d)" % n, "pid=%d" % n, "pid %d" % n, "PID %d" % n, "pid: %d" % n, "PID=%d" % n)
+            named = " OR ".join('eventMessage CONTAINS "%s"' % f for n in pids for f in forms(n))
+            parts = ['(process == "loginwindow" AND (eventMessage CONTAINS "Google Chrome"%s))' % ((" OR " + named) if named else ""),
+                     '(process == "backgroundtaskmanagementd" AND (eventMessage CONTAINS "Google Chrome" OR eventMessage CONTAINS "com.google.Chrome" OR eventMessage CONTAINS "GoogleUpdater"'
+                     ' OR eventMessage CONTAINS "com.google.GoogleUpdater" OR eventMessage CONTAINS "com.google.keystone"))']
+            if named:
+                parts.append('((process == "launchservicesd" OR process == "launchd" OR process == "kernel") AND (%s))' % named)
+            if pid:
+                parts.append("processID == %d" % pid)
+            end = (t1 if t1 else time.time()) + 1
+            p = subprocess.run(["log", "show", "--start", fmt(t0 - 2), "--end", fmt(end), "--style", "compact", "--info", "--predicate", " OR ".join(parts)],
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=60 if t1 else 40)
+            raw = p.stdout.decode("utf-8", "replace").splitlines()
+            lines = [self._mask(l)[:360] for l in self._syslog_keep(raw, pid)]
+            total = len(lines)
+            if total > 420:
+                lines = lines[:60] + ["… (%d lines left out)" % (total - 420)] + lines[-360:]
+            return {"code": p.returncode, "raw": len(raw), "kept": total, "pids": pids, "lines": lines, "err": self._mask(p.stderr.decode("utf-8", "replace").strip())[:200]}
         except Exception as ex:
             return {"err": type(ex).__name__ + ": " + str(ex)[:120], "lines": []}
+
+    def _look(self, kind, pid, t0, t1, way="", more=(), lid=None):
+        """.108, only while data/runner_try.json says "syslog": true: asks macOS's own log about the hidden Chrome for one stretch of time, in a thread of its own, and
+        keeps the answer in data/runner_look.json (the last six; the lines in full for the last three). kind "start": 45 s after a start, what macOS decided about
+        that hidden Chrome. kind "past": the stretch the try file named."""
+        if self.look_busy:
+            return False
+        self.look_busy = True
+
+        def run():
+            try:
+                r = self._syslog(pid, t0, more, t1)
+                ent = {"kind": kind, "at": int(time.time() * 1000), "pid": int(pid or 0), "way": way, "from": int(t0 * 1000), "to": int(t1 * 1000), "bg": self._bg_said(r.get("lines") or [])}
+                if lid is not None:
+                    ent["id"] = lid
+                ent.update(r)
+                lst = []
+                try:
+                    with open(RUNNER_LOOK) as fh:
+                        j = json.load(fh)
+                    lst = [x for x in (j.get("list") if isinstance(j, dict) else None) or [] if isinstance(x, dict)]
+                except Exception:
+                    pass
+                lst = (lst + [ent])[-6:]
+                for old in lst[:-3]:
+                    if len(old.get("lines") or []) > 40:
+                        old["lines"] = old["lines"][:8] + ["…"] + old["lines"][-30:]
+                tmp = RUNNER_LOOK + ".tmp"
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w") as fh:
+                    json.dump({"list": lst}, fh, separators=(",", ":"))
+                os.replace(tmp, RUNNER_LOOK)
+                log("runner: a look into macOS's own log about the hidden Chrome (%s): %d line%s kept%s%s"
+                    % ("45 s after its start" if kind == "start" else "the stretch data/runner_try.json named", len(ent.get("lines") or []), "" if len(ent.get("lines") or []) == 1 else "s",
+                       {"no": "; it says Google Chrome is not allowed to run in the background", "yes": "; it says Google Chrome is allowed to run in the background"}.get(ent["bg"], ""),
+                       ("; " + ent["err"]) if ent.get("err") else ""))
+            except Exception as ex:
+                log("runner: the look into macOS's own log did not work:", str(ex)[:160])
+            finally:
+                self.look_busy = False
+        threading.Thread(target=run, daemon=True).start()
+        return True
+
+    def _look_past(self):
+        """The stretch of the past that data/runner_try.json names is looked at once (its id is remembered in data/runner_look.json)."""
+        lk = self.try_look
+        if not lk or not self.try_sys or self.look_busy:
+            return
+        try:
+            with open(RUNNER_LOOK) as fh:
+                done = [x.get("id") for x in (json.load(fh).get("list") or []) if isinstance(x, dict) and x.get("kind") == "past"]
+        except Exception:
+            done = []
+        self.try_look = None
+        if lk[0] in done:
+            return
+        pids = [int(x.get("pid") or 0) for x in self.exits["list"] if lk[1] * 1000 - 90000 <= int(x.get("at") or 0) <= lk[2] * 1000 + 90000]
+        if self.proc is not None and not self.ended and self.started <= lk[2]:
+            pids.append(self.proc.pid)
+        self._look("past", 0, lk[1], lk[2], "", [x for x in pids if x][-12:], lk[0])
 
     def _watch(self, pid, t0, ring):
         """.107: while Chrome's detailed log is on. Which processes belong to this Chrome, which of Google's updater and installer programs run, which system tools are started
@@ -16148,8 +16309,14 @@ class Runner:
                 rec["watch_err"] = r["watch_err"]
         if around:
             rec["around"] = around
+        said = None
         if early and self.try_sys and p is not None and why == "exit":
             rec["syslog"] = self._syslog(p.pid, self.started)
+            said = self._bg_said(rec["syslog"].get("lines") or [])
+            if said:
+                rec["bg"] = said
+        # .108: a polite quit some seconds after the start, on a Mac: how macOS ends a hidden Chrome when Google Chrome may not run in the background
+        bgish = bool(RUNNER_MAC and early and why == "exit" and code == 0 and RUNNER_BG[0] <= life <= RUNNER_BG[1] and said != "yes")
         how = ("it stopped reporting" if why == "mute" else ("signal " + sig) if sig else ("exit code %s" % code)) + ((", yet a process with its number is still running (%s)" % ps) if ps else "")
         if early:
             self.early += 1
@@ -16175,7 +16342,28 @@ class Runner:
             else:
                 self.way = max(self.wlife, key=lambda i: self.wlife[i])
             self.next_try = now + wait
-            if self.early < 2:
+            if bgish:
+                self.bgq += 1
+                self.bg_sure = self.bg_sure or said == "no"
+            else:
+                self.bgq, self.bg_sure, self.bg_log = 0, False, False
+            if bgish and (self.bgq >= 3 or self.bg_sure):
+                rec["bgq"] = self.bgq
+                if self.bg_sure:
+                    self.err = ("macOS is closing the hidden Chrome for the Mac bots about %d s after every start (%d time%s in a row now): its own log says Google Chrome is not allowed to run "
+                                "in the background. To allow it, %s Until then the Mac keeps starting it again (next in %d s), so the bots run in short stretches and keep their trades."
+                                % (life, self.bgq, "" if self.bgq == 1 else "s", RUNNER_BG_FIX, wait))
+                else:
+                    self.err = ("macOS seems to be closing the hidden Chrome for the Mac bots about %d s after every start (%d times in a row now). On macOS 27 this happens when Google Chrome "
+                                "is not allowed to run in the background. To check, %s Until then the Mac keeps starting it again (next in %d s), so the bots run in short stretches and keep their trades."
+                                % (life, self.bgq, RUNNER_BG_FIX, wait))
+                if not self.bg_log:
+                    self.bg_log = True
+                    log("runner: %s the hidden Chrome itself: %d ending%s in a row, each a polite quit some %d s after the start%s, %s"
+                        % ("macOS is closing" if self.bg_sure else "macOS seems to be closing", self.bgq, "" if self.bgq == 1 else "s", life,
+                           "; its own log says Google Chrome is not allowed to run in the background. To allow it" if self.bg_sure
+                           else ". On macOS 27 this happens when Google Chrome is not allowed to run in the background. To check", RUNNER_BG_FIX))
+            elif self.early < 2:
                 self.err = "The hidden Chrome for the Mac bots closed by itself after %d s (%s). The Mac starts it again in %d s." % (life, how, wait)
             else:
                 self.err = ("The hidden Chrome for the Mac bots keeps closing by itself: %d times in a row now, the last one after %d s (%s). The Mac starts it again by itself, next in %d s, "
@@ -16185,6 +16373,7 @@ class Runner:
                     % (rec["pid"], name, self.ver or "?", life, how, "" if reported else ", before it ever reported", self.early, wait, self.ways[self.way]["name"]))
         else:
             self.early, self.mute_n, self.wlife, self.next_try, self.vleft = 0, 0, {}, 0.0, 10
+            self.bgq, self.bg_sure, self.bg_log = 0, False, False
             self.exits["early"] = 0
             log("runner: the hidden Chrome (pid %d, way %s) ended after %s: %s. It is started again" % (rec["pid"], name, ("%.1f h" % (life / 3600)) if life >= 3600 else ("%d min" % (life / 60)), how))
         self.exits["list"].append(rec)
@@ -16195,6 +16384,9 @@ class Runner:
                     old[k] = old[k][-6:]
             if isinstance(old.get("syslog"), dict) and len(old["syslog"].get("lines") or []) > 6:
                 old["syslog"]["lines"] = old["syslog"]["lines"][-6:]
+        for old in self.exits["list"][:-4]:                         # .108: macOS's log lines are long: kept in full for the last four endings
+            if isinstance(old.get("syslog"), dict) and len(old["syslog"].get("lines") or []) > 40:
+                old["syslog"]["lines"] = old["syslog"]["lines"][:8] + ["…"] + old["syslog"]["lines"][-30:]
         self._keep()
         if why == "exit":
             self._unpipe()
@@ -16292,6 +16484,7 @@ class Runner:
             with open(RUNNER_PID, "w") as fh:
                 fh.write(str(self.proc.pid))
             self.started, self.beat, self.ended = time.time(), 0.0, False
+            self.look_due = (self.started + float(os.environ.get("RUNNER_LOOK_S", "45"))) if self.try_sys else 0.0      # .108
             if not self.early:
                 self.err = ""
             RUNNER_STAT["starts"] += 1
@@ -16322,6 +16515,7 @@ class Runner:
                         self.stop()
                         log("runner: no Mac bot is running any more, the hidden Chrome is closed")
                     self.fails, self.next_try, self.early, self.mute_n, self.wlife = 0, 0.0, 0, 0, {}
+                    self.bgq, self.bg_sure, self.bg_log, self.look_due = 0, False, False, 0.0
                     continue
                 if self._try_sync() and self.try_now:               # .107: data/runner_try.json asks for its first way now
                     self.try_now = False
@@ -16336,11 +16530,19 @@ class Runner:
                     self.ended_note("mute")
                     self.stop()
                     up = False
+                if self.try_look:                                    # .108: the stretch of the past the try file named (once)
+                    self._look_past()
                 if up:
+                    if self.look_due and now >= self.look_due:      # .108: 45 s after its start: what macOS's own log says it decided about this hidden Chrome
+                        if not self.try_sys:
+                            self.look_due = 0.0
+                        elif self._look("start", self.proc.pid, self.started, now, self.cur):
+                            self.look_due = 0.0
                     if now - self.started >= RUNNER_YOUNG and self.beat > self.started and (self.early or self.good != self.ways[self.way]["name"]):
                         # .106: it stayed up: this way of starting it is the one to use
                         log("runner: the hidden Chrome has now run for %d minutes (way %s)%s: this way of starting it is kept" % (RUNNER_YOUNG / 60, self.ways[self.way]["name"], (" after %d early endings" % self.early) if self.early else ""))
                         self.early, self.mute_n, self.wlife, self.err, self.vleft = 0, 0, {}, "", 10
+                        self.bgq, self.bg_sure, self.bg_log = 0, False, False
                         self.exits["early"] = 0
                         self._keep()
                         self._good(self.ways[self.way]["name"])
@@ -16362,10 +16564,11 @@ class Runner:
         up = self.alive()
         exe = self.exe or self.chrome()
         return {"ok": True, "max": RUNNER_MAX, "bots": bots, "st": self.st, "acct": self.acct, "want": self.want(), "running": up, "age": int((now - beat) * 1000) if beat else None,
-                "chrome": os.path.basename(exe) if exe else "", "page": os.path.exists(RUNNER_PAGE), "err": self.err if (self.want() and (self.early >= 2 or not (up and beat > self.started))) else "",
+                "chrome": os.path.basename(exe) if exe else "", "page": os.path.exists(RUNNER_PAGE), "err": self.err if (self.want() and (self.early >= 2 or ((self.bgq >= 3 or self.bg_sure) and self.err) or not (up and beat > self.started))) else "",
                 "since": int(self.started * 1000) if up else 0, "info": self.info, "now": int(now * 1000),
                 "launch": {"way": self.ways[self.way % len(self.ways)]["name"], "good": self.good, "early": self.early, "next": max(0, int((self.next_try - now) * 1000)), "ver": self.ver,
-                           "ways": [w["name"] for w in self.ways], "log": bool(up and self.ring and self.ring.get("verbose"))}}
+                           "ways": [w["name"] for w in self.ways], "log": bool(up and self.ring and self.ring.get("verbose")),
+                           "bg": {"n": self.bgq, "sure": self.bg_sure} if self.bgq else None}}
 
     def post(self, o):
         act = str(o.get("act") or "")
