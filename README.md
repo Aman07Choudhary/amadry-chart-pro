@@ -179,7 +179,7 @@ Everything is listed inside the page under **Menu › Data hub**, and **Menu ›
 | The browser did not open | Open <http://localhost:8080> yourself. |
 | The page opens but the chart stays empty | The computer cannot reach the exchange. Check your internet connection, VPN or firewall. |
 | A page says it needs a key or connection | That source needs your own account; follow the button on that page. |
-| Bots on the Mac keep stopping, and their line says the hidden Chrome keeps closing | The server starts a hidden Chrome for those bots and starts it again whenever it ends. `data/runner_exits.json` keeps how each one ended: how long it ran, its exit code or signal and its last lines. After an early ending the next starts run with Chrome's detailed log, which names a signal that ended it, and the file also lists that Chrome's own processes and Google's updater programs with the times they were seen. Nothing in that file leaves your computer. |
+| Bots on the Mac stop about half a minute after every start | The bots run in a hidden Chrome that the server starts. On macOS 27, a copy of an app that has no window counts as that app running in the background, and macOS closes it about 30 seconds after it starts when the app is not allowed to do that. Open **System Settings › General › Login Items & Extensions** and switch **Google Chrome** on under **Background App Activity**; if macOS asks whether Google Chrome may keep running in the background, allow it. After three such endings in a row the bots' line in the Bot tab says this itself. For any other ending, `data/runner_exits.json` keeps how each one ended: how long it ran, its exit code or signal and its last lines. Nothing in that file leaves your computer. |
 
 ---
 
@@ -233,7 +233,10 @@ minutes is remembered in `data/runner_launch.json`. To try another way without c
 `data/runner_try.json`, for example `{"apply": 1, "ways": [{"name": "x1", "add": ["--disable-gpu"], "session": "same", "v": 1}]}`.
 Each entry is checked before it is used: no debugging port, no switch that weakens Chrome's sandbox or web security, and
 the Chrome stays hidden and on the bots' own profile. `"syslog": true` in that file also asks macOS for its own log
-lines about that Chrome; it is off unless you write it.
+lines about that Chrome, at its early endings and 45 seconds after each start: only lines of loginwindow, launchservicesd,
+launchd, the kernel and the background-task keeper that name Google Chrome or that Chrome's process number, and that
+Chrome's own lines about being registered or quit. They are kept in `data/runner_exits.json` and `data/runner_look.json`.
+It is off unless you write it.
 
 ## Licence
 
