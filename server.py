@@ -179,6 +179,7 @@ def bn_guard(url):
             if used + w <= BNG["max"] and (used + pages + w <= BNG["all"] or used + w <= 120):
                 led.append((now, w))
                 BNG["n"] += 1
+                BNG["w"] = BNG.get("w", 0) + w
                 return w
             wait = led[0][0] + 60 - now
             if wait > 8:
@@ -241,6 +242,37 @@ def bn_seen(code, retry_after):
         BNG["ban"] = max(BNG["ban"], now + secs)
         BNG["ban_by"] = "binance"
     log("Binance answered %d: this server sends it nothing for %d s" % (code, secs))
+
+
+def bn_report_loop():
+    """.106: one line every ten minutes: how much of Binance's request allowance (2,400 "weight" a minute for one internet address) this server itself used, and for what."""
+    every = float(os.environ.get("BN_REPORT_S", "600"))
+    last = {"n": BNG["n"], "w": BNG.get("w", 0), "held": BNG["held"], "refused": BNG["refused"]}
+    t0, first = time.time(), True
+    while True:
+        time.sleep(min(every, 120) if first else every)
+        first = False
+        try:
+            now = time.time()
+            span, t0 = max(1.0, now - t0), now
+            with BNG["lk"]:
+                cur = {"n": BNG["n"], "w": BNG.get("w", 0), "held": BNG["held"], "refused": BNG["refused"]}
+                pages = sum(v["f"] for v in BNG["pages"].values() if now - v["t"] < 30)
+                npg = sum(1 for v in BNG["pages"].values() if now - v["t"] < 30)
+                ban = max(0, int(BNG["ban"] - now))
+            d = {k: cur[k] - last[k] for k in cur}
+            last = cur
+            bs, bl = BOOK_STAT["snaps"], BOOK_STAT["lost"]
+            BOOK_STAT["snaps"], BOOK_STAT["lost"] = 0, 0
+            rs, RUNNER_STAT["starts"] = RUNNER_STAT["starts"], 0
+            log("binance use, last %d min: this server %d requests, weight %d (%d a minute of Binance's 2,400)%s%s · order books: %d snapshots, %d times a book lost its place · hidden Chrome started %d times · open pages say they use %d a minute (%d pages)%s"
+                % (max(1, round(span / 60)), d["n"], d["w"], round(d["w"] / (span / 60)), (", %d waited for room" % d["held"]) if d["held"] else "", (", %d not sent" % d["refused"]) if d["refused"] else "",
+                   bs, bl, rs, pages, npg, (" · Binance asked this address to wait %d s more" % ban) if ban else ""))
+        except Exception as e:
+            log("binance use line:", e)
+
+
+RUNNER_STAT = {"starts": 0}
 
 
 def get_url(url, timeout=12, headers=None):
@@ -1791,6 +1823,14 @@ BOOK_MAX_SYMS = int(os.environ.get("BOOK_MAX_SYMS", "12"))                    # 
 BOOK_STALE = float(os.environ.get("BOOK_STALE_S", "120"))                    # a break in the stream longer than this makes the remembered far orders untrustworthy: start them again
 BOOK_SAVE = float(os.environ.get("BOOK_SAVE_S", "60"))
 BOOK_SNAP = float(os.environ.get("BOOK_SNAP_S", "30"))                       # the nearest 1000 levels are refreshed this often (the price moves away from the old window)
+BOOK_SNAP_IDLE = float(os.environ.get("BOOK_SNAP_IDLE_S", "300"))            # .106: … and this often while no page has asked for the book in the last two minutes (each refresh costs 20 of Binance's 2,400 a minute)
+BOOK_ASKED_MS = 120000
+BOOK_QUIET = float(os.environ.get("BOOK_QUIET_S", "60"))                     # .106: no update for this long: the next refresh checks whether the market is quiet or the stream is dead
+BOOK_STAT = {"snaps": 0, "lost": 0}
+
+
+class BookSilent(Exception):
+    pass                                          # .106: counted for the ten-minute line in the log
 BOOK_MIN_USD = float(os.environ.get("BOOK_MIN_USD", "1000"))                 # smaller resting orders are not worth remembering
 BOOK_LEVELS = int(os.environ.get("BOOK_LEVELS", "6000"))                     # at most this many levels per side are sent to a page (the biggest ones)
 BOOK_FAR = 0.45                                                              # orders farther than 45 % from the price are forgotten
@@ -1818,6 +1858,10 @@ class BookKeeper:
         self.snap_t = 0
         self.snap_try = 0
         self.real_gap = True
+        self.lost_at = []          # .106: when the book lost its place in the last ten minutes
+        self.snap_tok = 0          # .106: the snapshot request that is still wanted (an older one that answers late is ignored)
+        self.quiet_bad = 0         # .106: refreshes in a row that showed other best prices although no update had come
+        self.recheck = 0.0
         self.touch = now_ms()
         self.err = ""
         self.snaps = 0
@@ -1913,13 +1957,24 @@ class BookKeeper:
             for p in [p for p in self.asks if p > mid * (1 + BOOK_FAR)]:
                 del self.asks[p]
 
-    def _fetch(self):
+    def _fetch(self, delay=0.0, tok=None):
+        if delay > 0:
+            time.sleep(delay)
+        if tok is not None and tok != self.snap_tok:
+            return                                  # no longer wanted: the connection was made again while this one waited
         try:
-            self.snap_res = ("ok", json.loads(get_url("%s/fapi/v1/depth?symbol=%s&limit=1000" % (BN_REST, self.sym))))
+            BOOK_STAT["snaps"] += 1
+            res = ("ok", json.loads(get_url("%s/fapi/v1/depth?symbol=%s&limit=1000" % (BN_REST, self.sym))))
         except Exception as e:
-            self.snap_res = ("err", str(e)[:120])
+            res = ("err", str(e)[:120])
+        if tok is None or tok == self.snap_tok:
+            self.snap_res = res
 
-    def want_snap(self, real_gap):
+    def _ask(self, delay=0.0):
+        self.snap_tok += 1
+        threading.Thread(target=self._fetch, args=(delay, self.snap_tok), daemon=True).start()
+
+    def want_snap(self, real_gap, delay=0.0):
         if self.snap_buf is not None:
             self.real_gap = self.real_gap or real_gap
             return
@@ -1927,22 +1982,41 @@ class BookKeeper:
         self.snap_res = None
         self.real_gap = real_gap
         self.snap_t = time.time()
-        threading.Thread(target=self._fetch, daemon=True).start()
+        self._ask(delay)
+
+    @staticmethod
+    def _after(e, L):
+        """.106: True when an update of THIS market lies between the snapshot (id L) and this event, so the event cannot be joined to the snapshot.
+        Binance's ids are one counter for the whole exchange: on a quiet market the ids between two of its updates belong to other markets, and "U <= L + 1"
+        (what was tested before) fails although nothing was missed. The event's "pu" is the id of this market's update before it: nothing was missed when pu <= L."""
+        pu = e.get("pu")
+        if pu is not None:
+            return int(pu) > L
+        return int(e["U"]) > L + 1
 
     def lost(self, why):
-        """An update was missed: the book can no longer be trusted. Far orders may have changed unseen, so they are started again."""
+        """An update was missed: the book can no longer be trusted. Far orders may have changed unseen, so they are started again.
+        .106: a book that keeps losing its place asks for its next snapshot later and later (it asked at once every time: each one costs 20 of Binance's 2,400 a minute)."""
         self.valid = False
         self.synced = False
         self.prev_u = None
         self.gaps += 1
         self.err = why
-        log("book", self.sym, "resync:", why)
-        self.want_snap(True)
+        now = time.time()
+        self.lost_at = [t for t in self.lost_at if now - t < 600] + [now]
+        n = len(self.lost_at)
+        delay = 0.0 if n <= 2 else float(min(120, 5 * 2 ** (n - 3)))
+        BOOK_STAT["lost"] += 1
+        if n <= 3 or n % 10 == 0:
+            log("book", self.sym, "resync:", why, ("(%d times in ten minutes: the next snapshot in %d s)" % (n, delay)) if delay else "")
+        self.want_snap(True, delay)
 
     def finish_snap(self):
         kind, d = self.snap_res
         self.snap_res = None
         buf, self.snap_buf = self.snap_buf, None
+        if buf is None:
+            return                                  # .106: an answer nobody is waiting for any more
         if kind != "ok":
             self.snap_try += 1
             self.err = "snapshot: " + str(d)
@@ -1951,18 +2025,36 @@ class BookKeeper:
             time.sleep(min(6, self.snap_try * 2))
             self.snap_buf = []
             self.snap_res = None
-            threading.Thread(target=self._fetch, daemon=True).start()
+            self._ask()
             return
         L = int(d["lastUpdateId"])
-        if buf and buf[0]["U"] > L + 1:                    # the snapshot is older than the first update we hold: ask again
+        if buf and self._after(buf[0], L):                 # the snapshot is older than the first update we hold: ask again (.106: by this market's own chain of updates, and a little later each time)
             self.snap_try += 1
             if self.snap_try >= 6:
                 raise OSError("snapshot always older than the stream")
-            time.sleep(0.3)
+            time.sleep(min(4.0, 0.3 * 2 ** (self.snap_try - 1)))
             self.snap_buf = []
             self.snap_res = None
-            threading.Thread(target=self._fetch, daemon=True).start()
+            self._ask()
             return
+        if self.valid and not self.real_gap and self.t_last and now_ms() - self.t_last > BOOK_QUIET * 1000:
+            # .106: nothing has come from the stream for a minute. On a quiet market the fresh snapshot shows the same best prices as the book held here;
+            # when it shows others, updates were missed: the stream is dead although the connection looks open. It is opened again and the far orders start afresh.
+            tb, ta = {}, {}
+            self._side(tb, d["bids"])
+            self._side(ta, d["asks"])
+            with self.lk:
+                lb, la = (max(self.bids) if self.bids else None), (min(self.asks) if self.asks else None)
+            if tb and ta and lb is not None and la is not None and (abs(max(tb) - lb) > 1e-9 or abs(min(ta) - la) > 1e-9):
+                self.quiet_bad += 1                                 # once can be chance (the update that explains it is still on its way): look again in three seconds
+                if self.quiet_bad >= 2:
+                    self.quiet_bad = 0
+                    raise BookSilent("no update for %d s although the book at Binance has moved: the stream is opened again" % ((now_ms() - self.t_last) / 1000))
+                self.recheck = time.time() + 3
+            else:
+                self.quiet_bad = 0
+        else:
+            self.quiet_bad = 0
         self.take_snapshot(d, self.real_gap)
         self.snap_try = 0
         self.snapL = L
@@ -1972,7 +2064,7 @@ class BookKeeper:
             if e["u"] <= L:
                 continue
             if first:
-                if e["U"] > L + 1:
+                if self._after(e, L):
                     return self.lost("gap after snapshot")
                 first = False
             elif e["pu"] != self.prev_u:
@@ -1992,7 +2084,7 @@ class BookKeeper:
         if d["u"] <= (self.prev_u if self.prev_u is not None else (self.snapL or 0)):
             return
         if self.prev_u is None:
-            if d["U"] > (self.snapL or 0) + 1:
+            if self._after(d, self.snapL or 0):
                 return self.lost("first update after the snapshot is too new")
         elif d["pu"] != self.prev_u:
             return self.lost("missed an update")
@@ -2011,6 +2103,9 @@ class BookKeeper:
             self.valid = False
             self.synced = False
             self.snap_buf = None
+            self.snap_res = None
+            self.snap_tok += 1
+            self.quiet_bad, self.recheck = 0, 0.0
             gap = (not self.t_last) or (now_ms() - self.t_last > BOOK_STALE * 1000)
             self.want_snap(gap)
             while not self.stopped:
@@ -2024,8 +2119,9 @@ class BookKeeper:
                 if self.snap_res is not None:
                     self.finish_snap()
                 now = time.time()
-                if self.valid and self.snap_buf is None and now - self.snap_t > BOOK_SNAP:
-                    self.want_snap(False)
+                if self.valid and self.snap_buf is None and (now - self.snap_t > (BOOK_SNAP if now_ms() - self.touch < BOOK_ASKED_MS else max(BOOK_SNAP, BOOK_SNAP_IDLE)) or (self.recheck and now >= self.recheck)):
+                    self.recheck = 0.0
+                    self.want_snap(False)                   # .106: every 30 s only while a page is showing this book, else every 5 minutes
                 if now - self.trim_t > 60:
                     self.trim_t = now
                     self.trim()
@@ -2048,6 +2144,14 @@ class BookKeeper:
             try:
                 self.session()
                 fails, back = 0, 2
+            except BookSilent as e:                                 # .106: not a failure of the connection: straight back in, the far orders are started again
+                self.err = str(e)[:100]
+                self.gaps += 1
+                self.t_last = 0
+                BOOK_STAT["lost"] += 1
+                log("book", self.sym, ":", e)
+                time.sleep(1)
+                continue
             except Exception as e:
                 self.err = str(e)[:100]
                 log("book", self.sym, ":", e)
@@ -15394,6 +15498,54 @@ RUNNER_PAGE = os.path.join(DATA, "runner_page.html")
 RUNNER_PROFILE = os.path.join(DATA, "runner_profile")
 RUNNER_PID = os.path.join(DATA, "runner.pid")
 RUNNER_MAX = 3
+RUNNER_EXITS = os.path.join(DATA, "runner_exits.json")           # .106: how the hidden Chrome ended, the last 40 times: when, how long it ran, exit code or signal, its last lines
+RUNNER_LAUNCH = os.path.join(DATA, "runner_launch.json")         # .106: the way of starting it that last stayed up
+RUNNER_YOUNG = float(os.environ.get("RUNNER_YOUNG_S", "300"))    # a hidden Chrome that ends sooner than this did not really run
+RUNNER_MUTE = float(os.environ.get("RUNNER_MUTE_S", "120"))      # alive but silent for this long: closed and started again
+RUNNER_AGAIN = float(os.environ.get("RUNNER_AGAIN_S", "10"))     # it ran the bots but ended early: started again after this many seconds (the bots go on in pieces)
+RUNNER_BACK = tuple(float(x) for x in (os.environ.get("RUNNER_BACK_S") or "15,30,60,120,240,480,900").split(","))      # it ended before it ever reported: 15 s, 30 s … 15 minutes before the next try
+# The ways of starting it. "a" is how it was started until now: a headless Chrome with a page to open and nothing else. On the Mac, Chrome 159 ended such a one by
+# itself 30 seconds after every start (seen on 24 Dec 2026 in Chrome's own notes in the bots' profile: an orderly end, 30.4 s after each start, to the hundredth of a
+# second). "p" starts it the way programs that drive a Chrome start theirs: with Chrome's remote-control channel open on a pipe that only this server holds (no network
+# port is opened; nothing is ever sent on it). A Chrome started like that stays until the channel is closed, so it also ends by itself when this server goes away.
+# "b" is "a" with the Mac's graphics instead of software drawing. The way that stays up is remembered; one that ends early gives the next one its turn.
+# .107: on the Mac all three ended after 31 s all the same. Three more, tried first: "n" also switches Chrome's background network services off (its upgrade detection
+# and update checks among them; programs that drive a Chrome pass this by default), "k" adds a keep-alive that Chrome has for tests, "s" is "n" without the channel and
+# inside this server's own session (the others make the hidden Chrome the leader of a session of its own). Each: (name, switches, session).
+RUNNER_WAYS = (("n", ["--disable-gpu", "--remote-debugging-pipe", "--disable-background-networking"], "new"),
+               ("k", ["--disable-gpu", "--remote-debugging-pipe", "--disable-background-networking", "--keep-alive-for-test"], "new"),
+               ("s", ["--disable-gpu", "--disable-background-networking"], "same"),
+               ("p", ["--disable-gpu", "--remote-debugging-pipe"], "new"), ("a", ["--disable-gpu"], "new"), ("b", [], "new"))
+# .107: while it keeps ending early Chrome writes its detailed log; these are the lines worth keeping from it (the updater's own chatter only when it speaks of ending something)
+RUNNER_KEY = re.compile(r"Handling shutdown|shutdown_signal|signal \d|SIGTERM|SIGHUP|SIGINT|session_end|SessionEnd|EndSession|ExitIgnore|AttemptExit|AttemptRestart|KeepAlive|keep_alive|/lifetime/|browser_shutdown|application_lifetime|app_controller"
+                        r"|browser_process_impl|chrome_browser_main|chrome_browser_application|upgrade_detector|UpgradeDetector|relaunch|Exiting|exit_code|terminat|\bquit|\bkill|PowerOff|power_off|logout|/headless/|chrome/browser/updater|wake-all|WakeAll|shutting down", re.I)
+RUNNER_KEY_UPD = re.compile(r"signal|terminat|\bquit|\bkill|shut|END event|exit", re.I)
+# the chatter of the detailed log that says nothing about an ending (counted, not kept): Chrome's bookkeeping, and each request of the bots' own pages to this server and to Binance
+RUNNER_NOISE = re.compile(r"segmentation_platform|scheduler_loop_quarantine|components/signin/|account_reconcilor|dbus/|file_util_posix|NotifyBeforeURLRequest: (https?|wss?)://(127\.0\.0\.1|localhost|f(api|stream)\.binance\.com)[:/]")
+RUNNER_URL = re.compile(r"NotifyBeforeURLRequest: \w+://([^/:\s]+)")
+RUNNER_VMOD = "*/lifetime/*=2,*app_controller*=2,*browser_shutdown*=2,*keep_alive*=2,*upgrade_detector*=2,*/headless/*=2,*browser_process_impl*=2,*chrome_browser_main*=2,*chrome_browser_application*=2"
+# what the server looks for among the Mac's processes while the detailed log is on: Google's updater and installer programs at any time, and these system tools when they start meanwhile
+RUNNER_GOOG = re.compile(r"GoogleUpdater|GoogleSoftwareUpdate|Keystone|ksadmin|ksinstall|keystone_install|\.install(\s|$)")
+RUNNER_TOOLS = re.compile(r"^(hdiutil|diskimages-helper|hdiejectd|installer|ditto|rsync|launchctl|osascript|killall|pkill|kill|lsregister|xattr|codesign|spctl|shutdown|reboot|halt|pmset|tccutil|softwareupdate)$")
+RUNNER_SHELLS = re.compile(r"^(bash|sh|zsh|python[0-9.]*|Python|perl|ruby)$")
+# .107: data/runner_try.json may name further ways to try (written by hand, for finding out what makes the hidden Chrome stay). What such a way may and may not contain:
+RUNNER_TRY = os.path.join(DATA, "runner_try.json")
+RUNNER_SW_RE = re.compile(r"^--[a-z0-9][a-z0-9-]{1,60}(=[A-Za-z0-9_.,:;*/=+@%-]{0,300})?$")
+RUNNER_SW_NO = ("--remote-debugging-port", "--remote-debugging-address", "--remote-allow-origins", "--remote-debugging-targets", "--no-sandbox", "--disable-setuid-sandbox", "--disable-web-security",
+                "--user-data-dir", "--load-extension", "--disable-extensions-except", "--proxy-server", "--proxy-pac-url", "--host-rules", "--host-resolver-rules", "--ignore-certificate-errors",
+                "--allow-running-insecure-content", "--renderer-cmd-prefix", "--gpu-launcher", "--utility-cmd-prefix", "--browser-subprocess-path", "--crashpad-handler", "--single-process", "--app",
+                "--kiosk", "--headless", "--profile-directory", "--disk-cache-dir", "--log-file", "--log-net-log", "--net-log-capture-mode", "--dump-dom", "--screenshot", "--print-to-pdf",
+                "--trace-startup-file", "--trace-startup", "--enable-crash-reporter", "--password-store", "--use-mock-keychain", "--no-first-run", "--mute-audio")
+RUNNER_DROP_OK = ("--disable-features", "--disable-extensions", "--disable-sync", "--disable-default-apps", "--disable-component-update", "--no-pings", "--disable-background-timer-throttling",
+                  "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--window-size", "--hide-scrollbars", "--no-default-browser-check")
+RUNNER_ENV_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,40}$")
+RUNNER_ENV_NO = re.compile(r"^(DYLD_|LD_|PYTHON|PATH$|HOME$|USER$|SHELL$|TMPDIR$|CFFIXED_USER_HOME$)")
+RUNNER_ENVV_RE = re.compile(r"^[A-Za-z0-9_./:=,@-]{0,200}$")
+# "p": Chrome expects the channel on descriptors 3 (to read) and 4 (to write). This one-line program puts the two pipes there and then becomes Chrome (same process id).
+RUNNER_TRAMP = ("import os,sys,fcntl\na,b=int(sys.argv[1]),int(sys.argv[2])\nr=fcntl.fcntl(a,fcntl.F_DUPFD,10)\nw=fcntl.fcntl(b,fcntl.F_DUPFD,10)\nos.dup2(r,3)\nos.dup2(w,4)\n"
+                "for f in {a,b,r,w}-{3,4}:\n    try: os.close(f)\n    except OSError: pass\nos.execv(sys.argv[3],sys.argv[3:])\n")
+# .107, session "group": a process group of its own inside this server's session. This one-line program makes the group and then becomes Chrome (or the program above).
+RUNNER_TRAMP_G = "import os,sys\nos.setpgid(0,0)\nos.execv(sys.argv[1],sys.argv[1:])\n"
 RUNNER_VIEW_RE = re.compile(r"^doc_[A-Za-z0-9_]{1,60}$")
 RUNNER_KEY_RE = re.compile(r"^[^|\x00-\x1f]{1,60}\|[a-z0-9]{2,12}\|[0-9]{1,3}[mhDWM]$")
 RUNNER_HOST = r'''<!doctype html><html><head><meta charset="utf-8"><title>Chart Pro bot runner</title></head><body><script>
@@ -15458,6 +15610,30 @@ class Runner:
         self.cmds, self.st, self.acct, self.info = [], {}, None, {}
         self.beat, self.started, self.next_try, self.fails = 0.0, 0.0, 0.0, 0
         self.proc, self.err, self.exe = None, "", ""
+        self.way, self.good, self.ended, self.ring, self.wlife, self.early, self.mute_n, self.ver, self.ctl_w = 0, "", True, None, {}, 0, 0, "", None
+        self.ways, self.try_sig, self.try_apply, self.try_now, self.vleft, self.cur, self.try_sys = [], 0, None, False, 10, "", False
+        self.exits = {"early": 0, "since": 0, "list": []}
+        try:
+            with open(RUNNER_EXITS) as fh:
+                j = json.load(fh)
+            if isinstance(j, dict) and isinstance(j.get("list"), list):
+                self.exits = {"early": int(j.get("early") or 0), "since": int(j.get("since") or 0), "list": [x for x in j["list"] if isinstance(x, dict)][-40:]}
+        except Exception:
+            pass
+        try:
+            with open(RUNNER_LAUNCH) as fh:
+                g = str(json.load(fh).get("good") or "")
+            self.good = g
+        except Exception:
+            pass
+        try:
+            self._try_sync(first=True)
+        except Exception as ex:
+            log("runner: the ways of starting the hidden Chrome could not be set up:", ex)
+        if not self.ways:
+            self.ways = self._builtin()
+        if self.good not in [w["name"] for w in self.ways]:
+            self.good = ""
         self.snap, self.snap_file, self.snap_at = None, os.path.join(DATA, "runner_state.json"), 0.0
         try:
             with open(self.snap_file) as fh:
@@ -15477,11 +15653,27 @@ class Runner:
             self.d["secret"] = os.urandom(16).hex()
             self._save()
         try:                                                        # an update that is still waiting to be installed already has the plain page
-            src = os.path.join(UPD_DIR, "page.html")
-            if not os.path.exists(RUNNER_PAGE) and os.path.exists(src):
-                self.keep_page(src)
+            src = os.path.join(UPD_DIR, "page.html")                # .106: the bots get it at once (they do not need the owner's sign-in), so a fix in the page reaches them with the server
+            if os.path.exists(src) and (not os.path.exists(RUNNER_PAGE) or self._other(src, RUNNER_PAGE)):
+                if self.keep_page(src) and os.path.exists(RUNNER_PAGE):
+                    log("runner: the Mac bots now run the chart page of the update that is waiting")
         except Exception:
             pass
+
+    @staticmethod
+    def _other(a, b):
+        # True when the two files do not hold the same bytes
+        try:
+            if os.path.getsize(a) != os.path.getsize(b):
+                return True
+            ha, hb = hashlib.sha256(), hashlib.sha256()
+            for h, f in ((ha, a), (hb, b)):
+                with open(f, "rb") as fh:
+                    for blk in iter(lambda: fh.read(1 << 20), b""):
+                        h.update(blk)
+            return ha.digest() != hb.digest()
+        except OSError:
+            return True
 
     def _save(self):
         try:
@@ -15553,7 +15745,465 @@ class Runner:
         except Exception:
             pass
 
+    def chrome_ver(self, exe):
+        """The browser's version, read from its app folder (nothing is started for it)."""
+        try:
+            import plistlib
+            with open(os.path.join(os.path.dirname(os.path.dirname(exe)), "Info.plist"), "rb") as fh:
+                return str(plistlib.load(fh).get("CFBundleShortVersionString") or "")[:40]
+        except Exception:
+            return ""
+
+    def _strays(self):
+        """.106: closes any other browser that is still running on the bots' own profile folder (one this server no longer knows of). Only processes whose command line names that folder."""
+        n = 0
+        try:
+            out = subprocess.run(["ps", "-axww", "-o", "pid=", "-o", "command="], capture_output=True, text=True, timeout=8).stdout       # .107: one -o per column (see _ps)
+        except Exception:
+            return 0
+        mark = "--user-data-dir=" + RUNNER_PROFILE
+        for ln in out.splitlines():
+            m = re.match(r"^\s*(\d+)\s+(.*)$", ln)
+            if not m or mark not in m.group(2) or "--type=" in m.group(2):
+                continue
+            pid = int(m.group(1))
+            if pid == os.getpid() or (self.proc is not None and pid == self.proc.pid):
+                continue
+            self._kill_pid(pid)
+            n += 1
+        if n:
+            log("runner: closed %d other hidden Chrome that was still running on the bots' profile" % n)
+        return n
+
+    def _drain(self, p, ring):
+        """Reads what the hidden Chrome writes, so that its last lines are there when it ends. Only the first 40 and the last 80 lines are kept."""
+        while True:
+            try:
+                ln = p.stderr.readline(4096)
+            except Exception:
+                ln = b""
+            if not ln:
+                break
+            try:
+                s = ln.decode("utf-8", "replace").rstrip()
+                if not s:
+                    continue
+                s = s.replace(self.d["secret"], "…")[:400]
+                ring["n"] = ring.get("n", 0) + 1
+                if ring.get("verbose") and ":CONSOLE" not in s:
+                    if RUNNER_NOISE.search(s):              # .107: chatter: counted only
+                        ring["noise"] = ring.get("noise", 0) + 1
+                        continue
+                    m = RUNNER_URL.search(s)                # which other hosts this Chrome asked something of (each once, in order)
+                    if m and m.group(1) not in ring["hosts"] and len(ring["hosts"]) < 40:
+                        ring["hosts"].append(m.group(1)[:80])
+                    if RUNNER_KEY.search(s) and ("chrome/updater/" not in s or RUNNER_KEY_UPD.search(s.split("] ", 1)[-1])):
+                        if len(ring["key0"]) < 40:          # the telling lines of the detailed log: the first 40 and the last 80
+                            ring["key0"].append(s[:300])
+                        else:
+                            ring["key"].append(s[:300])
+                if ":CONSOLE" in s:                         # what the page itself wrote: kept apart, so it cannot push out Chrome's own last lines
+                    ring["con"].append(s)
+                elif len(ring["head"]) < 40:
+                    ring["head"].append(s)
+                else:
+                    ring["tail"].append(s)
+            except Exception:
+                pass
+        try:
+            p.stderr.close()                        # nobody reads any more: the browser must never wait on a full pipe
+        except Exception:
+            pass
+
+    def _unpipe(self):
+        """Closes this server's end of the hidden Chrome's remote-control channel (a Chrome started with it ends by itself when it is closed)."""
+        w, self.ctl_w = self.ctl_w, None
+        if w is not None:
+            try:
+                os.close(w)
+            except OSError:
+                pass
+
+    @staticmethod
+    def _sink(fd):
+        """Chrome's side of the channel: nothing is expected on it; whatever comes is read and dropped, so Chrome can never wait on a full pipe. Ends when Chrome is gone."""
+        try:
+            while os.read(fd, 65536):
+                pass
+        except OSError:
+            pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+    @staticmethod
+    def _builtin():
+        return [{"name": n, "extra": list(e), "session": s, "drop": [], "env": {}, "v": None, "exp": False} for n, e, s in RUNNER_WAYS]
+
+    @staticmethod
+    def _try_way(w):
+        """One entry of data/runner_try.json, checked. None when it is not usable."""
+        if not isinstance(w, dict) or not re.match(r"^x[a-z0-9]{1,5}$", str(w.get("name") or "")):
+            return None
+        add, drop, env = w.get("add") or [], w.get("drop") or [], w.get("env") or {}
+        if not isinstance(add, list) or not isinstance(drop, list) or not isinstance(env, dict) or len(add) > 16 or len(drop) > 12 or len(env) > 6:
+            return None
+        for a in add:
+            if not isinstance(a, str) or not RUNNER_SW_RE.match(a) or a.split("=", 1)[0] in RUNNER_SW_NO or "debugging-port" in a:
+                return None
+        for a in drop:
+            if a not in RUNNER_DROP_OK:
+                return None
+        for k, v in env.items():
+            if not isinstance(k, str) or not isinstance(v, str) or not RUNNER_ENV_RE.match(k) or RUNNER_ENV_NO.match(k) or not RUNNER_ENVV_RE.match(v):
+                return None
+        if w.get("session", "new") not in ("new", "same", "group") or w.get("v", None) not in (None, 0, 1, 2):
+            return None
+        return {"name": w["name"], "extra": list(add), "session": w.get("session", "new"), "drop": list(drop), "env": dict(env), "v": w.get("v", None), "exp": True}
+
+    def _try_sync(self, first=False):
+        """.107: data/runner_try.json may list further ways of starting the hidden Chrome. It is read again whenever it changes; its ways are tried before the built-in ones.
+        True when the ways changed."""
+        try:
+            st = os.stat(RUNNER_TRY)
+            sig = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            sig = None
+        if sig == self.try_sig and self.ways:
+            return False
+        self.try_sig = sig
+        extra, apply_, bad, sysl = [], None, 0, False
+        if sig is not None:
+            try:
+                with open(RUNNER_TRY) as fh:
+                    j = json.load(fh)
+                apply_ = j.get("apply") if isinstance(j, dict) else None
+                sysl = isinstance(j, dict) and j.get("syslog") is True
+                seen = set()
+                for w in ((j.get("ways") if isinstance(j, dict) else None) or [])[:8]:
+                    ok = self._try_way(w)
+                    if ok and ok["name"] not in seen:
+                        seen.add(ok["name"])
+                        extra.append(ok)
+                    else:
+                        bad += 1
+            except Exception as ex:
+                log("runner: data/runner_try.json could not be read:", str(ex)[:120])
+        if sysl != self.try_sys:
+            self.try_sys = sysl
+            log("runner: data/runner_try.json: macOS's own log lines from or about the hidden Chrome are %s at its early endings" % ("now read" if sysl else "no longer read"))
+        had = [w["name"] for w in self.ways if w.get("exp")]
+        cur = self.cur if (self.proc is not None and not self.ended) else ""      # the way the hidden Chrome that is running now was started
+        self.ways = extra + self._builtin()
+        names = [w["name"] for w in self.ways]
+        self.wlife = {}
+        if cur and cur in names:
+            self.way = names.index(cur)
+        elif cur:
+            self.way, self.try_now = 0, True                        # it was started in a way that is no longer listed: closed and started again
+        else:
+            self.way = 0 if extra else (names.index(self.good) if self.good in names else 0)
+        if extra or had or bad:
+            log("runner: data/runner_try.json: %s%s" % (("%d more way%s of starting the hidden Chrome, tried first: %s" % (len(extra), "" if len(extra) == 1 else "s", ", ".join(w["name"] for w in extra))) if extra
+                                                       else "no more ways in it, the built-in ones are used", (" (%d entr%s not usable)" % (bad, "y" if bad == 1 else "ies")) if bad else ""))
+        if not first and apply_ is not None and apply_ != self.try_apply:
+            self.way, self.try_now = 0, True                        # "apply" changed: the running hidden Chrome is closed and the first way of the file is started now
+        self.try_apply = apply_
+        return True
+
+    def _ps(self):
+        """Every process as (pid, parent, process group, command), and the process id ps itself ran under. Empty when ps cannot be asked."""
+        try:
+            p = subprocess.Popen(["ps", "-axww", "-o", "pid=", "-o", "ppid=", "-o", "pgid=", "-o", "command="], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            try:
+                out = p.communicate(timeout=8)[0].decode("utf-8", "replace")
+            except Exception:
+                p.kill()
+                p.communicate()
+                return [], 0
+        except Exception:
+            return [], 0
+        rows = []
+        for ln in out.splitlines():
+            m = re.match(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$", ln)
+            if m:
+                rows.append((int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4)))
+        return rows, p.pid
+
+    def _mask(self, s):
+        """No secret address and no home folder name in what is kept."""
+        s = s.replace(self.d["secret"], "…") if self.d.get("secret") else s
+        return re.sub(r"/Users/[^/ ]+", "~", s)
+
+    def _short(self, cmd, full=False):
+        """A process's command line cut down to what tells them apart."""
+        m = re.search(r"--type=([a-z-]+)", cmd)
+        if m and not full:
+            sub = re.search(r"--utility-sub-type=([A-Za-z_.]+)", cmd)
+            return "Chrome helper: " + m.group(1) + ((" " + sub.group(1).split(".")[-1]) if sub else "")
+        head = cmd.split(" --")[0].split(" -")[0] if not full else cmd.split(" ")[0]
+        name = head.rsplit("/", 1)[-1][:40]
+        if full:                                                    # a system tool: its name, its options, numbers, and words that name Google or Chrome. Free text (a script, a path of yours) is left out.
+            out, gap, left = [name], False, []
+            for i, tok in enumerate(cmd.split(" ")[1:40]):
+                if (re.match(r"^-{1,2}[A-Za-z][A-Za-z0-9-]{0,30}$", tok) or re.match(r"^\d{1,9}$", tok) or (i == 0 and re.match(r"^[a-z][a-z-]{1,14}$", tok))
+                        or (re.search(r"google|chrome|keystone|amadry", tok, re.I) and re.match(r"^[A-Za-z0-9_.:/@=~-]{1,160}$", self._mask(tok)))):
+                    out.append(self._mask(tok))
+                    gap = False
+                else:
+                    left.append(tok)
+                    if not gap:
+                        out.append("…")
+                        gap = True
+            if re.search(r"google|chrome", " ".join(left), re.I):
+                out.append("(the part left out names Google or Chrome)")
+            return " ".join(out)[:260]
+        return (name + " " + " ".join(re.findall(r"--[a-z][a-z-]+(?:=[a-z][a-z-]{0,30})?", cmd)[:8]))[:160]
+
+    def _goog(self, cmd):
+        """The command line of one of Google's own programs (its updater, its installer): as it is, without the home folder's name and the long log pattern."""
+        return re.sub(r"--vmodule=\S+", "--vmodule=…", self._mask(cmd))[:260]
+
+    @staticmethod
+    def _family(rows, pid):
+        """The process ids that belong to the hidden Chrome with this process id: its children, their children, and (when it leads a group) whatever shares its process group."""
+        kids, fam = {}, set()
+        for p, pp, pg, cmd in rows:
+            kids.setdefault(pp, []).append(p)
+        todo = [pid]
+        while todo:
+            x = todo.pop()
+            for k in kids.get(x, []):
+                if k not in fam:
+                    fam.add(k)
+                    todo.append(k)
+        for p, pp, pg, cmd in rows:
+            if pg == pid and p != pid:
+                fam.add(p)
+        return fam
+
+    def _lsapp(self, pid):
+        """How macOS has the hidden Chrome registered as an application (its own entry of `lsappinfo list` only), and how many Chrome applications are registered."""
+        try:
+            out = subprocess.run(["lsappinfo", "list"], capture_output=True, text=True, timeout=6).stdout
+        except Exception as ex:
+            return {"err": type(ex).__name__}
+        mine, chromes = None, 0
+        for b in re.split(r"\n(?=\s*\d+\)\s)", out):
+            if re.search(r'bundleID="?com\.google\.Chrome"?', b, re.I):
+                chromes += 1
+            if re.search(r"\bpid\s*=\s*%d\b" % pid, b):
+                mine = b
+        return {"chrome_apps": chromes, "me": [self._mask(l.strip())[:220] for l in mine.splitlines() if l.strip()][:14] if mine else None}
+
+    def _syslog(self, pid, t0):
+        """.107, only when data/runner_try.json says "syslog": true (off otherwise): what macOS's own log holds from this hidden Chrome or naming its process number, from its start
+        to now. At most 150 lines; home folder names and the bots' secret address are cut out."""
+        try:
+            fmt = lambda t: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t))
+            n = str(int(pid))
+            pred = "processID == " + n + "".join(' OR eventMessage CONTAINS "%s"' % x for x in (":" + n + "]", "[" + n + "]", "(" + n + ")", "pid=" + n, "pid " + n, "PID " + n, "pid: " + n))
+            p = subprocess.run(["log", "show", "--start", fmt(t0 - 2), "--end", fmt(time.time() + 1), "--style", "compact", "--info", "--predicate", pred],
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+            lines = [self._mask(l)[:320] for l in p.stdout.decode("utf-8", "replace").splitlines() if l.strip()]
+            if len(lines) > 150:
+                lines = lines[:40] + ["… (%d lines left out)" % (len(lines) - 150)] + lines[-110:]
+            return {"code": p.returncode, "lines": lines, "err": self._mask(p.stderr.decode("utf-8", "replace").strip())[:200]}
+        except Exception as ex:
+            return {"err": type(ex).__name__ + ": " + str(ex)[:120], "lines": []}
+
+    def _watch(self, pid, t0, ring):
+        """.107: while Chrome's detailed log is on. Which processes belong to this Chrome, which of Google's updater and installer programs run, which system tools are started
+        meanwhile (when each was first and last seen, in seconds after the start), and how many processes the Mac started from one look to the next."""
+        try:
+            first, last_pid, app = None, 0, False
+            while not ring.get("done") and time.time() - t0 < 90:
+                rows, mypid = self._ps()
+                now = round(time.time() - t0, 1)
+                if rows:
+                    if last_pid and mypid and len(ring["pids"]) < 240:
+                        d = mypid - last_pid
+                        ring["pids"].append([now, max(0, (d if d > 0 else d + 99900) - 1)])       # the Mac hands out process ids in turn: so many were started since the last look (ps itself not counted)
+                    last_pid = mypid
+                    fam = self._family(rows, pid)
+                    for p, pp, pg, cmd in rows:
+                        if p == pid or p == mypid:
+                            continue
+                        e = ring["procs"].get(p)
+                        if e is not None:
+                            e["to"] = now
+                            continue
+                        base = cmd.split(" ")[0].rsplit("/", 1)[-1]
+                        new = first is not None and p not in first
+                        kind = ""
+                        if p in fam:
+                            kind = "own"
+                        elif RUNNER_GOOG.search(cmd) and RUNNER_PROFILE not in cmd:
+                            kind = "google"
+                        elif new and (RUNNER_TOOLS.match(base) or (RUNNER_SHELLS.match(base) and re.search(r"Google|Chrome|chrome|keystone|\.install", cmd) and RUNNER_PROFILE not in cmd and "-c import os,sys" not in cmd)):
+                            kind = "tool"
+                        if kind and len(ring["procs"]) < 120:
+                            ring["procs"][p] = {"pid": p, "ppid": pp, "pgid": pg, "kind": kind, "new": bool(new), "cmd": self._goog(cmd) if kind == "google" else self._short(cmd, full=(kind == "tool")), "from": now, "to": now}
+                    if first is None:
+                        first = set(r[0] for r in rows)
+                if not app and now >= 8:
+                    app = True
+                    ring["app"] = self._lsapp(pid)
+                time.sleep(0.5 if 12 <= now <= 45 else 1.0)
+        except Exception as ex:
+            ring["watch_err"] = str(ex)[:120]
+
+    def _around(self, pid):
+        """.107: at an early ending: is another Chrome (your own browser) open, and which of Google's updater programs are running? Names and switches only."""
+        other, upd = 0, []
+        try:
+            for p, pp, pg, cmd in self._ps()[0]:
+                head = cmd.split(" --")[0]
+                if "GoogleUpdater" in head:
+                    upd.append({"pid": p, "ppid": pp, "pgid": pg, "cmd": self._goog(cmd)})
+                elif "--type=" not in cmd and RUNNER_PROFILE not in cmd and re.search(r"/(Google Chrome|Chromium|google-chrome|chrome)$", head):
+                    other += 1
+        except Exception:
+            pass
+        return {"other_chrome": other, "updater": upd[:12]}
+
+    def _tail(self):
+        r = self.ring
+        if not r:
+            return []
+        out = list(r["head"])
+        if len(r["tail"]) >= r["tail"].maxlen:
+            out.append("…")
+        return out + list(r["tail"]) + [("page: " + x) for x in list(r["con"])]
+
+    def _keep(self):
+        try:
+            tmp = RUNNER_EXITS + ".tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as fh:
+                json.dump(self.exits, fh, separators=(",", ":"))
+            os.replace(tmp, RUNNER_EXITS)
+        except Exception as ex:
+            log("runner: could not keep the note of how the hidden Chrome ended:", ex)
+
+    def _good(self, name):
+        self.good = name
+        try:
+            tmp = RUNNER_LAUNCH + ".tmp"
+            with open(tmp, "w") as fh:
+                json.dump({"good": name, "at": int(time.time() * 1000), "chrome": self.ver}, fh)
+            os.replace(tmp, RUNNER_LAUNCH)
+        except Exception:
+            pass
+
+    def ended_note(self, why):
+        """.106: the hidden Chrome is gone: it ended by itself ("exit") or it stopped reporting and is being closed ("mute"). Notes how it ended and decides when and how it is started next."""
+        if self.ended:
+            return
+        self.ended = True
+        now = time.time()
+        p = self.proc
+        life = max(0.0, now - self.started) if self.started else 0.0
+        code = p.poll() if p is not None else None
+        sig = ""
+        if code is not None and code < 0:
+            try:
+                sig = signal.Signals(-code).name
+            except Exception:
+                sig = "signal %d" % -code
+        reported = self.beat > self.started
+        w = self.ways[self.way % len(self.ways)]
+        name = w["name"]
+        early = life < RUNNER_YOUNG
+        ps = ""
+        if why == "exit" and p is not None:                         # is a process with its number still there? (it should not be: the system has just reported its end)
+            try:
+                o = subprocess.run(["ps", "-ww", "-o", "stat=", "-o", "command=", "-p", str(p.pid)], capture_output=True, text=True, timeout=5).stdout.strip()
+                if o and not o.startswith("Z") and RUNNER_PROFILE in o:
+                    ps = o.split()[0][:8]
+            except Exception:
+                pass
+        around = self._around(p.pid) if (early and p is not None) else None
+        time.sleep(0.3)                                             # its last lines are still on their way
+        r = self.ring or {}
+        r["done"] = True
+        rec = {"at": int(now * 1000), "pid": p.pid if p is not None else 0, "way": name, "life": round(life, 1), "why": why, "code": code, "sig": sig, "reported": bool(reported),
+               "chrome": self.ver, "early": bool(early), "still": ps, "tail": self._tail()}
+        if w.get("exp"):
+            rec["exp"] = {"add": w["extra"], "drop": w["drop"], "session": w["session"], "env": sorted(w["env"])}
+        elif w["session"] != "new":
+            rec["session"] = w["session"]
+        if r.get("verbose"):                                        # .107: what the detailed log and the look at the processes gave
+            rec["verbose"] = True
+            rec["lines"] = r.get("n", 0)
+            rec["noise"] = r.get("noise", 0)
+            rec["hosts"] = list(r.get("hosts") or [])
+            rec["key"] = list(r.get("key0") or []) + (["…"] if len(r.get("key") or ()) >= 80 else []) + list(r.get("key") or [])
+            rec["procs"] = sorted((r.get("procs") or {}).values(), key=lambda e: (e["from"], e["pid"]))
+            rec["pids"] = list(r.get("pids") or [])
+            if r.get("app") is not None:
+                rec["app"] = r["app"]
+            if r.get("watch_err"):
+                rec["watch_err"] = r["watch_err"]
+        if around:
+            rec["around"] = around
+        if early and self.try_sys and p is not None and why == "exit":
+            rec["syslog"] = self._syslog(p.pid, self.started)
+        how = ("it stopped reporting" if why == "mute" else ("signal " + sig) if sig else ("exit code %s" % code)) + ((", yet a process with its number is still running (%s)" % ps) if ps else "")
+        if early:
+            self.early += 1
+            if not self.exits["early"]:
+                self.exits["since"] = rec["at"]
+            self.exits["early"] += 1
+            self.wlife[self.way] = (1 if reported else 0, life)
+            if self.good == name:
+                self._good("")
+            if reported and why != "mute":
+                self.mute_n = 0
+                wait = RUNNER_AGAIN
+            else:
+                self.mute_n += 1
+                wait = RUNNER_BACK[min(self.mute_n, len(RUNNER_BACK)) - 1]
+            n = len(self.ways)                                        # the next way: one not tried yet in this run of early endings, else the one that ran longest (the others again every 20th time)
+            fresh = [(self.way + k) % n for k in range(1, n) if (self.way + k) % n not in self.wlife]
+            if fresh:
+                self.way = fresh[0]
+            elif self.early % 20 == 0:
+                self.wlife = {}
+                self.way = (self.way + 1) % n
+            else:
+                self.way = max(self.wlife, key=lambda i: self.wlife[i])
+            self.next_try = now + wait
+            if self.early < 2:
+                self.err = "The hidden Chrome for the Mac bots closed by itself after %d s (%s). The Mac starts it again in %d s." % (life, how, wait)
+            else:
+                self.err = ("The hidden Chrome for the Mac bots keeps closing by itself: %d times in a row now, the last one after %d s (%s). The Mac starts it again by itself, next in %d s, "
+                            "and tries other ways of starting it. The bots keep their trades and go on each time." % (self.early, life, how, wait))
+            if self.early <= 6 or self.early % 20 == 0:
+                log("runner: the hidden Chrome (pid %d, way %s, Chrome %s) ended after %d s: %s%s. Early ending number %d in a row; next start in %d s, way %s"
+                    % (rec["pid"], name, self.ver or "?", life, how, "" if reported else ", before it ever reported", self.early, wait, self.ways[self.way]["name"]))
+        else:
+            self.early, self.mute_n, self.wlife, self.next_try, self.vleft = 0, 0, {}, 0.0, 10
+            self.exits["early"] = 0
+            log("runner: the hidden Chrome (pid %d, way %s) ended after %s: %s. It is started again" % (rec["pid"], name, ("%.1f h" % (life / 3600)) if life >= 3600 else ("%d min" % (life / 60)), how))
+        self.exits["list"].append(rec)
+        del self.exits["list"][:-40]
+        for old in self.exits["list"][:-8]:                         # the long notes are kept for the last eight endings only
+            for k in ("tail", "key", "procs", "pids", "hosts"):
+                if k in old and len(old[k]) > 6:
+                    old[k] = old[k][-6:]
+            if isinstance(old.get("syslog"), dict) and len(old["syslog"].get("lines") or []) > 6:
+                old["syslog"]["lines"] = old["syslog"]["lines"][-6:]
+        self._keep()
+        if why == "exit":
+            self._unpipe()
+
     def stop(self):
+        self.ended = True
+        if self.ring:
+            self.ring["done"] = True
+        self._unpipe()                                              # a Chrome started with the channel begins to close down by itself here
         with self.lk:
             p, self.proc = self.proc, None
         if p is not None and p.poll() is None:
@@ -15582,20 +16232,71 @@ class Runner:
             self.err = "The Mac has no copy of the chart page for its bots yet. It is saved when an update is installed: update the server and restart it."
             return False
         self.stop()
+        self._strays()
         try:
             os.makedirs(RUNNER_PROFILE, exist_ok=True)
             os.chmod(RUNNER_PROFILE, 0o700)
             url = "http://127.0.0.1:%d/runner/%s/host" % (PORT, self.d["secret"])
-            args = [exe, "--headless=new", "--user-data-dir=" + RUNNER_PROFILE, "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--mute-audio", "--hide-scrollbars",
+            self._try_sync()
+            self.try_now = False
+            w = self.ways[self.way % len(self.ways)]
+            name, extra = w["name"], list(w["extra"])
+            self.cur = name
+            self.ver = self.chrome_ver(exe)
+            base = ["--headless=new", "--user-data-dir=" + RUNNER_PROFILE, "--no-first-run", "--no-default-browser-check", "--mute-audio", "--hide-scrollbars",
                     "--window-size=1280,860", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
                     "--disable-features=CalculateNativeWinOcclusion,Translate,MediaRouter,OptimizationHints", "--disable-extensions", "--disable-sync", "--disable-default-apps",
-                    "--disable-component-update", "--password-store=basic", "--use-mock-keychain", "--no-pings"]
+                    "--disable-component-update", "--password-store=basic", "--use-mock-keychain", "--no-pings", "--enable-logging=stderr", "--log-level=0"]
+            if w["drop"]:
+                base = [a for a in base if a.split("=", 1)[0] not in w["drop"]]
+            args = [exe] + base + extra
             args += [a for a in (os.environ.get("RUNNER_CHROME_ARGS") or "").split(" ") if a]
-            self.proc = subprocess.Popen(args + [url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            # .107: it has ended early before (in this run of the server or the one before): Chrome writes its detailed log, so the reason is on record. Ten starts, then every 20th.
+            series = self.early >= 1 or int(self.exits.get("early") or 0) >= 1
+            verbose = bool(w["v"]) if w["v"] is not None else (series and (self.vleft > 0 or (self.early > 0 and self.early % 20 == 0)))
+            if verbose:
+                if w["v"] is None and self.vleft > 0:
+                    self.vleft -= 1
+                args += ["--v=%d" % (2 if w["v"] == 2 else 1), "--vmodule=" + RUNNER_VMOD]
+            ring = {"head": [], "tail": collections.deque(maxlen=110 if verbose else 80), "con": collections.deque(maxlen=12), "key0": [], "key": collections.deque(maxlen=80),
+                    "procs": {}, "pids": [], "hosts": [], "noise": 0, "app": None, "done": False, "verbose": verbose, "n": 0}
+            cmd, kw, mine = args + [url], {}, None
+            if w["env"]:
+                kw["env"] = dict(os.environ, **w["env"])
+            if "--remote-debugging-pipe" in args:
+                r_in, w_in = os.pipe()                              # this server -> Chrome (never written to; held open)
+                r_out, w_out = os.pipe()                            # Chrome -> this server (read and dropped)
+                mine = (r_in, w_in, r_out, w_out)
+                cmd = [sys.executable, "-c", RUNNER_TRAMP, str(r_in), str(w_out)] + cmd
+                kw["pass_fds"] = (r_in, w_out)
+            if w["session"] == "group":
+                cmd = [sys.executable, "-c", RUNNER_TRAMP_G] + cmd
+            try:
+                self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=(w["session"] == "new"), **kw)
+            except Exception:
+                for fd in mine or ():
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                raise
+            if mine:
+                os.close(mine[0])                                   # Chrome has its own copies of its two ends
+                os.close(mine[3])
+                self.ctl_w = mine[1]
+                threading.Thread(target=self._sink, args=(mine[2],), daemon=True).start()
+            self.ring = ring
+            threading.Thread(target=self._drain, args=(self.proc, ring), daemon=True).start()
+            if verbose:
+                threading.Thread(target=self._watch, args=(self.proc.pid, time.time(), ring), daemon=True).start()
             with open(RUNNER_PID, "w") as fh:
                 fh.write(str(self.proc.pid))
-            self.started, self.beat, self.err = time.time(), 0.0, ""
-            log("runner: started the hidden Chrome for the Mac bots (pid %d)" % self.proc.pid)
+            self.started, self.beat, self.ended = time.time(), 0.0, False
+            if not self.early:
+                self.err = ""
+            RUNNER_STAT["starts"] += 1
+            if self.early <= 6 or self.early % 20 == 0:
+                log("runner: started the hidden Chrome for the Mac bots (pid %d, way %s%s%s)" % (self.proc.pid, name, (", Chrome " + self.ver) if self.ver else "", ", with its detailed log" if verbose else ""))
             return True
         except Exception as ex:
             self.err = "The hidden Chrome did not start: %s" % str(ex)[:140]
@@ -15608,30 +16309,48 @@ class Runner:
             os.remove(RUNNER_PID)
         except Exception:
             pass
+        try:
+            self._strays()                                          # .106: … and any other one still on the bots' profile
+        except Exception:
+            pass
         while True:
-            time.sleep(3)
+            time.sleep(float(os.environ.get("RUNNER_TICK_S", "3")))
             try:
                 now, want, up = time.time(), self.want(), self.alive()
                 if not want:
                     if up or self.proc is not None:
                         self.stop()
                         log("runner: no Mac bot is running any more, the hidden Chrome is closed")
-                    self.fails, self.next_try = 0, 0.0
+                    self.fails, self.next_try, self.early, self.mute_n, self.wlife = 0, 0.0, 0, 0, {}
                     continue
-                if up and now - self.started > 75 and now - max(self.beat, self.started) > 120:
-                    log("runner: the hidden Chrome has not reported for 2 minutes, starting it again")
+                if self._try_sync() and self.try_now:               # .107: data/runner_try.json asks for its first way now
+                    self.try_now = False
+                    if up or self.proc is not None:
+                        log("runner: data/runner_try.json: the hidden Chrome is closed and started again with way %s" % self.ways[self.way]["name"])
+                        self.stop()
+                        up = False
+                    self.next_try = 0.0
+                if up and now - self.started > min(75.0, RUNNER_MUTE) and now - max(self.beat, self.started) > RUNNER_MUTE:
+                    if self.early <= 6 or self.early % 20 == 0:
+                        log("runner: the hidden Chrome has not reported for 2 minutes, starting it again")
+                    self.ended_note("mute")
                     self.stop()
                     up = False
                 if up:
-                    if self.beat > self.started:
-                        self.fails = 0
+                    if now - self.started >= RUNNER_YOUNG and self.beat > self.started and (self.early or self.good != self.ways[self.way]["name"]):
+                        # .106: it stayed up: this way of starting it is the one to use
+                        log("runner: the hidden Chrome has now run for %d minutes (way %s)%s: this way of starting it is kept" % (RUNNER_YOUNG / 60, self.ways[self.way]["name"], (" after %d early endings" % self.early) if self.early else ""))
+                        self.early, self.mute_n, self.wlife, self.err, self.vleft = 0, 0, {}, "", 10
+                        self.exits["early"] = 0
+                        self._keep()
+                        self._good(self.ways[self.way]["name"])
                     continue
+                if self.proc is not None and not self.ended:
+                    self.ended_note("exit")                         # .106: it went away by itself: noted once, and the next start is planned from how it ended
                 if now < self.next_try:
                     continue
-                if self.proc is not None and self.started and now - self.started < 20:
-                    self.fails += 1                                 # it went away right after it was started
-                ok = self.start()
-                self.next_try = now + (min(300, 10 * 2 ** min(self.fails, 5)) if ok else 30)
+                if not self.start():
+                    self.next_try = now + 30
             except Exception as ex:
                 log("runner loop:", ex)
 
@@ -15643,8 +16362,10 @@ class Runner:
         up = self.alive()
         exe = self.exe or self.chrome()
         return {"ok": True, "max": RUNNER_MAX, "bots": bots, "st": self.st, "acct": self.acct, "want": self.want(), "running": up, "age": int((now - beat) * 1000) if beat else None,
-                "chrome": os.path.basename(exe) if exe else "", "page": os.path.exists(RUNNER_PAGE), "err": self.err if (self.want() and not (up and beat > self.started)) else "",
-                "since": int(self.started * 1000) if up else 0, "info": self.info, "now": int(now * 1000)}
+                "chrome": os.path.basename(exe) if exe else "", "page": os.path.exists(RUNNER_PAGE), "err": self.err if (self.want() and (self.early >= 2 or not (up and beat > self.started))) else "",
+                "since": int(self.started * 1000) if up else 0, "info": self.info, "now": int(now * 1000),
+                "launch": {"way": self.ways[self.way % len(self.ways)]["name"], "good": self.good, "early": self.early, "next": max(0, int((self.next_try - now) * 1000)), "ver": self.ver,
+                           "ways": [w["name"] for w in self.ways], "log": bool(up and self.ring and self.ring.get("verbose"))}}
 
     def post(self, o):
         act = str(o.get("act") or "")
@@ -21811,6 +22532,7 @@ def start_background():
         run(dhan_renew_loop)          # keeps the Dhan token alive: renews it a few hours before it runs out
     if not os.environ.get("NO_RUNNER"):
         run(runner.loop)              # bots on the Mac: starts and watches the hidden Chrome while a Mac bot is on
+    run(bn_report_loop)               # .106
     if not os.environ.get("NO_DRIVERS"):
         run(drivers.loop)             # the four market drivers (repricing, positioning, flows, liquidity) for the Drivers strip
 
