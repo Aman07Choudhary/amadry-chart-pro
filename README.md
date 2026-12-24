@@ -92,6 +92,12 @@ from the program's own record of weeks once it is a year long. With a free EIA k
 the world balance and the year-ago column from the EIA's data service; without one, commercial crude is still compared
 with its five-year range. When the EIA refuses a request the page says whether it refused the key or the request.
 
+**Second charts on Binance.** 5s, 10s, 15s, 30s and second sizes of your own are built from Binance's 1-second candles of
+the last 24 hours (20,000 candles at most), for crypto and for Binance's gold, oil and share contracts alike. The page
+keeps count of Binance's request allowance for your internet address; while the address is busy a second chart's history
+comes a page at a time instead of stopping. The live order book keeps its place on quiet markets too, and a book stream
+that has gone silent is checked and opened again, in the page and in the server.
+
 **Two sets of drawing tools, one chart.** Vela has its own drawing tools. Drawings made with the original engine's tools
 are kept per symbol and shown on the Vela chart too: click one there to select it, drag it, and remove, hide or lock it
 from the bar that appears. Settings › Chart › Drawings lists what is kept for the symbol.
@@ -173,6 +179,7 @@ Everything is listed inside the page under **Menu › Data hub**, and **Menu ›
 | The browser did not open | Open <http://localhost:8080> yourself. |
 | The page opens but the chart stays empty | The computer cannot reach the exchange. Check your internet connection, VPN or firewall. |
 | A page says it needs a key or connection | That source needs your own account; follow the button on that page. |
+| Bots on the Mac keep stopping, and their line says the hidden Chrome keeps closing | The server starts a hidden Chrome for those bots and starts it again whenever it ends. `data/runner_exits.json` keeps how each one ended: how long it ran, its exit code or signal and its last lines. After an early ending the next starts run with Chrome's detailed log, which names a signal that ended it, and the file also lists that Chrome's own processes and Google's updater programs with the times they were seen. Nothing in that file leaves your computer. |
 
 ---
 
@@ -220,6 +227,13 @@ vendor/                Vela (a modified build) with its licence and notice
 On the first run the program makes `index.html` from `src/page.html`. `index.html`, `data/` and `server.log` are made
 on your machine and are listed in `.gitignore`. The page is one large file on purpose: it can be served, cached and
 updated as a single unit.
+
+The hidden Chrome for the bots on the Mac is started in one of six ways, tried in turn; the one that stays up for five
+minutes is remembered in `data/runner_launch.json`. To try another way without changing the program, write
+`data/runner_try.json`, for example `{"apply": 1, "ways": [{"name": "x1", "add": ["--disable-gpu"], "session": "same", "v": 1}]}`.
+Each entry is checked before it is used: no debugging port, no switch that weakens Chrome's sandbox or web security, and
+the Chrome stays hidden and on the bots' own profile. `"syslog": true` in that file also asks macOS for its own log
+lines about that Chrome; it is off unless you write it.
 
 ## Licence
 

@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.110", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.112", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* .105: a browser extension (seen in Safari) can put its own wrapper around the page's append (and kin), and that wrapper takes every added item for an element.
      Added text (Vela's market search adds the words "Navigate", "Open chart"...) then stopped it with "undefined is not an object (evaluating
@@ -5803,9 +5803,10 @@ async function secDeep(gen){
   if((SEC.deep.length ? SEC.deep[0].t : Math.floor(S.tr[0].t/1000)*1000) <= secFloor()){ secFull(); return false; }      // .90: the 24 hours are there
   if(S.bars.length >= SEC.cap - 400){ S.noOlder = true; secSay("Second candles: this chart holds " + SEC.cap.toLocaleString() + " candles, and that many are loaded. For older prices use a 1 minute chart."); return false; }
   let used = 0, k = 1; try{ const G = window.__bng || (window.top && window.top.__bng); if(G){ const f = G.state().f; used = f.used; k = f.strikes >= 3 ? .3 : f.strikes === 2 ? .4 : f.strikes === 1 ? .6 : 1; } }catch(e){}      // after Binance has refused this address, everything keeps further below its limit
-  const N = window.__secN || (used < 700*k ? 5 : used < 1100*k ? 3 : used < 1450*k ? 1 : 0);
+  let N = window.__secN || (used < 700*k ? 5 : used < 1100*k ? 3 : used < 1450*k ? 1 : 0);
   secWant();
   if(!N){ try{ VEL.errAt = Date.now(); }catch(e){} secSay("Second candles: waiting for room in Binance's request limit, then older trades continue."); return false; }
+  N = secTrRoom(N); if(!N){ try{ VEL.errAt = Date.now(); }catch(e){} secSay("Second candles: this market's history comes from older trades, 12 pages a minute at most (each costs 20 of Binance's 2,400 a minute). More in a moment."); return false; }      /* .111 */
   SEC.busy = true; let pages = [];
   try{ const jobs = []; for(let k = 1; k <= N; k++){ const from = top - 1000*k; if(from + 1000 <= 0) break; jobs.push(bnGet("/fapi/v1/aggTrades?symbol=" + bnSym() + "&limit=1000&fromId=" + Math.max(0, from)).then(l => Array.isArray(l) ? l : null, () => null)); }
     pages = await Promise.race([Promise.all(jobs), new Promise(r => setTimeout(() => r([]), 20000))]); }catch(e){ pages = []; }
@@ -5836,10 +5837,22 @@ const secFull = () => { S.noOlder = true; secSay("Second candles: " + secSpanTxt
 function secAge(fl){                              // a long session: what is older than the span leaves the stores too
   let i = 0; const N = SEC.nat; while(i < N.length && N[i].t < fl) i++; if(i) SEC.nat = N.slice(i);
   const D = SEC.deep; i = 0; while(i < D.length && D[i].t < fl) i++; if(i) SEC.deep = D.slice(i); }
-function secNatState(){ if(SEC.natSt) return SEC.natSt; let o = null; try{ o = store.get("secnat", null); }catch(e){} SEC.natSt = o && typeof o === "object" ? o : {}; if(!SEC.natSt.m) SEC.natSt.m = {}; if(!SEC.natSt.v) SEC.natSt.v = {}; return SEC.natSt; }      // via: the address that works · no: not asked at all until then · m: market → not asked until then · v: market → its own address
+function secNatState(){ if(SEC.natSt) return SEC.natSt; let o = null; try{ o = store.get("secnat", null); }catch(e){} SEC.natSt = o && typeof o === "object" ? o : {}; if(!SEC.natSt.m) SEC.natSt.m = {}; if(!SEC.natSt.v) SEC.natSt.v = {};
+  if(SEC.natSt.ver !== 2){ SEC.natSt.m = {}; delete SEC.natSt.no; SEC.natSt.ver = 2; }      /* .111: "Binance has no 1-second candles for this market" was remembered for gold, oil and share contracts because the page asked under the wrong contract type: forgotten once */
+  if(!SEC.natSt.ct || typeof SEC.natSt.ct !== "object") SEC.natSt.ct = {}; return SEC.natSt; }      // via: the address that works · no: not asked at all until then · m: market → not asked until then · v: market → its own address
 function secNatSave(){ try{ const st = SEC.natSt, now = Date.now(); for(const k in st.m) if(!(st.m[k] > now)) delete st.m[k]; store.set("secnat", st); }catch(e){} }
 function secNatOk(){ if(window.__noSecNat || !isBn() || isMt()) return false; const st = secNatState(), now = Date.now(); return !(st.no > now) && !(st.m[bnSym()] > now); }
-const secNatUrl = (via, end) => via === "plain" ? "/fapi/v1/klines?symbol=" + bnSym() + "&interval=1s&limit=1000&endTime=" + end : "/fapi/v1/continuousKlines?pair=" + bnSym() + "&contractType=PERPETUAL&interval=1s&limit=1000&endTime=" + end;
+/* .111: Binance files its contracts under two types: PERPETUAL (crypto) and TRADIFI_PERPETUAL (gold XAUUSDT, silver, oil CLUSDT, shares, funds). Its 1-second candles must be asked for
+   under the market's own type; under the other one it answers 400 "Invalid contract type." The page always sent PERPETUAL, so gold, oil and share contracts never got their 1-second
+   history and fell back to older trades (a few minutes, at 20 request-weight a page). The type is taken from Binance's contract list, the other one is tried when Binance refuses,
+   and what worked is remembered per market. */
+const SEC_CTS = ["PERPETUAL", "TRADIFI_PERPETUAL"];
+function secCt(sym){ const st = secNatState(); if(SEC_CTS.includes(st.ct[sym])) return st.ct[sym]; try{ const x = (BNP.list || []).find(x => x.s === sym); if(x) return SEC_CTS[x.tf ? 1 : 0]; }catch(e){} return SEC_CTS[0]; }
+const secNatUrl = (via, end, ct, lim) => via === "plain" ? "/fapi/v1/klines?symbol=" + bnSym() + "&interval=1s&limit=" + (lim || 1000) + "&endTime=" + end : "/fapi/v1/continuousKlines?pair=" + bnSym() + "&contractType=" + (ct || SEC_CTS[0]) + "&interval=1s&limit=" + (lim || 1000) + "&endTime=" + end;
+/* .111: when a market has no 1-second candles (or Binance refuses them) the history comes from older trades, 1,000 a request at a weight of 20. A fresh chart asked for page after page
+   as fast as the answers came (dozens within seconds, most of the address's allowance for that minute, which is what gets an address refused). At most 12 such pages a minute now. */
+SEC.trLed = [];
+function secTrRoom(n){ const t = Date.now(); SEC.trLed = SEC.trLed.filter(x => t - x < 60000); const room = Math.max(0, (window.__secTrMax || 12) - SEC.trLed.length), k = Math.min(n, room); for(let i = 0; i < k; i++) SEC.trLed.push(t); return k; }
 async function secNat(gen){                       // true: older candles came · false: none this time (asked again later, or the end) · null: Binance has no such candles for this market, the caller loads trades
   if(SEC.busy) return false; ensureTr(); if(!S.tr.length) return null;
   if(SEC.natKey !== secKey()){ SEC.nat = []; SEC.natKey = secKey(); }
@@ -5848,25 +5861,31 @@ async function secNat(gen){                       // true: older candles came ·
   const top = SEC.nat.length ? SEC.nat[0].t - 1000 : tb0;                          // the newest second still missing (Binance's candle of the first trade second replaces the page's, which may lack the trades before it)
   if(S.bars.length >= SEC.cap - 400){ S.noOlder = true; secSay("Second candles: this chart holds " + SEC.cap.toLocaleString() + " candles, and that many are loaded. For older prices use a 1 minute chart."); return false; }
   const floor = secFloor(); if(top < floor){ secFull(); return false; }
-  let used = 0, kk = 1; try{ const G = window.__bng || (window.top && window.top.__bng); if(G){ const f = G.state().f; used = f.used; kk = f.strikes >= 3 ? .3 : f.strikes === 2 ? .4 : f.strikes === 1 ? .6 : 1; } }catch(e){}
-  const sure = !!st.via && st.okAt > Date.now() - 864e5, via0 = st.v[sym] || st.via || "cont";
-  let N = window.__secN || (used < 1100*kk ? 5 : used < 1400*kk ? 3 : used < 1600*kk ? 1 : 0); if(N && !sure) N = 1;      // not confirmed yet today: one request finds out
+  let used = 0, kk = 1, ban = 0; try{ const G = window.__bng || (window.top && window.top.__bng); if(G){ const f = G.state().f; used = f.used; ban = f.ban || 0; kk = f.strikes >= 3 ? .3 : f.strikes === 2 ? .4 : f.strikes === 1 ? .6 : 1; } }catch(e){}
+  const via0 = st.v[sym] || st.via || "cont", ct0 = secCt(sym), known = SEC.natOkKey === secKey();
+  /* .111: how many pages at once. It used to be NONE as soon as the address was busy (above 1,600 of Binance's 2,400 a minute, or above 640 after two refusals, counting what the Mac and
+     every other page sent): a second chart then showed the few minutes its own trades cover and "waiting for room" for as long as the address stayed busy, which on a Mac that
+     uses much of the allowance itself was always. One page (weight 5) is always asked for now; the request gate makes it wait its turn (at most 12 seconds). Only a wait that
+     Binance itself has ordered, or an address right at Binance's limit, holds it back. */
+  let N = window.__secN || (used < 1100*kk ? 5 : used < 1400*kk ? 3 : 1); if(N > 1 && !known) N = 1;      // the first request for a market finds out how Binance files it
   if(N > 1) N = Math.max(1, Math.min(N, Math.ceil((top - floor + 1000)/1e6)));                                       // .90: no page that lies wholly before the 24 hours
   secWant();
-  if(!N){ try{ VEL.errAt = Date.now(); }catch(e){} secSay("Second candles: waiting for room in Binance's request limit, then older candles continue."); return false; }
-  SEC.busy = true; let err = null, via = via0;
-  const ask = (v, n) => { const jobs = []; for(let k = 0; k < n; k++) jobs.push(bnGet(secNatUrl(v, top + 999 - k*1e6)).then(l => Array.isArray(l) ? l : null, e => { if(!k) err = e; return null; })); return Promise.race([Promise.all(jobs), new Promise(r => setTimeout(() => r([]), 20000))]).catch(() => []); };
+  if(ban > Date.now()){ try{ VEL.errAt = Date.now(); }catch(e){} secSay("Second candles: Binance asked this internet address to wait " + Math.max(1, Math.ceil((ban - Date.now())/1000)) + " s; older candles continue after that."); return false; }
+  if(used >= (window.__secHard || 2150) && !window.__secN){ try{ VEL.errAt = Date.now(); }catch(e){} secSay("Second candles: this internet address is at Binance's request limit for this minute; older candles continue in a moment."); return false; }
+  SEC.busy = true; let err = null, via = via0, ct = ct0;
+  const ask = (v, n, c, lim) => { const jobs = []; for(let k = 0; k < n; k++) jobs.push(bnGet(secNatUrl(v, top + 999 - k*1e6, c, lim)).then(l => Array.isArray(l) ? l : null, e => { if(!k) err = e; return null; })); return Promise.race([Promise.all(jobs), new Promise(r => setTimeout(() => r([]), 20000))]).catch(() => []); };
   const no = () => err && /^Binance 400/.test(String(err.message || ""));
-  let pages = await ask(via, N);
-  if(!pages[0] && no()){                          // "I do not know this": the other address once
-    const m1 = String(err.message), other = via === "cont" ? "plain" : "cont"; err = null; pages = await ask(other, 1);
-    if(!pages[0] && no()){ const m2 = String(err.message), until = Date.now() + 216e5;
-      if(/interval/i.test(m1) && /interval/i.test(m2)){ st.no = until; delete st.via; } else st.m[sym] = until;
-      st.why = (m1 + " / " + m2).slice(0, 200); secNatSave(); SEC.busy = false; SEC.natNoAt = Date.now();
+  let pages = await ask(via, N, ct);
+  if(!pages[0] && no()){                          // "I do not know this": Binance's other contract type, then its plain candle address, one request each
+    const said = [String(err.message)], other = SEC_CTS[1 - Math.max(0, SEC_CTS.indexOf(ct))], tries = via === "cont" ? [["cont", other], ["plain", ""]] : [["cont", ct], ["cont", other]];
+    for(const [v, c] of tries){ err = null; pages = await ask(v, 1, c); if(pages[0]){ via = v; if(v === "cont") ct = c; break; } if(!no()){ pages = []; break; } said.push(String(err.message)); }
+    if(!pages[0] && said.length === tries.length + 1){ const until = Date.now() + 216e5;      // every way was refused with "I do not know this"
+      if(said.every(m => /interval/i.test(m))){ st.no = until; delete st.via; } else st.m[sym] = until;
+      st.why = said.join(" / ").slice(0, 240); secNatSave(); SEC.busy = false; SEC.natNoAt = Date.now();
       try{ console.warn("[seconds] Binance has no 1-second candles here (" + st.why + "): older trades are loaded instead, asked again in 6 hours"); }catch(e){}
-      secSay("Second candles: Binance answered that it has no 1-second candles " + (st.no ? "(" : "for this market (") + m1.replace(/^Binance 400:?\s*/, "").slice(0, 60) + "). History is loaded from older trades, as before.");
+      secSay("Second candles: Binance answered that it has no 1-second candles " + (st.no ? "(" : "for this market (") + said[said.length - 1].replace(/^Binance 400:?\s*/, "").slice(0, 60) + "). History is loaded from older trades, a page at a time.");
       return null; }
-    if(pages[0]){ via = other; if(st.via && st.via !== other) st.v[sym] = other; else st.via = other; }
+    if(pages[0]){ if(via === "cont" && st.ct[sym] !== ct){ st.ct[sym] = ct; } if(via !== (st.v[sym] || st.via || "cont")){ if(st.via && st.via !== via) st.v[sym] = via; else st.via = via; } secNatSave(); }
   }
   SEC.busy = false; if(gen !== S.gen || !secOn()) return false;
   const got = []; for(const l of pages){ if(!l) break; got.push(l); }
@@ -5875,7 +5894,8 @@ async function secNat(gen){                       // true: older candles came ·
   for(const l of got){ if(l.length < 1000) short = true; for(const r of l){ const t = +r[0]; if(t <= top && t >= floor && t > 0) M.set(t, {t, o:+r[1], h:+r[2], l:+r[3], c:+r[4], v:+r[5] || 0, tb:+r[9] || 0}); } }
   const rows = [...M.values()].sort((x, y) => x.t - y.t);
   if(rows.length){ SEC.nat = rows.concat(SEC.nat); SEC.natN += got.length; }
-  if(!st.via) st.via = via; if(!sure || st.okAt < Date.now() - 36e5){ st.okAt = Date.now(); delete st.no; secNatSave(); }
+  SEC.natOkKey = secKey(); if(via === "cont" && st.ct[sym] !== ct) st.ct[sym] = ct;
+  if(!st.via) st.via = via; if(!(st.okAt > Date.now() - 36e5)){ st.okAt = Date.now(); delete st.no; secNatSave(); }
   if(short || !rows.length){ S.noOlder = true; try{ secSay("Second candles: Binance keeps no 1-second candles before " + new Date(SEC.nat.length ? SEC.nat[0].t : top).toISOString().slice(0, 16).replace("T", " ") + " UTC. For older prices use a 1 minute chart."); }catch(e){} }
   const n0 = S.bars.length; S.base = new Map(); merge(secBuild(0)); draw(); try{ velPush(); }catch(e){}
   if(!S.noOlder && SEC.nat.length && SEC.nat[0].t - 1000 < floor) secFull();                                         // .90: the 24 hours are there
@@ -5924,7 +5944,16 @@ async function secLoad(gen, first){
   draw();
   if(first){ SEC.bootGen = gen; SEC.boot = (async () => { const t0 = Date.now();      // a few older trade pages, so the chart opens with some history
       while(gen === S.gen && secOn() && S.bars.length < (secNatOk() ? 1500 : 240) && !S.noOlder && Date.now() - t0 < 6000){      /* .88: 1,500 candles when Binance's 1-second candles are used (they come 1,000 seconds a request) */
-        const n0 = S.bars.length; await secOlder(gen); if(S.bars.length <= n0) break; } })(); await SEC.boot; }
+        const n0 = S.bars.length; await secOlder(gen); if(S.bars.length <= n0) break; } })(); await SEC.boot; try{ secFill(gen); }catch(e){} }
+}
+function secFill(gen){                            /* .111: the first six seconds were all a second chart got by itself. When they brought little (the address was busy, or Binance slow) the chart
+     stayed that thin until someone scrolled back. It now goes on by itself, for up to two minutes, until it has the candles a fresh chart is meant to open with. */
+  if(SEC.fillGen === gen) return; SEC.fillGen = gen; const t0 = Date.now();
+  (async () => { let idle = 0;
+    while(gen === S.gen && secOn() && !S.noOlder && !rpHold() && Date.now() - t0 < 120000 && S.bars.length < (secNatOk() ? 1500 : 240)){
+      const n0 = S.bars.length; try{ await secOlder(gen); }catch(e){} if(gen !== S.gen || !secOn()) return;
+      if(S.bars.length > n0){ idle = 0; try{ secVelSync(true); }catch(e){} } else { if(++idle > 30) return; await new Promise(r => setTimeout(r, 2500)); } }
+    try{ secVelSync(true); }catch(e){} })();
 }
 async function secBootWait(ms){                   /* .88: the chart library can ask for a second chart's candles a moment before the page has begun loading them (it then got the last minute only): wait for this chart's first history */
   const t0 = Date.now(); while(secOn() && SEC.bootGen !== S.gen && Date.now() - t0 < 1500) await new Promise(r => setTimeout(r, 60));
@@ -5936,6 +5965,7 @@ async function secOlder(gen){                     // older trades, then the cand
     if(S.tr.length && secNatOk()){ const r = await secNat(gen); if(r !== null) return r; }      /* .88: Binance's own 1-second candles; null = it has none for this market, so the trades below */
     if(S.bnMinId !== null && S.bnMinId <= 0){ S.noOlder = true; return false; }
     if(S.tr.length >= (window.__trMax || TR_MAX)) return secDeep(gen);
+    if(S.tr.length && !secTrRoom(1)){ try{ VEL.errAt = Date.now(); }catch(e){} secSay("Second candles: this market's history comes from older trades, 12 pages a minute at most (each costs 20 of Binance's 2,400 a minute). More in a moment."); return false; }      /* .111: the first page of a fresh chart is always asked for */
     if(S.loadingOlder) secWant();                     // asked for by scrolling back (not the first pages of a fresh chart)      /* .86: the page keeps no more trades: older ones become second candles directly (it stopped here before) */
     SEC.busy = true;
     try{ const list = await Promise.race([bnGet("/fapi/v1/aggTrades?symbol=" + bnSym() + "&limit=1000" + (S.bnMinId !== null ? "&fromId=" + Math.max(0, S.bnMinId - 1000) : "")), new Promise((r, j) => setTimeout(() => j(new Error("Binance did not answer")), 15000))]);
@@ -5951,8 +5981,8 @@ async function secOlder(gen){                     // older trades, then the cand
 const secOn = () => !!(S.tf && S.tf.u === "s");
 function secTick(){ if(SEC.tk || !secOn()) return; SEC.tk = setTimeout(secLive, 250); }
 function secHist(){ if(SEC.hk) return; SEC.hk = setTimeout(() => { SEC.hk = 0; if(!secOn() || rpHold() || !S.bars.length || !secFeed()) return; S.base = new Map(); merge(secBuild(0)); draw(); secVelSync(); }, 300); }
-function secVelSync(){                            // older second candles came in after Vela's first load (the trade history arrives page by page): Vela loads them once more, early on
-  try{ if(!VEL.on || !VEL.w || !VEL.w.chart || VEL.w.chart.__cpLoading || !velSynced() || Date.now() - (SEC.velAt || 0) < 4000 || Date.now() - (SEC.at0 || 0) > 30000) return;
+function secVelSync(fill){                        // older second candles came in after Vela's first load (the trade history arrives page by page): Vela loads them once more, early on
+  try{ if(!VEL.on || !VEL.w || !VEL.w.chart || VEL.w.chart.__cpLoading || !velSynced() || Date.now() - (SEC.velAt || 0) < 4000 || Date.now() - (SEC.at0 || 0) > (fill ? 125000 : 30000)) return;
     const I = [...VEL.L.b].find(i => velActive(i)), n = I && I.a ? I.a.bars.length : 0; if(!n || (S.bars.length - n < 30 && n >= S.bars.length*0.6)) return;
     SEC.velAt = Date.now(); VEL.w.chart.setMarket({force:true}); }catch(e){}
 }      // older trades landed (history pages): the candles again
@@ -5983,7 +6013,7 @@ async function pollBook(){
   if(S.show.dhm && isDh()){ try{ ihSync(); }catch(e){} }
   const gen = S.gen;
   if(isBn() && ofFresh()){ const lb = ofBookObj(); if(lb){ S.book = lb; ofInfo(); if(S.show.dhm && !useRec()) recDepth(lb); if(showBook) renderBook(); return; } }
-  if(isBn()){ if(Date.now() - S.bnBookT < 2800) return; S.bnBookT = Date.now(); }
+  if(isBn()){ if(Date.now() - S.bnBookT < bnBookGap()) return; S.bnBookT = Date.now(); }
   try{ const r = isDh() ? dhBook() : isBn() ? await bnBook() : await rpc("public/get_order_book", {instrument_name:inst(), depth:1000}); if(gen !== S.gen) return; if(!r){ if(isDh()){ S.book = null; if(showBook) renderBook(); } return; } S.book = r; if(S.show.dhm && !useRec()) recDepth(r); if(showBook) renderBook(); }catch(e){ if(isBn() && gen === S.gen) S.trMsg = S.trMsg || e.message; }
 }
 function renderBook(){
@@ -8130,9 +8160,11 @@ async function loadTradesBn0(gen, first){          // aggregate trade ids are co
     await new Promise(res => setTimeout(res, 1400));  // stay well inside Binance's request-weight limit
   }
 }
+/* .111: the copy of the book fetched while the live one is not usable: every 2.8 s as before, but when Binance does not answer, after 5.6 s, 11 s … a minute (it was every 2.8 s for ever) */
+const bnBookGap = () => Math.min(60000, 2800*Math.pow(2, Math.min(S.bnBookFail || 0, 5)));
 async function bnBook(){
   if(isMt()) return null;
-  const sym = bnSym(), d = await bnGet("/fapi/v1/depth?symbol=" + sym + "&limit=1000");
+  let d; const sym = bnSym(); try{ d = await bnGet("/fapi/v1/depth?symbol=" + sym + "&limit=1000"); S.bnBookFail = 0; }catch(e){ S.bnBookFail = (S.bnBookFail || 0) + 1; throw e; }
   const bids = d.bids.map(x => [+x[0], +x[1]]), asks = d.asks.map(x => [+x[0], +x[1]]), r = {bids, asks, last_price:(bids[0][0] + asks[0][0])/2};
   if(Date.now() - S.bnInfoT > 10000){ S.bnInfoT = Date.now();
     try{ const [p, oi] = await Promise.all([bnGet("/fapi/v1/premiumIndex?symbol=" + sym), bnGet("/fapi/v1/openInterest?symbol=" + sym)]); S.bnInfo = {mark_price:+p.markPrice, index_price:+p.indexPrice, funding_8h:+p.lastFundingRate, open_interest:+oi.openInterest}; }catch(e){} }
@@ -8155,13 +8187,26 @@ const ofAge = ms => ms < 6e4 ? Math.max(1, Math.round(ms/1e3)) + "s" : ms < 36e5
 const ofTm = t => new Date(t).toLocaleTimeString(undefined, {hour12:H12});
 const ofThrT = () => OF.thrT === "auto" ? OF.autoT : +OF.thrT || OF.autoT;
 const ofThrL = () => OF.thrL === "auto" ? OF.autoL : +OF.thrL || OF.autoL;
-const ofFresh = () => OF.synced && !!OF.ws && Date.now() - OF.t < 20000;
+/* .111: "fresh" meant: an update in the last 20 s. A market can be quiet for longer than that, and then the page went and fetched Binance's whole 1,000-level book
+   (20 of the 2,400 request-weight) every 2.8 s for as long as the silence lasted. After 15 s of silence it now asks for five levels (weight 2) and compares them with the
+   book it holds: the same means nothing was missed, and the book stays in use for 60 s more; different twice in a row means the stream died without saying so, and it is
+   opened again (before, such a stream was never opened again). */
+const ofFresh = () => OF.synced && !!OF.ws && (Date.now() - OF.t < 20000 || Date.now() - (OF.okT || 0) < 60000);
+async function ofQuiet(gen){
+  OF.okBusy = true; OF.okTry = Date.now();
+  try{ const d = await bnGet("/fapi/v1/depth?symbol=" + OF.sym + "&limit=5"); if(gen !== OF.gen || !(OF.synced || (OF.first && OF.snapL !== null))) return;
+    const same = (arr, map) => Array.isArray(arr) && arr.length > 0 && arr.every(x => Math.abs((map.get(+x[0]) || 0) - +x[1]) < 1e-9);
+    if(d && same(d.bids, OF.bids) && same(d.asks, OF.asks)){ OF.okT = Date.now(); OF.okBad = 0; OF.okOpen = 0;
+      if(!OF.synced && OF.first){ OF.synced = true; OF.liveFrom = Date.now() + 2500; OF.diag = ""; } }      // no update at all since the snapshot, and the snapshot still stands: that is the book
+    else if(Date.now() - OF.t >= 15000 && (OF.okBad = (OF.okBad || 0) + 1) >= 2){ const n = (OF.okOpen || 0) + 1; OF.diag = "the book stream had gone silent: opening it again"; ofOpen(); OF.okOpen = n; OF.okBad = 0; }      // ofOpen() clears the counters: the number of re-openings in a row is kept, so the next look comes later each time
+  }catch(e){} finally{ OF.okBusy = false; }
+}
 const ofOn = () => (isBn() && !isMt()) || OF.aux;
 const ofLive = () => ofOn() && !RP.on && OF.walls.mid > 0 && Date.now() - OF.walls.t < 8000;
 
 /* ── connection: Binance diff depth stream + REST snapshot, kept in sync the way Binance documents it ── */
 function ofClose(){
-  OF.gen++; const w = OF.ws; OF.ws = null; if(w){ try{ w.close(); }catch(e){} } { const t = OF.tws; OF.tws = null; if(t){ try{ t.close(); }catch(e){} } } OF.gap = 0; OF.gapT = 0; OF.ref = null; OF.bnRecent = []; OF.snapFail = 0;
+  OF.gen++; const w = OF.ws; OF.ws = null; if(w){ try{ w.close(); }catch(e){} } { const t = OF.tws; OF.tws = null; if(t){ try{ t.close(); }catch(e){} } } OF.gap = 0; OF.gapT = 0; OF.ref = null; OF.bnRecent = []; OF.snapFail = 0; OF.okT = 0; OF.okBad = 0; OF.okTry = 0; OF.okOpen = 0; OF.rsT = [];
   OF.recent = []; OF.takers = []; OF.makers = []; OF.pend = []; OF.sweep = null; OF.lv = null; OF.wallAge = new Map(); OF.wallLog = []; OF.lvCool = new Map(); OF.hit = [];
   OF.synced = false; OF.snapL = null; OF.first = false; OF.syncing = false; OF.buf = []; OF.bids = new Map(); OF.asks = new Map(); OF.cov = null;
   OF.walls = {bid:[], ask:[], rows:[], mid:0, bk:0, mxq:1, t:0}; OF.diag = ""; OF.dirty = true;
@@ -8205,13 +8250,18 @@ async function ofSnap(gen){
     OF.bids = nb; OF.asks = na; OF.cov = {lo, hi}; OF.snapL = d.lastUpdateId; OF.first = true; OF.synced = false; OF.snapN++; OF.snapFail = 0; OF.ver++;
     const buf = OF.buf; OF.buf = []; for(const e of buf){ if(OF.snapL === null) break; ofFeed(e); }
     if(!keep) farSeed(gen);
-  }catch(e){ if(gen === OF.gen){ OF.diag = "book snapshot failed: " + e.message; OF.snapL = null; if(OF.aux && ++OF.snapFail >= 3){ OF.diag = "no Binance futures book for this coin"; return; } setTimeout(() => { if(gen === OF.gen && OF.ws) ofSnap(gen); }, 4000); } }
+  }catch(e){ if(gen === OF.gen){ OF.diag = "book snapshot failed: " + e.message; OF.snapL = null; const nf = ++OF.snapFail; if(OF.aux && nf >= 3){ OF.diag = "no Binance futures book for this coin"; return; } setTimeout(() => { if(gen === OF.gen && OF.ws) ofSnap(gen); }, Math.min(120000, 4000*Math.pow(2, Math.min(nf - 1, 5)))); } }      /* .111: a snapshot that keeps failing is asked for after 4 s, 8 s … two minutes, not every 4 s for ever */
   finally{ if(gen === OF.gen) OF.syncing = false; }
 }
-function ofFeed(d){                                // Binance: drop u < lastUpdateId; first event must straddle it; afterwards pu must equal the last u
+/* .111: Binance numbers its book updates with ONE counter for the whole exchange (read on 24 Dec 2026: three markets' snapshots a moment apart carried ids from the same rising sequence,
+   about 70,000 a second). Its rule "the first update must straddle the snapshot's id" (U <= id <= u) therefore only works on a market so busy that an update is always in flight.
+   On a quiet one (Tether gold, oil, a share contract) the snapshot's id falls between two updates, none straddles it, and the page asked for a new 1,000-level snapshot
+   (20 of the 2,400 request-weight a minute) every three to five seconds, for as long as the chart was open. The first update is now also accepted when its "pu" (the id of this
+   market's update before it) is not after the snapshot: then nothing of this market lies between the snapshot and this update. */
+function ofFeed(d){                                // Binance: drop u < lastUpdateId; the first event straddles the snapshot's id or is this market's very next update; afterwards pu must equal the last u
   if(OF.first){
     if(d.u < OF.snapL) return;
-    if(d.U <= OF.snapL && d.u >= OF.snapL){ OF.first = false; OF.synced = true; OF.lastU = d.u; OF.liveFrom = Date.now() + 2500; OF.diag = ""; ofApply(d, true); return; }
+    if((d.U <= OF.snapL && d.u >= OF.snapL) || (d.pu != null && +d.pu <= OF.snapL)){ OF.first = false; OF.synced = true; OF.lastU = d.u; OF.liveFrom = Date.now() + 2500; OF.diag = ""; ofApply(d, true); return; }
     return ofResync("the stream started after the snapshot");
   }
   if(d.pu !== OF.lastU) return ofResync("an update was missed");
@@ -8220,7 +8270,8 @@ function ofFeed(d){                                // Binance: drop u < lastUpda
 function ofResync(why){
   if(!/^moving/.test(why)) OF.dropFar = true;                  // an update was really missed: far orders may have changed unseen, start them again
   OF.gaps++; OF.synced = false; OF.first = false; OF.snapL = null; OF.buf = []; OF.diag = "re-syncing the book (" + why + ")";
-  const gen = OF.gen, wait = Math.max(0, 3000 - (Date.now() - OF.snapT));
+  let more = 0; if(!/^moving/.test(why)){ const t = Date.now(); OF.rsT = (OF.rsT || []).filter(x => t - x < 120000); OF.rsT.push(t); const n = OF.rsT.length; if(n > 2) more = Math.min(60000, 3000*Math.pow(2, n - 2)); }      /* .111: a book that keeps losing its place asks less and less often (6 s, 12 s … a minute), not every 3 s for ever */
+  const gen = OF.gen, wait = Math.max(more, 3000 - (Date.now() - OF.snapT));
   setTimeout(() => { if(gen === OF.gen && OF.ws) ofSnap(gen); }, wait);
 }
 function ofApply(d, quiet){
@@ -8377,6 +8428,7 @@ function ofTick(){
   if(!ofOn() || !S.asset || !S.assets[S.asset]) return; const now = Date.now(); ofGapTick();
   const dt = (now - OF.updT)/1000; if(dt >= 2){ OF.rate = (OF.upd - OF.updP)/dt; OF.updP = OF.upd; OF.updT = now; }
   ofAuto(); ofResolve();
+  if(OF.ws && !OF.okBusy && (OF.synced || (OF.first && OF.snapL !== null && now - OF.snapT >= 15000)) && now - OF.t >= 15000 && now - (OF.okT || 0) >= 45000 && now - (OF.okTry || 0) >= 15000*Math.pow(2, Math.min(OF.okOpen || 0, 3))) ofQuiet(OF.gen);      /* .111 */
   if(OF.synced){
     ofCalcWalls();
     if(OF.cov && OF.walls.mid){ const span = OF.cov.hi - OF.cov.lo, mid = OF.walls.mid; if((mid < OF.cov.lo + span*0.2 || mid > OF.cov.hi - span*0.2) && now - OF.snapT > 20000) ofResync("moving the book window with the price"); }
@@ -17623,7 +17675,7 @@ function hubLoadPage(){                                                       //
 async function pollBookHub(){                                                  // the same book as the side panel, fetched even when that panel is closed
   if(HID() || !S.asset || !S.assets[S.asset] || isDh()) return; const gen = S.gen;
   if(isBn() && ofFresh()){ const lb = ofBookObj(); if(lb){ S.book = lb; ofInfo(); return; } }
-  if(isBn()){ if(Date.now() - S.bnBookT < 2800) return; S.bnBookT = Date.now(); }
+  if(isBn()){ if(Date.now() - S.bnBookT < bnBookGap()) return; S.bnBookT = Date.now(); }
   try{ const r = isBn() ? await bnBook() : await rpc("public/get_order_book", {instrument_name:inst(), depth:1000}); if(gen === S.gen && r) S.book = r; }catch(e){}
 }
 function hubOpen(page, from){
@@ -26454,7 +26506,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.110";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.112";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -35097,13 +35149,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.110", "at": "2026-12-22T10:07:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.112", "at": "2026-12-24T16:17:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.110", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.112", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
