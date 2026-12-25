@@ -64,6 +64,14 @@ A different port: `PORT=9000 python3 server.py` (the start files read `PORT` too
 
 ## What you get
 
+**A home page, and one design on every screen.** The site opens on a home page: your markets with live prices and a
+small chart each, a quick-access row of the pages you starred, the market pulse of the market on your chart, today's
+calendar and news, a market map, the bots, your alerts, the option pages, and every page and tool of the site with a
+search box. A slim side menu (the bar at the bottom on a phone) leads to the chart, the markets, options, order flow, the
+briefing, the bots, the AI and Settings. The chart screen is laid out as rounded cards with one gap between them: top
+bar, drawing tools, chart, lower panes, bottom bar, a side panel of full height, and side icons that carry their names.
+Dark and light. Settings › Appearance › Look switches to the earlier looks (Previous, Aurora, Original) at any time.
+
 **The chart.** Drawn by [Vela](https://velacharts.dev), LuxAlgo's open-source charting library: several charts side by
 side, drawing tools, indicators, replay. Live crypto prices come from Binance, Bybit, OKX, Coinbase, Hyperliquid and
 Deribit with no account. Vela is the chart engine every browser starts with; the original built-in engine can be chosen
