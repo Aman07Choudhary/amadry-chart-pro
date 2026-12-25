@@ -7,6 +7,10 @@ This product includes software developed by LuxAlgo: the Vela charting library
 (https://velacharts.dev, https://github.com/LuxAlgo/Vela), Copyright (c) 2026 LuxAlgo,
 licensed under the Apache License, Version 2.0.
 
+It also contains the typeface Anek Latin, Copyright 2021 The Anek Project Authors
+(https://github.com/EkType/Anek), licensed under the SIL Open Font License, Version 1.1
+(see vendor/ANEK-LATIN-OFL.txt).
+
 The copy of Vela in vendor/ is a MODIFIED build of @luxalgo/vela 0.10.19. The changes are
 listed at the top of vendor/vela-0.10.19.5.min.js. Vela's licence is in vendor/VELA-LICENSE.txt.
 

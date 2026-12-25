@@ -15,6 +15,14 @@ This file lists what comes from other people, and what is only *used* at run tim
 - Vela's NOTICE requires a visible attribution wherever its charts are shown. The page shows the name "Vela" with a
   link to the project page in the bar under the chart. Do not remove it without putting Vela's own mark back.
 
+### Anek Latin (typeface) — SIL Open Font License 1.1
+
+- Copyright 2021 The Anek Project Authors (Ek Type). Source: <https://github.com/EkType/Anek>
+- Licence text: `vendor/ANEK-LATIN-OFL.txt`; it is also written next to the font inside `src/page.html`.
+- The Latin part of the family is embedded in `src/page.html`, for headings and figures, together with a narrower cut made
+  from it for the labels on the chart ("Anek Chart"). `server.py` holds a small part of it for the sign-in page. These
+  copies stay under the Open Font License.
+
 ### StrixCharts — MIT License (credit)
 
 Some order-flow features (using Binance's public trade archive for past days, day volume profiles) follow ideas from
