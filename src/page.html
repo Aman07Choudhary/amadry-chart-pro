@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.113", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.114", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* .105: a browser extension (seen in Safari) can put its own wrapper around the page's append (and kin), and that wrapper takes every added item for an element.
      Added text (Vela's market search adds the words "Navigate", "Open chart"...) then stopped it with "undefined is not an object (evaluating
@@ -4768,6 +4768,450 @@ html.sx .sxDlg .vela-dialog-footer .sp{ flex:1; height:0!important; min-height:0
 </style>
 <script>(function(){ try{ var d = document.documentElement, v = null, m = null; try{ v = localStorage.getItem("acp_look"); if(!v && localStorage.getItem("acp_lux") === "classic") v = "classic"; m = localStorage.getItem("acp_motion"); }catch(e){} if(v !== "aurora" && v !== "classic") v = "new"; /* .21: someone who chose Original keeps it; everyone else gets the New look */ d.setAttribute("data-lux", v === "classic" ? "classic" : "aurora"); if(v === "new") d.classList.add("u6"); try{ if(JSON.parse(localStorage.getItem("doc_theme")) === "light") d.setAttribute("data-theme", "light"); }catch(e){} if(m === "less") d.setAttribute("data-motion", "less"); }catch(e){} })();
 </script>
+<style id="nxCss">
+/* ═════════ .114: NX. The new home page, its side menu and the look that goes with them ═════════
+   Everything here hangs under html.nx, so the page without that class is exactly the page it was. */
+html.nx{
+  --nx-bg:#050608; --nx-s1:#0c0d10; --nx-s2:#15171b; --nx-s3:#1e2025; --nx-line:#282b31; --nx-line2:#1b1d23;
+  --nx-fg:#f4f5f7; --nx-mut:#a3a9b5; --nx-dim:#6f7684; --nx-acc:#6ea8ff; --nx-acc2:#9a8bff; --nx-on:#06101f;
+  --nx-up:var(--u-up,#22b07d); --nx-dn:var(--u-dn,#ef5350); --nx-warn:#f5a524;
+  --nx-grad:linear-gradient(135deg,#5aa7ff 0%,#8f7cff 100%);
+  --nx-glow1:rgba(90,167,255,.16); --nx-glow2:rgba(143,124,255,.13);
+  --nx-r:20px; --nx-r2:14px; --nx-r3:10px;
+  --nx-sh:0 1px 0 rgba(255,255,255,.035) inset,0 30px 60px -36px rgba(0,0,0,.85);
+  --nx-font:var(--u-font,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif);
+  --nx-ease:cubic-bezier(.2,.8,.2,1);
+}
+html.nx[data-theme="light"]{
+  --nx-bg:#e9ecf1; --nx-s1:#ffffff; --nx-s2:#f4f5f8; --nx-s3:#eceef2; --nx-line:#dcdfe5; --nx-line2:#e4e7ec;
+  --nx-fg:#0b0e13; --nx-mut:#566070; --nx-dim:#8a93a2; --nx-acc:#2962ff; --nx-acc2:#6c4cff; --nx-on:#ffffff; --nx-warn:#b86e00;
+  --nx-grad:linear-gradient(135deg,#2f6bff 0%,#7a5cff 100%);
+  --nx-glow1:rgba(47,107,255,.10); --nx-glow2:rgba(122,92,255,.08);
+  --nx-sh:0 1px 0 rgba(255,255,255,.9) inset,0 22px 46px -30px rgba(16,24,40,.28);
+}
+
+/* ── the home page takes the whole window; the old home (map and links) stays underneath for the map ── */
+html.nx body #home,html.nx body.hmOpen.velWsOn #home{position:fixed!important;top:0!important;right:0!important;bottom:0!important;left:0!important;width:auto!important;height:auto!important;display:block;background:var(--nx-bg);background-image:none;overflow:hidden;z-index:44}
+@media (max-width:860px){ html.nx body #home,html.nx body.hmOpen.velWsOn #home{z-index:39} }
+html.nx body #home[hidden]{display:none}
+html.nx body #home > .hmWrap{display:none}
+html.nx body #home.nxMapOn > .hmWrap{display:flex;position:absolute;inset:56px 0 0 0;gap:0;padding:0 clamp(12px,2.4vw,28px) 18px;background:var(--nx-bg)}
+html.nx body #home.nxMapOn > .hmWrap > .hmSide{display:none}
+html.nx body #home.nxMapOn > .hmWrap > .hmMain{flex:1;min-width:0;border:1px solid var(--nx-line2);border-radius:var(--nx-r);background:var(--nx-s1);box-shadow:var(--nx-sh);padding:14px}
+html.nx body #home.nxMapOn #lxHero{display:none}
+html.nx body #home.nxMapOn #nxHome .nxMain > *:not(.nxMapBar){display:none}
+html.nx body #home.nxMapOn #nxHome .nxMain{overflow:hidden;padding-bottom:0}
+html.nx body #home:not(.nxMapOn) #nxHome .nxMapBar{display:none}
+
+#nxHome{position:absolute;inset:0;display:grid;grid-template-columns:auto minmax(0,1fr);color:var(--nx-fg);font:14px/1.45 var(--nx-font);font-feature-settings:"tnum" 1,"cv11" 1;-webkit-font-smoothing:antialiased;letter-spacing:-.003em}
+#nxHome *{box-sizing:border-box}
+#nxHome button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#nxHome button:focus-visible,#nxHome input:focus-visible,#nxHome [tabindex]:focus-visible{outline:2px solid var(--nx-acc);outline-offset:2px}
+#nxHome .up{color:var(--nx-up)} #nxHome .dn{color:var(--nx-dn)}
+#nxHome svg{flex:none;width:20px;height:20px}
+
+/* ── side menu ── */
+#nxHome .nxRail{position:relative;z-index:2;width:88px;height:100%;padding:14px 10px 12px;display:flex;flex-direction:column;gap:2px;align-items:stretch;border-right:1px solid var(--nx-line2);background:color-mix(in srgb,var(--nx-s1) 72%,transparent);overflow-y:auto;scrollbar-width:none}
+#nxHome .nxRail::-webkit-scrollbar{display:none}
+#nxHome .nxLogo{display:grid;place-items:center;width:44px;height:44px;margin:2px auto 12px;border:0;border-radius:14px;background:var(--nx-grad);color:#fff;box-shadow:0 10px 24px -10px var(--nx-acc)}
+#nxHome .nxLogo.lgx{background:none!important;box-shadow:none!important;padding:0;width:42px;height:42px}
+#nxHome .nxLogo.lgx svg{width:42px;height:42px;display:block}
+#nxHome .nxLogo svg{width:24px;height:24px}
+#nxHome .nxRail .nxN{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:56px;padding:9px 2px 7px;border:0;border-radius:14px;background:transparent;color:var(--nx-mut);font-weight:600;font-size:10.5px;line-height:1.1;text-align:center;transition:background-color .16s ease,color .16s ease,transform .16s var(--nx-ease)}
+#nxHome .nxRail .nxN svg{width:21px;height:21px}
+#nxHome .nxRail .nxN:hover{background:var(--nx-s2);color:var(--nx-fg)}
+#nxHome .nxRail .nxN:active{transform:scale(.96)}
+#nxHome .nxRail .nxN.on{background:var(--nx-s3);color:var(--nx-fg);box-shadow:0 0 0 1px var(--nx-line) inset}
+#nxHome .nxRail .nxN.on svg{color:var(--nx-acc)}
+#nxHome .nxRail .nxSp{flex:1;min-height:10px}
+#nxHome .nxRail .nxSep{height:1px;margin:6px 10px;background:var(--nx-line2)}
+
+/* ── the page ── */
+#nxHome .nxMain{position:relative;height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:22px clamp(16px,3vw,44px) 56px;scroll-behavior:smooth}
+#nxHome .nxMain{scrollbar-width:thin;scrollbar-color:var(--nx-line) transparent}
+#nxHome .nxMain::-webkit-scrollbar{width:10px}
+#nxHome .nxMain::-webkit-scrollbar-thumb{background:var(--nx-line);border-radius:8px;border:3px solid transparent;background-clip:content-box}
+#nxHome .nxMain::-webkit-scrollbar-track{background:transparent}
+#nxHome .nxMain::before{content:"";position:absolute;left:0;right:0;top:0;height:420px;pointer-events:none;background:radial-gradient(720px 340px at 12% -6%,var(--nx-glow1),transparent 70%),radial-gradient(680px 320px at 88% -10%,var(--nx-glow2),transparent 70%)}
+#nxHome .nxMain > *{position:relative}
+#nxHome .nxW{max-width:1480px;margin:0 auto}
+
+#nxHome .nxTop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+#nxHome .nxHi{min-width:0;margin-right:auto}
+#nxHome .nxHi h1{margin:0;font-size:clamp(24px,2.5vw,32px);line-height:1.12;font-weight:700;letter-spacing:-.025em}
+#nxHome .nxHi p{margin:5px 0 0;color:var(--nx-mut);font-size:13.5px}
+#nxHome .nxHi p b{color:var(--nx-fg);font-weight:600}
+#nxHome .nxFind{display:flex;align-items:center;gap:10px;height:44px;min-width:min(380px,100%);padding:0 12px 0 14px;border:1px solid var(--nx-line);border-radius:14px;background:color-mix(in srgb,var(--nx-s1) 86%,transparent);color:var(--nx-mut);font-size:14px;text-align:left;box-shadow:var(--nx-sh);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:border-color .16s ease,color .16s ease}
+#nxHome .nxFind:hover{border-color:var(--nx-acc);color:var(--nx-fg)}
+#nxHome .nxFind svg{width:18px;height:18px}
+#nxHome .nxFind span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nxHome kbd{font:600 11px/1 var(--nx-font);padding:5px 7px;border-radius:7px;background:var(--nx-s3);color:var(--nx-mut);border:1px solid var(--nx-line)}
+#nxHome .nxIB{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--nx-line);border-radius:14px;background:color-mix(in srgb,var(--nx-s1) 86%,transparent);color:var(--nx-mut);transition:color .16s ease,border-color .16s ease}
+#nxHome .nxIB:hover{color:var(--nx-fg);border-color:var(--nx-acc)}
+#nxHome .nxIB svg{width:19px;height:19px}
+@media (min-width:861px){ #nxHome .nxTop .nxIB[data-nx='set']{display:none} }
+
+#nxHome .nxSes{display:flex;gap:8px;flex-wrap:wrap;margin:-6px 0 18px}
+#nxHome .nxSes span{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--nx-line2);background:color-mix(in srgb,var(--nx-s1) 80%,transparent);font-size:12.5px;color:var(--nx-mut);white-space:nowrap}
+#nxHome .nxSes span i{width:7px;height:7px;border-radius:50%;background:var(--nx-dim)}
+#nxHome .nxSes span b{color:var(--nx-fg);font-weight:600}
+#nxHome .nxSes span.on i{background:var(--nx-up);box-shadow:0 0 0 4px color-mix(in srgb,var(--nx-up) 22%,transparent)}
+#nxHome .nxSes .nxConn.bad i{background:var(--nx-dn)} #nxHome .nxSes .nxConn.ok i{background:var(--nx-up)}
+
+#nxHome .nxH2{display:flex;align-items:baseline;gap:10px;margin:26px 2px 12px}
+#nxHome .nxH2 h2{margin:0;font-size:17px;font-weight:700;letter-spacing:-.015em}
+#nxHome .nxH2 small{color:var(--nx-mut);font-size:12.5px}
+#nxHome .nxH2 .nxLk{margin-left:auto}
+#nxHome .nxLk svg{width:14px;height:14px}
+#nxHome .nxLk{border:0;background:none;padding:6px 2px;color:var(--nx-acc);font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+#nxHome .nxLk:hover{text-decoration:underline;text-underline-offset:3px}
+
+/* ── your markets ── */
+#nxHome .nxMk{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(206px,1fr);gap:12px;overflow-x:auto;padding:4px 2px 10px;margin:0 -2px;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:var(--nx-line) transparent}
+#nxHome .nxMk.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 56px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 56px),transparent)}
+#nxHome .nxM{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:0;min-height:148px;padding:14px 16px 0;border:1px solid var(--nx-line2);border-radius:var(--nx-r);background:var(--nx-s1);box-shadow:var(--nx-sh);text-align:left;overflow:hidden;scroll-snap-align:start;transition:transform .2s var(--nx-ease),border-color .2s ease,box-shadow .2s ease}
+#nxHome .nxM:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--nx-acc) 55%,var(--nx-line))}
+#nxHome .nxM .hd{display:flex;align-items:center;gap:9px;min-width:0}
+#nxHome .nxM .av{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;font-weight:700;font-size:11px;letter-spacing:.02em;color:#fff;background:var(--c,var(--nx-acc))}
+#nxHome .nxM .nm{min-width:0;display:flex;flex-direction:column;line-height:1.15}
+#nxHome .nxM .nm b{font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nxHome .nxM .nm small{font-size:11.5px;color:var(--nx-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nxHome .nxM .px{margin-top:12px;font-size:23px;font-weight:700;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+#nxHome .nxM .px.na{font-size:14px;font-weight:600;color:var(--nx-mut);letter-spacing:0;white-space:normal;line-height:1.3}
+#nxHome .nxM .ch{margin-top:6px;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:650}
+#nxHome .nxM .ch em{font-style:normal;font-weight:500;color:var(--nx-dim)}
+#nxHome .nxM .sp{display:block;width:calc(100% + 32px);height:46px;margin:auto -16px 0}
+#nxHome .nxM .rg{margin:auto 0 14px;height:6px;border-radius:99px;background:var(--nx-s3);position:relative}
+#nxHome .nxM .rg i{position:absolute;top:-3px;width:4px;height:12px;border-radius:2px;background:var(--nx-fg);transform:translateX(-2px)}
+#nxHome .nxM .rg::after{content:attr(data-t);position:absolute;right:0;top:-20px;font-size:10.5px;color:var(--nx-dim)}
+#nxHome .nxM.cur{border-color:color-mix(in srgb,var(--nx-acc) 60%,var(--nx-line))}
+#nxHome .nxM .nm small em{font-style:normal;font-weight:650;color:var(--nx-acc)}
+
+/* ── the cards ── */
+#nxHome .nxGrid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+#nxHome .nxC{grid-column:span 4;display:flex;flex-direction:column;min-width:0;padding:18px 18px 16px;border:1px solid var(--nx-line2);border-radius:var(--nx-r);background:var(--nx-s1);box-shadow:var(--nx-sh)}
+#nxHome .nxC.w5{grid-column:span 5} #nxHome .nxC.w7{grid-column:span 7} #nxHome .nxC.w6{grid-column:span 6} #nxHome .nxC.w8{grid-column:span 8} #nxHome .nxC.w3{grid-column:span 3} #nxHome .nxC.w12{grid-column:span 12}
+#nxHome .nxCh{display:flex;align-items:center;gap:10px;margin-bottom:12px;min-width:0}
+#nxHome .nxCh .ci{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;color:var(--nx-acc);background:color-mix(in srgb,var(--nx-acc) 13%,transparent)}
+#nxHome .nxCh .ci svg{width:17px;height:17px}
+#nxHome .nxCh h3{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em;white-space:nowrap}
+#nxHome .nxCh small{color:var(--nx-dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#nxHome .nxCh .nxLk{margin-left:auto;padding:4px 0}
+#nxHome .nxCb{flex:1;min-width:0}
+#nxHome .nxE{padding:14px 2px;color:var(--nx-mut);font-size:13px;line-height:1.5}
+#nxHome .nxE .nxBt{margin-top:10px}
+#nxHome .nxBt{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border:1px solid var(--nx-line);border-radius:11px;background:var(--nx-s2);font-weight:600;font-size:13px;white-space:nowrap;transition:border-color .16s ease,background-color .16s ease}
+#nxHome .nxBt:hover{border-color:var(--nx-acc)}
+#nxHome .nxBt.pri{border-color:transparent;background:var(--nx-grad);color:#fff;box-shadow:0 10px 22px -12px var(--nx-acc)}
+#nxHome .nxBt svg{width:16px;height:16px}
+#nxHome .nxFt{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+
+/* pulse: the lean of the market on the chart */
+#nxHome .nxPu{display:grid;grid-template-columns:minmax(0,1fr) 196px;gap:8px 16px;align-items:center}
+#nxHome .nxPu .mk small{display:block;color:var(--nx-mut);font-size:12.5px}
+#nxHome .nxPu .mk b{display:block;font-size:30px;font-weight:700;letter-spacing:-.025em;line-height:1.15}
+#nxHome .nxPu .mk span{font-size:13px;font-weight:650}
+#nxHome .nxPu .dl{text-align:center}
+#nxHome .nxPu .dl svg{display:block;width:100%;height:auto;max-width:196px;margin:0 auto -6px}
+#nxHome .nxPu .dl b{display:block;font-size:15px;font-weight:700}
+#nxHome .nxPu .dl small{color:var(--nx-dim);font-size:11.5px}
+#nxHome .nxPu ul{grid-column:1 / -1;margin:6px 0 0;padding:0;list-style:none;display:grid;gap:7px}
+#nxHome .nxPu li{position:relative;padding-left:16px;color:var(--nx-mut);font-size:13px;line-height:1.45}
+#nxHome .nxPu li::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--nx-acc)}
+#nxHome .nxPu li b{color:var(--nx-fg);font-weight:650}
+#nxHome .nxNote{margin-top:10px;color:var(--nx-dim);font-size:11.5px}
+
+/* lists: calendar, news, bots, alerts */
+#nxHome .nxL{display:grid;gap:2px;margin:0;padding:0;list-style:none}
+#nxHome .nxL > *{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:9px 8px;margin:0 -8px;border-radius:10px;border:0;background:none;text-align:left;width:calc(100% + 16px)}
+#nxHome .nxL > button:hover{background:var(--nx-s2)}
+#nxHome .nxL .d{width:8px;height:8px;border-radius:50%;background:var(--nx-dim)}
+#nxHome .nxL .d.w2{background:var(--nx-dn)} #nxHome .nxL .d.w1{background:var(--nx-warn)} #nxHome .nxL .d.on{background:var(--nx-up);box-shadow:0 0 0 4px color-mix(in srgb,var(--nx-up) 20%,transparent)} #nxHome .nxL .d.wait{background:var(--nx-warn)}
+#nxHome .nxL .t{min-width:0;font-size:13.5px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#nxHome .nxL .t small{display:block;color:var(--nx-dim);font-size:11.5px}
+#nxHome .nxL .r{color:var(--nx-mut);font-size:12px;white-space:nowrap;text-align:right}
+#nxHome .nxL .r b{display:block;color:var(--nx-fg);font-weight:650;font-size:13px}
+#nxHome .nxTabs{display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:var(--nx-s2);border:1px solid var(--nx-line2);margin-left:auto}
+#nxHome .nxTabs button{height:28px;padding:0 11px;border:0;border-radius:8px;background:none;color:var(--nx-mut);font-weight:600;font-size:12.5px}
+#nxHome .nxTabs button.on{background:var(--nx-s1);color:var(--nx-fg);box-shadow:0 1px 2px rgba(0,0,0,.25)}
+#nxHome .nxKv{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;margin-bottom:10px}
+#nxHome .nxKv div{padding:11px 11px;border-radius:12px;background:var(--nx-s2);min-width:0}
+#nxHome .nxKv small{display:block;color:var(--nx-dim);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nxHome .nxKv b{display:block;font-size:16.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* the small market map */
+#nxHome #nxb_map{display:flex;flex-direction:column}
+#nxHome .nxMap{position:relative;flex:1;min-height:216px;border-radius:14px;overflow:hidden;background:var(--nx-s2)}
+#nxHome .nxMap button{min-height:0!important;min-width:0!important;margin:0;position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:0;border-radius:6px;padding:2px;color:#fff;overflow:hidden;line-height:1.1;transition:filter .15s ease}
+#nxHome .nxMap button:hover{filter:brightness(1.14)}
+#nxHome .nxMap button.dk{color:#111722}
+#nxHome .nxMap b{font-size:13px;font-weight:700} #nxHome .nxMap span{font-size:11.5px;font-weight:600;opacity:.95}
+#nxHome .nxMapBar{display:flex;align-items:center;gap:12px;height:40px;margin:-6px 0 0}
+#nxHome .nxMapBar h2{margin:0;font-size:18px;font-weight:700;letter-spacing:-.015em}
+
+/* options desk and quick tiles */
+#nxHome .nxQ{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:8px}
+#nxHome .nxQ.big{grid-template-columns:repeat(auto-fill,minmax(232px,1fr))}
+#nxHome .nxT{display:flex;align-items:center;gap:10px;min-height:54px;padding:9px 30px 9px 10px;border:1px solid var(--nx-line2);border-radius:var(--nx-r2);background:var(--nx-s1);text-align:left;min-width:0;position:relative;transition:transform .18s var(--nx-ease),border-color .18s ease,background-color .18s ease}
+#nxHome .nxT:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--nx-acc) 55%,var(--nx-line));background:var(--nx-s2)}
+#nxHome .nxT .ic{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;color:var(--nx-acc);background:color-mix(in srgb,var(--nx-acc) 12%,transparent)}
+#nxHome .nxT .ic svg{width:18px;height:18px}
+#nxHome .nxT .tx{min-width:0;display:flex;flex-direction:column;line-height:1.2}
+#nxHome .nxT .tx b{font-size:13.5px;font-weight:650;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#nxHome .nxT .tx small{font-size:11.5px;color:var(--nx-dim);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#nxHome .nxC .nxQ .nxT{background:var(--nx-s2);border-color:transparent}
+#nxHome .nxC .nxQ .nxT:hover{border-color:var(--nx-acc)}
+#nxHome .nxT.big{min-height:64px}
+#nxHome .nxQ.dock{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+#nxHome .nxQ.dock .nxT{max-width:280px}
+#nxHome .nxQ.dock .nxT{min-height:58px;padding-right:12px;border-radius:16px;box-shadow:var(--nx-sh)}
+#nxHome .nxQ.dock .nxT .ic{width:36px;height:36px;border-radius:11px}
+#nxHome .nxQ.dock .nxNone{grid-column:1/-1;margin:0}
+#nxHome .nxT .pn svg{width:14px;height:14px}
+#nxHome .nxT .pn{position:absolute;right:6px;top:6px;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;color:var(--nx-dim);opacity:0;transition:opacity .15s ease}
+#nxHome .nxT:hover .pn,#nxHome .nxT .pn.on,#nxHome.nxEd .nxT .pn{opacity:1}
+#nxHome .nxT .pn.on{color:var(--nx-warn)}
+#nxHome .nxT .pn:hover{background:var(--nx-s3);color:var(--nx-fg)}
+
+/* every tool */
+#nxHome .nxTl{margin-top:8px}
+#nxHome .nxTlH{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:30px 2px 14px}
+#nxHome .nxTlH h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.02em}
+#nxHome .nxTlH small{color:var(--nx-mut);font-size:13px}
+#nxHome .nxTlQ{margin-left:auto;display:flex;align-items:center;gap:9px;height:42px;width:min(340px,100%);padding:0 12px;border:1px solid var(--nx-line);border-radius:13px;background:var(--nx-s1);color:var(--nx-mut)}
+#nxHome .nxTlQ svg{width:18px;height:18px}
+#nxHome .nxTlQ:focus-within{border-color:var(--nx-acc)}
+#nxHome .nxTlQ input{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;color:var(--nx-fg);font:inherit;font-size:14px}
+#nxHome .nxTlQ input::placeholder{color:var(--nx-dim)}
+#nxHome .nxG{margin-bottom:18px}
+#nxHome .nxG h3{margin:0 2px 9px;font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--nx-dim)}
+#nxHome .nxNone{color:var(--nx-mut);padding:10px 2px}
+#nxHome .nxEnd{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:26px;padding-top:16px;border-top:1px solid var(--nx-line2);color:var(--nx-dim);font-size:12.5px}
+#nxHome .nxEnd label{display:inline-flex;align-items:center;gap:8px;color:var(--nx-mut);cursor:pointer}
+#nxHome .nxEnd input{accent-color:var(--nx-acc);width:16px;height:16px}
+#nxHome .nxEnd span:last-child{margin-left:auto}
+
+/* ── arriving ── */
+@media (prefers-reduced-motion:no-preference){
+  html.nx:not([data-motion="less"]) #nxHome.nxIn .nxMain > .nxW > *{animation:nxUp .5s var(--nx-ease) both}
+  html.nx:not([data-motion="less"]) #nxHome.nxIn .nxMain > .nxW > *:nth-child(2){animation-delay:.04s}
+  html.nx:not([data-motion="less"]) #nxHome.nxIn .nxMain > .nxW > *:nth-child(3){animation-delay:.08s}
+  html.nx:not([data-motion="less"]) #nxHome.nxIn .nxMain > .nxW > *:nth-child(4){animation-delay:.12s}
+  html.nx:not([data-motion="less"]) #nxHome.nxIn .nxMain > .nxW > *:nth-child(n+5){animation-delay:.16s}
+}
+@keyframes nxUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* ── narrower windows ── */
+@media (max-width:1240px){
+  #nxHome .nxC,#nxHome .nxC.w5,#nxHome .nxC.w7,#nxHome .nxC.w3,#nxHome .nxC.w8{grid-column:span 6}
+  #nxHome .nxC.w12,#nxHome .nxC.wide{grid-column:span 12}
+}
+@media (max-width:860px){
+  #nxHome{grid-template-columns:minmax(0,1fr)}
+  #nxHome .nxRail{display:none}
+  #nxHome .nxMain{padding:16px 14px calc(104px + env(safe-area-inset-bottom))}
+  #nxHome .nxTop{gap:10px;margin-bottom:14px}
+  #nxHome .nxHi{flex:1 1 100%}
+  #nxHome .nxFind{flex:1;min-width:0;height:46px}
+  #nxHome .nxFind kbd{display:none}
+  #nxHome .nxIB{width:46px;height:46px}
+  #nxHome .nxSes{flex-wrap:nowrap;overflow-x:auto;margin:0 -14px 14px;padding:0 14px;scrollbar-width:none}
+  #nxHome .nxSes::-webkit-scrollbar{display:none}
+  #nxHome .nxMk{grid-auto-columns:minmax(172px,46%);margin:0 -14px;padding:2px 14px 10px;scrollbar-width:none}
+  #nxHome .nxMk::-webkit-scrollbar{display:none}
+  #nxHome .nxGrid{grid-template-columns:minmax(0,1fr);gap:12px}
+  #nxHome .nxC,#nxHome .nxC.w5,#nxHome .nxC.w7,#nxHome .nxC.w3,#nxHome .nxC.w6,#nxHome .nxC.w8,#nxHome .nxC.w12{grid-column:auto;padding:16px 14px 14px}
+  #nxHome .nxPu{grid-template-columns:minmax(0,1fr) 150px}
+  #nxHome .nxQ{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #nxHome .nxTlQ{width:100%;margin-left:0;height:46px}
+  #nxHome .nxT{min-height:56px}
+  #nxHome .nxQ.dock{display:flex;overflow-x:auto;margin:0 -14px;padding:2px 14px 8px;scrollbar-width:none;scroll-snap-type:x proximity}
+  #nxHome .nxQ.dock::-webkit-scrollbar{display:none}
+  #nxHome .nxQ.dock .nxT{flex:0 0 auto;width:158px;scroll-snap-align:start}
+  #nxHome .nxQ.dock .nxT .pn{display:none}
+  #nxHome .nxKv{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #nxHome .nxKv > div:nth-child(3):last-child{grid-column:1/-1}
+  #nxHome .nxH2{margin-top:22px}
+  html.nx body #home.nxMapOn > .hmWrap{inset:52px 0 0 0;padding:0 8px calc(96px + env(safe-area-inset-bottom))}
+}
+@media (min-width:861px) and (max-height:700px){ #nxHome .nxRail .nxN{min-height:48px;padding:6px 2px 5px} #nxHome .nxLogo{margin-bottom:6px} }
+
+/* ── the way home from the chart and from the Data hub ── */
+html.nx #nxHomeBtn{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px 0 9px;margin-right:6px;border:0;border-radius:10px;background:var(--nx-grad,linear-gradient(135deg,#5aa7ff,#8f7cff));color:#fff;font:650 13px/1 var(--nx-font);cursor:pointer;white-space:nowrap}
+html.nx #nxHomeBtn svg{width:16px;height:16px}
+html.nx #wsRow > #nxHomeBtn{width:32px!important;height:30px!important;padding:0!important;margin:0 6px 0 0!important;flex:none;justify-content:center;background:var(--nx-grad)!important;color:#fff!important;border:0!important;border-radius:9px!important}
+html.nx #wsRow > #nxHomeBtn span{display:none!important}
+html.nx #nxHubHome{display:inline-flex;align-items:center;gap:6px}
+html.nx #nxHubHome svg{width:15px;height:15px;flex:none}
+
+/* ═════════ .114: NX workspace. The chart screen in the same design as the home page ═════════
+   The chart library lays the screen out as a grid: top bar, drawing tools, chart, lower panes, bottom bar, side panel, side icons.
+   Here every one of those becomes a rounded card on a darker canvas, with the same gaps everywhere. Phones keep the edge-to-edge chart. */
+html.nx{ --nxw-canvas:var(--nx-bg); --nxw-card:var(--u-bg,#0b0c0e); --nxw-edge:var(--nx-line2); --nxw-gap:6px; --nxw-r:14px; --nxw-ctl:34px;
+  --nxw-sh:0 1px 0 rgba(255,255,255,.03) inset,0 12px 28px -18px rgba(0,0,0,.9); }
+html.nx[data-theme="light"]{ --nxw-canvas:var(--nx-bg); --nxw-card:#ffffff; --nxw-edge:#d6dae1; --nxw-sh:0 1px 2px rgba(16,24,40,.05),0 10px 24px -18px rgba(16,24,40,.25); }
+
+html.nx #velWs{background:var(--nxw-canvas)}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]){background:var(--nxw-canvas)!important;padding:var(--nxw-gap);box-sizing:border-box}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > :is(.vela-widget-topbar,.vela-ws-toolbar,.vela-ws-edge,.vela-widget-bottombar,.vela-ws-strips),
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-main > :is(.vela-ws-grid,.vela-panel){
+  border:1px solid var(--nxw-edge)!important;border-radius:var(--nxw-r)!important;background:var(--nxw-card)!important;box-shadow:var(--nxw-sh);box-sizing:border-box}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-main > .vela-ws-grid,
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-strips{overflow:hidden}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-main > .vela-panel{overflow:visible!important}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-main > .vela-panel > .vela-panel-header{border-radius:calc(var(--nxw-r) - 1px) calc(var(--nxw-r) - 1px) 0 0}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-main > .vela-panel > .vela-panel-body{border-radius:0 0 calc(var(--nxw-r) - 1px) calc(var(--nxw-r) - 1px)}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-main > .vela-panel > .vela-panel-resizer{left:calc(-1*var(--nxw-gap) - 2px)!important;width:calc(var(--nxw-gap) + 6px)!important;border-radius:6px;background:transparent!important}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-main > .vela-panel > .vela-panel-resizer:hover{background:color-mix(in srgb,var(--nx-acc) 35%,transparent)!important}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-toolbar{margin:var(--nxw-gap) var(--nxw-gap) 0 0}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-main{margin-top:var(--nxw-gap);gap:var(--nxw-gap);background:transparent!important}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > :is(.vela-ws-strips,.vela-widget-bottombar){margin-top:var(--nxw-gap)}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-edge{margin-left:var(--nxw-gap)}
+html.nx #velWs .vela-workspace[data-vela-regions]:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-column:not(:empty){margin:var(--nxw-gap) 0 0 var(--nxw-gap)}
+/* the side panel runs the whole height beside the chart, its lower panes and the bottom bar */
+html.nx #velWs .vela-workspace.sdFill:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-strips{margin-right:calc(var(--sdFillW,0px) + var(--nxw-gap))!important}
+html.nx #velWs .vela-workspace.sdFill:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-main > .vela-panel{margin-bottom:calc(-1*var(--sdFillH,0px) - var(--nxw-gap))!important}
+html.nx #velWs .vela-workspace.nxwTail:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-main{overflow:visible!important}
+html.nx #velWs .vela-workspace.nxwTail:not([data-layout="mobile"]):not([data-fullscreen]) > :is(.vela-ws-strips,.vela-widget-bottombar){margin-right:calc(var(--nxwW,0px) + var(--nxw-gap))!important}
+html.nx #velWs .vela-workspace.nxwTail:not([data-layout="mobile"]):not([data-fullscreen]) > .vela-ws-main > .vela-panel{margin-bottom:calc(-1*var(--nxwT,0px))!important;z-index:3}
+/* inside the cards nothing draws its own outer edge any more */
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-toolbar > .vela-dtb,
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge > .vela-sidebar{background:transparent!important;border:0!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-main > .vela-ws-grid{background:var(--nxw-edge)!important}
+html.nx.u8tb #velWs .vela-workspace:not([data-layout="mobile"]) header.velStrip.inBB{display:none!important}
+
+/* ── top bar: one row of quiet buttons, the same size and corners everywhere ── */
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-widget-topbar{height:48px!important;min-height:48px!important;padding:0 7px!important;gap:3px!important;align-items:center!important;border-bottom:1px solid var(--nxw-edge)!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-widget-topbar .vela-sep{margin:0 2px!important;width:1px!important;height:16px!important;background:var(--nxw-edge)!important;opacity:1!important}
+html.nx #velWs .vela-widget-topbar :is(.vela-widget-tool,.vela-widget-style,.u8RpB,.u8B,.vela-widget-action-left,.vela-widget-tf-caret){border-radius:10px!important;transition:background-color .15s ease,color .15s ease}
+html.nx #velWs .vela-widget-topbar .vela-widget-symbol{border-radius:11px!important;font-weight:700!important;letter-spacing:-.01em;background:color-mix(in srgb,var(--u-fg) 7%,transparent)!important;border:1px solid var(--nxw-edge)!important;box-shadow:none!important}
+html.nx #velWs .vela-widget-topbar .vela-widget-symbol:hover{background:color-mix(in srgb,var(--u-fg) 12%,transparent)!important}
+html.nx #nxHomeBtn{width:34px;height:34px;padding:0;margin-right:2px;justify-content:center;border-radius:11px;box-shadow:0 6px 16px -8px var(--nx-acc)}
+html.nx #nxHomeBtn span{display:none}
+html.nx #nxHomeBtn svg{width:17px;height:17px}
+@media (min-width:1700px){ html.nx #nxHomeBtn{width:auto;padding:0 12px 0 10px} html.nx #nxHomeBtn span{display:inline} }
+html.nx #velWs #mkBar.alt{margin-left:6px!important;border-radius:10px!important;overflow:hidden;border:1px solid var(--nxw-edge)!important;background:transparent!important;height:30px!important}
+html.nx #velWs #mkBar.alt button[data-mklean]{min-width:0!important;padding:0 10px!important}
+html.nx #velWs #mkBar.alt button[data-mklean] small.f{display:none!important}
+html.nx #velWs #mkBar.alt button[data-mklean] small.s{display:inline!important}
+@media (min-width:1700px){ html.nx #velWs #mkBar.alt button[data-mklean] small.f{display:inline!important} html.nx #velWs #mkBar.alt button[data-mklean] small.s{display:none!important} }
+html.nx #velWs #u8Trade{height:32px!important;border-radius:10px!important;padding:0 16px!important;font-weight:700!important;background:var(--nx-grad)!important;color:#fff!important;border:0!important;box-shadow:0 6px 16px -8px var(--nx-acc)!important}
+html.nx #velWs #u8Trade:hover{filter:brightness(1.08)}
+
+/* ── drawing tools: a slim card of its own ── */
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-toolbar > .vela-dtb{width:46px!important;padding:6px 0!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-toolbar .vela-dtb-btn,html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-toolbar .vela-dtb-icon{border-radius:10px!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-toolbar .vela-dtb [data-active="1"] .vela-dtb-hit,html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-toolbar .vela-dtb [aria-pressed="true"] .vela-dtb-hit{background:color-mix(in srgb,var(--nx-acc) 18%,transparent)!important;color:var(--nx-acc)!important;border-radius:10px!important}
+
+/* ── the side icons: each one says what it is ── */
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge > .vela-sidebar{width:62px!important;padding:6px 0!important;gap:0!important;overflow:hidden auto;scrollbar-width:none}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge > .vela-sidebar::-webkit-scrollbar{display:none}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-group{display:flex;flex-direction:column;align-items:center;gap:1px!important;padding:0!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-sep{width:30px!important;height:1px!important;margin:5px auto!important;background:var(--nxw-edge)!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-btn{width:54px!important;height:40px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:2px!important;border-radius:10px!important;color:var(--nx-mut)!important;background:transparent!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-btn .vela-icon,html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-btn .vela-icon svg{width:17px!important;height:17px!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-btn[data-nxl]::after{content:attr(data-nxl);font:600 9.5px/1 var(--nx-font);letter-spacing:.01em;white-space:nowrap;max-width:54px;overflow:hidden;text-overflow:ellipsis}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-btn:hover{background:color-mix(in srgb,var(--u-fg) 7%,transparent)!important;color:var(--nx-fg)!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-btn[aria-pressed="true"]{background:color-mix(in srgb,var(--nx-acc) 16%,transparent)!important;color:var(--nx-fg)!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-btn[aria-pressed="true"] .vela-icon{color:var(--nx-acc)}
+@media (max-height:859px){
+  html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge > .vela-sidebar{width:46px!important}
+  html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-btn{width:36px!important;height:34px!important}
+  html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-btn[data-nxl]::after{display:none}
+  html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-btn .vela-icon,html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-edge .vela-sidebar-btn .vela-icon svg{width:18px!important;height:18px!important}
+}
+
+/* ── the side panel ── */
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-main > .vela-panel > .vela-panel-header{height:48px!important;min-height:48px!important;padding:0 10px 0 16px!important;border-bottom:1px solid var(--nxw-edge)!important;background:transparent!important;box-sizing:border-box}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-main > .vela-panel .vela-panel-title{font:700 15px/1.2 var(--nx-font)!important;letter-spacing:-.012em;color:var(--nx-fg)!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-main > .vela-panel .vela-panel-close{width:30px!important;height:30px!important;border-radius:9px!important}
+
+/* ── bottom bar: time ranges, the windows under the chart, the clock ── */
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-widget-bottombar{height:42px!important;min-height:42px!important;padding:0 8px!important;gap:1px!important;align-items:center!important;border-top:1px solid var(--nxw-edge)!important;flex-wrap:nowrap!important;overflow:hidden}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-widget-bottombar .vela-bb-range{height:28px!important;border-radius:8px!important;font-weight:600!important;padding:0 7px!important;min-width:0!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-widget-bottombar #velCredit{margin:0 6px 0 4px!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-widget-bottombar #vela-bb-settings{margin-left:2px!important;border-radius:8px!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-widget-bottombar #vwnBar{margin:0 4px 0 6px!important;padding:3px!important;gap:2px!important;border:0!important;border-radius:11px;background:color-mix(in srgb,var(--u-fg) 5%,transparent)}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-widget-bottombar #vwnBar button{height:26px!important;border-radius:8px!important;padding:0 9px!important;font-weight:650!important;font-size:12.5px!important}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-widget-bottombar #vwnBar button.on{background:var(--nxw-card)!important;color:var(--nx-fg)!important;box-shadow:0 1px 2px rgba(0,0,0,.35),0 0 0 1px var(--nxw-edge)}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-strips-below > #vwnBar.asStrip{border:0!important;background:transparent!important;padding:4px 8px!important;gap:2px}
+html.nx #velWs .vela-workspace:not([data-layout="mobile"]) > .vela-ws-strips-below > #vwnBar.asStrip button{height:26px;border-radius:8px;font-weight:650}
+
+/* ── inside the Walls panel: what is on the chart as quiet toggles, the four kinds as one switch ── */
+html.nx #velWs #side .owcOn{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;padding:8px 0 2px!important;margin:0!important;border:0!important;background:transparent!important}
+html.nx #velWs #side .owcOn > span{flex:0 0 100%!important;margin:4px 0 0!important;font:700 10.5px/1.2 var(--nx-font)!important;letter-spacing:.07em!important;text-transform:uppercase!important;color:var(--nx-dim)!important}
+html.nx #velWs #side .owcOn > .qxBr{display:none!important}
+html.nx #velWs #side .owcOn > button{height:27px!important;padding:0 10px!important;border-radius:8px!important;border:1px solid var(--nxw-edge)!important;background:transparent!important;color:var(--nx-mut)!important;font:600 12px/1 var(--nx-font)!important;box-shadow:none!important}
+html.nx #velWs #side .owcOn > button.on{border-color:transparent!important;background:color-mix(in srgb,var(--nx-acc) 15%,transparent)!important;color:var(--nx-acc)!important}
+html.nx #velWs #side .owcOn > button:hover{border-color:var(--nx-acc)!important}
+html.nx #velWs #side .wkb{display:flex!important;gap:2px!important;margin:12px 0 6px!important;padding:3px!important;border:0!important;border-radius:11px!important;background:color-mix(in srgb,var(--u-fg) 6%,transparent)!important}
+html.nx #velWs #side .wkb > button{flex:1 1 auto!important;min-width:0!important;height:28px!important;padding:0 4px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:var(--nx-mut)!important;font:650 11.5px/1 var(--nx-font)!important;letter-spacing:-.01em!important;white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important;text-align:center!important;justify-content:center!important}
+html.nx #velWs #side .wkb > button.on{background:var(--nxw-card)!important;color:var(--nx-fg)!important;box-shadow:0 1px 2px rgba(0,0,0,.35),0 0 0 1px var(--nxw-edge)!important}
+html.nx #velWs #side .wkb > button.off{opacity:.42!important}
+
+/* ── the sheets (Layers, Menu, Templates): quick actions that are on glow softly, they do not shout ── */
+html.nx #u4Sh{--u-bg:var(--nxw-card)}
+html.nx .u7Qb.on{background:color-mix(in srgb,var(--nx-acc) 15%,var(--u-raise,#151619))!important;color:var(--nx-fg)!important;box-shadow:0 0 0 1px color-mix(in srgb,var(--nx-acc) 42%,transparent) inset!important}
+html.nx .u7Qb.on svg,html.nx .u7Qb.on small{color:var(--nx-acc)!important;opacity:1!important}
+
+/* ── the Data hub takes the home page's colours: the same page background, the same cards ── */
+html.nx #dhub{--u-bg:var(--nx-bg);--u-raise:var(--nx-s1);--u-raise2:var(--nx-s2);--u-line:var(--nx-line)}
+html.nx[data-theme="light"] #dhub{--u-line:var(--nx-line)}
+html.nx #dhub [data-hchart] svg{width:15px;height:15px;flex:none}
+html.nx #dhub [data-hchart]{display:inline-flex;align-items:center;gap:6px}
+
+/* ── the Layers button keeps its word on a computer screen (the other words still give way first when the bar is full) ── */
+@media (min-width:1280px){
+  html.nx.u8c3 #velWs .vela-widget-topbar #u4LayB{font-size:12.5px!important;gap:6px!important;padding-left:10px!important;padding-right:8px!important;font-weight:650}
+}
+
+/* ── the phone keeps its edge-to-edge chart; its row of chart buttons becomes one rounded bar like the tab bar under it ── */
+html.nx #velWs .vela-workspace[data-layout="mobile"] > .vela-mobilebar{margin:2px 10px 4px!important;padding:4px!important;gap:2px!important;border:1px solid var(--nxw-edge)!important;border-radius:18px!important;background:var(--nx-s1)!important;box-sizing:border-box}
+html.nx #velWs .vela-workspace[data-layout="mobile"] > .vela-mobilebar .vela-mb-item{border:0!important;background:transparent!important;border-radius:13px!important;box-shadow:none!important}
+html.nx #velWs .vela-workspace[data-layout="mobile"] > .vela-mobilebar .vela-mb-item:active{background:color-mix(in srgb,var(--u-fg) 10%,transparent)!important}
+html.nx #velWs .vela-workspace[data-layout="mobile"] > .vela-mobilebar .vela-mb-symbol{background:color-mix(in srgb,var(--u-fg) 8%,transparent)!important;font-weight:700!important}
+
+/* ── the chart library's own menus, windows and tips take the same corners ── */
+html.nx .vela-ui{--vela-radius-sm:8px!important;--vela-radius-md:10px!important;--vela-radius-lg:14px!important}
+
+/* ── inside every side panel: the quiet 12-pixel layout stays, with soft switches in place of underlined tabs and rounder controls ── */
+html.nx.rpv #side{--rp-acc:var(--nx-acc)}
+html.nx.rpv #side > section{padding:8px 14px 16px!important}
+html.nx.rpv #side :is(.wkb,.seg,.ntSeg,.lqw,.wkw){gap:2px!important;padding:3px!important;margin:8px 0 10px!important;border:0!important;border-bottom:0!important;border-radius:11px!important;background:color-mix(in srgb,var(--rp-fg) 6%,transparent)!important;overflow-x:auto}
+html.nx.rpv #side :is(.wkb,.seg,.ntSeg,.lqw,.wkw) > button{flex:1 1 auto!important;margin:0!important;min-height:26px;padding:5px 6px!important;border:0!important;border-bottom:0!important;border-radius:8px!important;font-weight:600!important;font-size:11.5px!important;text-align:center;justify-content:center}
+html.nx.rpv #side :is(.wkb,.seg,.ntSeg,.lqw,.wkw) > button.on{background:var(--nxw-card)!important;color:var(--rp-hi)!important;box-shadow:0 1px 2px rgba(0,0,0,.3),0 0 0 1px var(--nxw-edge)!important}
+html.nx[data-theme="light"].rpv #side :is(.wkb,.seg,.ntSeg,.lqw,.wkw) > button.on{box-shadow:0 1px 2px rgba(16,24,40,.12),0 0 0 1px var(--nxw-edge)!important}
+html.nx.rpv #side :is(select,input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea){border-radius:9px!important;min-height:30px;padding:5px 10px!important;background:color-mix(in srgb,var(--rp-fg) 4%,transparent)!important}
+html.nx.rpv #side :is(button.hbBtn,.wlp > button,#wlp button:not(.x):not([class*=u5]),#alp button:not([class*=u5]),.ntB button,button.bfGo){border-radius:9px!important;min-height:30px;padding:5px 12px!important;font-weight:600!important}
+html.nx.rpv #side .lqx > button,html.nx.rpv #side .lqSrc button{border-radius:10px!important;padding:6px 8px!important}
+html.nx.rpv #side .lqx > button.on,html.nx.rpv #side .lqSrc button.on{border-color:var(--nx-acc)!important;background:color-mix(in srgb,var(--nx-acc) 12%,transparent)!important}
+html.nx.rpv #side :is(#binfo,.lqfx > button,.bfSwK){border-radius:9px!important}
+html.nx.rpv #side .chips > span,html.nx.rpv #side .bfCh{border-radius:6px!important;padding:2px 7px!important}
+html.nx.rpv #side .owc .bd{border-radius:6px!important}
+html.nx.rpv #side :is(.lqbar,.lqbar2,.bfBar,.ls30B){border-radius:4px!important;height:5px;overflow:hidden}
+html.nx.rpv #side input[type=checkbox]{accent-color:var(--nx-acc)}
+
+/* ── the windows under the chart (Strategy Tester, Bot, Positions): one header, soft tabs, rounder buttons and cards ── */
+html.nx :is(#stw,#posw).velWin{border:0!important;background:var(--nxw-card)!important}
+html.nx :is(#stw,#posw) .btTop{min-height:46px!important;padding:0 10px 0 14px!important;gap:8px!important;align-items:center!important;border-bottom:1px solid var(--nxw-edge)!important;background:transparent!important}
+html.nx :is(#stw,#posw) .btTop .btTt{font:700 14px/1.2 var(--nx-font)!important;letter-spacing:-.01em;color:var(--nx-fg)!important}
+html.nx :is(#stw,#posw) .btTop select{height:30px!important;border-radius:9px!important;border:1px solid var(--nxw-edge)!important;background-color:color-mix(in srgb,var(--u-fg) 4%,transparent)!important;font-weight:600!important}
+html.nx :is(#stw,#posw) .btB{height:30px!important;border-radius:9px!important;border:1px solid var(--nxw-edge)!important;background:transparent!important;font-weight:600!important}
+html.nx :is(#stw,#posw) .btB:hover{background:color-mix(in srgb,var(--u-fg) 7%,transparent)!important}
+html.nx :is(#stw,#posw) .btB.go{background:var(--nx-grad)!important;color:#fff!important;border:0!important;padding:0 14px!important}
+html.nx :is(#stw,#posw) .btTabs{display:flex!important;gap:2px!important;padding:3px!important;border:0!important;border-radius:11px!important;background:color-mix(in srgb,var(--u-fg) 6%,transparent)!important;align-self:center!important;height:auto!important;overflow-x:auto;scrollbar-width:none}
+html.nx :is(#stw,#posw) .btTabs::-webkit-scrollbar{display:none}
+html.nx :is(#stw,#posw) .btTabs > button{height:26px!important;padding:0 10px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:var(--nx-mut)!important;font:650 12px/1 var(--nx-font)!important;white-space:nowrap;box-shadow:none!important}
+html.nx :is(#stw,#posw) .btTabs > button::after{display:none!important}
+html.nx :is(#stw,#posw) .btTabs > button:hover{color:var(--nx-fg)!important}
+html.nx :is(#stw,#posw) .btTabs > button.on{background:var(--nxw-card)!important;color:var(--nx-fg)!important;box-shadow:0 1px 2px rgba(0,0,0,.3),0 0 0 1px var(--nxw-edge)!important}
+html.nx[data-theme="light"] :is(#stw,#posw) .btTabs > button.on{box-shadow:0 1px 2px rgba(16,24,40,.12),0 0 0 1px var(--nxw-edge)!important}
+html.nx :is(#stw,#posw) .btK{border-radius:12px!important;border:1px solid var(--nxw-edge)!important;background:color-mix(in srgb,var(--u-fg) 3%,transparent)!important}
+html.nx :is(#stw,#posw) :is(.bxHead,.xb){border-radius:12px!important;border-color:var(--nxw-edge)!important}
+html.nx #u7Qt{border-radius:13px!important;border:1px solid var(--nxw-edge)!important;background:color-mix(in srgb,var(--nxw-card) 92%,transparent)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 14px 30px -16px rgba(0,0,0,.6)!important;overflow:hidden auto;scrollbar-width:none}
+html.nx #u7Qt::-webkit-scrollbar{display:none}
+html.nx #u7Qt button{border-radius:9px!important}
+</style>
 </head>
 <body>
 <div id="lxBoot" aria-hidden="true"><div class="lxBm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><defs><linearGradient id="lxBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5aa7ff"/><stop offset="1" stop-color="#8f7cff"/></linearGradient></defs><rect x="4" y="4" width="56" height="56" rx="16" fill="#0b0f1a"/><rect x="4.5" y="4.5" width="55" height="55" rx="15.5" fill="none" stroke="#ffffff" stroke-opacity=".10"/><path d="M17 47 L32 15 L47 47" fill="none" stroke="#ffffff" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M22.5 40 L29.5 34.6 L34.6 37.8 L50 24" fill="none" stroke="url(#lxBg)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="24" r="3.1" fill="url(#lxBg)"/></svg></div><div class="lxBn">Chart Pro</div><div class="lxBl"><i></i></div></div>
@@ -16179,7 +16623,7 @@ function swDefs(){
   add("look", "🎨", "Appearance", [
     swH("Theme"),
     swO("theme", "Theme", [["dark", "Dark"], ["light", "Light"]], () => THEME, v => applyTheme(v), "The colours below are kept separately for the dark and the light theme."),
-    swO("lxlook", "Look", [["new", "New"], ["aurora", "Aurora"], ["classic", "Original"]], () => lxLook(), v => lxSetLook(v), "New is the look of the phone app screenshots: neutral greys, one blue accent, the system font, flat cards with round corners. Aurora has glass and glow; Original brings back the earliest colours and flat menus."),
+    swO("lxlook", "Look", [["new", "New"], ["prev", "Previous"], ["aurora", "Aurora"], ["classic", "Original"]], () => (lxLook() === "new" && lxLS("acp_nx") === "off") ? "prev" : lxLook(), v => { lxLS("acp_nx", v === "prev" ? "off" : "on"); lxSetLook(v === "prev" ? "new" : v); try{ if(window.NX_LOOK) NX_LOOK(); }catch(e){} }, "New is the current design: a home page with your markets, today and every tool, and every screen as rounded cards on one canvas, in neutral greys with one accent and the system font. Previous is the look before it. Aurora has glass and glow; Original brings back the earliest colours and flat menus. Changing between New and another look reloads the page."),
     swO("lxmotion", "Animations", [["full", "On"], ["less", "Off"]], () => (document.documentElement.getAttribute("data-motion") === "less" ? "less" : "full"), v => lxSetMotion(v), "Menus, windows and panels move in softly. Switch off on a slow computer."),
     swB("lxwel", "Welcome screen and tour", "Open the welcome screen", () => { swClose(); lxWelcome(); }, "The start screen with the short tour of the site."),
     swT("aimaster", "AI: main switch", () => !(typeof AIM !== "undefined" && AIM.known && !AIM.on), v => { try{ aimSet({on:!!v}); }catch(e){} }, "Off means nothing asks a model: not the AI buttons, not the AI plan, not the news scoring and not the Telegram AI. No other AI switch can turn it back on. Which AI writes (the Windows PC or the Mac) is chosen in the Menu, under AI."),
@@ -26506,7 +26950,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.113";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.114";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -26998,7 +27442,7 @@ function vwnBar(show){
       setTimeout(vwnSync, 30); }); }
   /* a wide screen (the site's menus are in Vela's top bar): the buttons sit in Vela's bottom bar, after the range keys.
      a narrower screen (the menus fill the bottom bar): the buttons get a thin row of their own under it, like the tab row under a TradingView chart */
-  let crowded = false; try{ const hd = VEL.headEl; crowded = !!(hd && hd.classList.contains("inBB")); }catch(e){}
+  let crowded = false; try{ const hd = VEL.headEl; crowded = !!(hd && hd.classList.contains("inBB")) && !(document.documentElement.classList.contains("nx") && document.documentElement.classList.contains("u8tb") && sp.parentElement.clientWidth >= 950); }catch(e){}
   if(crowded){ if(!VWN.strip || !b.isConnected){ undock(); b.classList.add("asStrip"); try{ VWN.strip = VEL.w.context().dockStrip(b, {position:"below-bottombar"}); }catch(e){ VWN.strip = null; b.classList.remove("asStrip"); } } }
   else { if(VWN.strip){ undock(); b.classList.remove("asStrip"); }
     if(b.parentElement !== sp.parentElement || b.nextElementSibling !== sp) sp.parentElement.insertBefore(b, sp); }
@@ -33332,7 +33776,7 @@ function u4Apply(){
   const t = u4TabsEl(); t.hidden = !ph || (document.body.classList.contains("hubon"));
   if(ph){ u4MbLayers(); u4Dock(U4.tab === "chart"); }
   else { u4Dock(false); u4LayBtn(); document.querySelectorAll(".u4MbL").forEach(x => x.remove()); }
-  if(ph && U4.tab !== "chart" && U4.tab !== "menu"){ try{ if(VEL.w.context().panels.openId() !== "chartpro.panel"){ U4.tab = "chart"; u4Dock(true); } }catch(e){} }
+  if(ph && U4.tab !== "chart" && U4.tab !== "menu" && U4.tab !== "home"){ try{ if(VEL.w.context().panels.openId() !== "chartpro.panel"){ U4.tab = "chart"; u4Dock(true); } }catch(e){} }
   u4TabPaint(); u4ShPlace();
 }
 (function(){
@@ -35149,13 +35593,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.113", "at": "2026-12-24T18:52:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.114", "at": "2026-12-25T06:48:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.113", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.114", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
@@ -38341,6 +38785,395 @@ const VP = {sig:"", hf:0, need:0, rows:[], k:22, el:null};
   try{ const o = ixOvSync; ixOvSync = function(){ if(typeof VEL !== "undefined" && VEL.ws){ const ov = document.getElementById("ixOv"); if(ov && ov.firstChild){ ov.textContent = ""; IXS.ovSig = ""; } return; } return o.apply(this, arguments); }; }catch(e){}      // the Original chart's pane buttons and edges are not built under Vela's canvases any more
   try{ const od = ixDrawPanes; ixDrawPanes = function(){ if(typeof VEL !== "undefined" && VEL.ws && !VEL.panes){ VP.skip = (VP.skip || 0) + 1; return; } return od.apply(this, arguments); }; }catch(e){}      // on the Vela chart the panes are drawn in the strip only: they were also painted over the bottom of the chart itself, covering candles
   window.__vp = VP;
+})();
+
+/* ═════════ .114: NX. The new home page, its side menu, and one place from which every function is reached ═════════
+   The home page that was here before (the market map with its links) is kept whole underneath: the map opens from the new page.
+   Nothing below runs in the bots' hidden copies of the page (window.__pane). */
+(function(){
+  if(window.__pane || !document.getElementById("home") || typeof homeOpen !== "function" || typeof store === "undefined") return;
+  const H = document.documentElement;
+  /* The new design is the Look called "New". Settings > Appearance > Look > "Previous" brings back the look before it (and Aurora and Original are
+     as they were): the page then starts without anything below. Changing between them reloads the page, so no half of one look is left in the other. */
+  const nxWant = () => { let off = false; try{ off = localStorage.getItem("acp_nx") === "off"; }catch(e){} return H.classList.contains("u6") && !off; };
+  window.NX_LOOK = () => { try{ if(nxWant() !== H.classList.contains("nx")) setTimeout(() => { try{ if(typeof appReload === "function") appReload(); else location.reload(); }catch(e){} }, 220);   /* the site's own reload keeps the owner signed in */ }catch(e){} };
+  try{ if(typeof lxSetLook === "function"){ const ls = lxSetLook; lxSetLook = function(){ const r = ls.apply(this, arguments); try{ NX_LOOK(); }catch(e){} return r; }; } }catch(e){}   /* wherever the look is changed from */
+  if(!nxWant()) return;
+  H.classList.add("nx");
+  const NX = window.NX = {open:false, tk:null, tkAt:0, tkBusy:false, sp:{}, idx:{}, idxAt:0, idxBusy:false, q:"", tmr:0, n:0, ret:false, sig:{},
+    tab:store.get("nx_tab", "cal") === "news" ? "news" : "cal"};
+  const $i = id => document.getElementById(id), esc = s => escH(s == null ? "" : s);
+  const SVG = d => "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>" + d + "</svg>";
+  const I = {
+    home:SVG("<path d='M3.5 11.2 12 4l8.5 7.2'/><path d='M5.5 9.8V20h4.8v-5.4h3.4V20h4.8V9.8'/>"),
+    chart:SVG("<path d='M7 3.5v3M7 15.5v5M17 3.5v5M17 17v3.5'/><rect x='4.8' y='6.5' width='4.4' height='9' rx='1.2'/><rect x='14.8' y='8.5' width='4.4' height='8.5' rx='1.2'/>"),
+    mkts:SVG("<circle cx='12' cy='12' r='8.5'/><path d='M3.5 12h17M12 3.5c3.2 3.4 3.2 13.6 0 17M12 3.5c-3.2 3.4-3.2 13.6 0 17'/>"),
+    opt:SVG("<path d='M4 6.5h16M4 12h9M4 17.5h13'/><circle cx='17.5' cy='12' r='2.2'/>"),
+    flow:SVG("<path d='M12 3.5s6 6.3 6 11a6 6 0 0 1-12 0c0-4.7 6-11 6-11z'/>"),
+    news:SVG("<rect x='3.5' y='5' width='14' height='14.5' rx='2.2'/><path d='M17.5 9h3v8.3a2.2 2.2 0 0 1-2.2 2.2M7 9.5h7M7 13h7M7 16.5h4.5'/>"),
+    bot:SVG("<rect x='4.5' y='8.5' width='15' height='11' rx='3.2'/><path d='M12 4.5v4M9.2 13.2v2M14.8 13.2v2'/><circle cx='12' cy='3.6' r='1.1'/>"),
+    ai:SVG("<path d='M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z'/><path d='M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z'/>"),
+    grid:SVG("<rect x='3.5' y='3.5' width='7' height='7' rx='1.8'/><rect x='13.5' y='3.5' width='7' height='7' rx='1.8'/><rect x='3.5' y='13.5' width='7' height='7' rx='1.8'/><rect x='13.5' y='13.5' width='7' height='7' rx='1.8'/>"),
+    find:SVG("<circle cx='11' cy='11' r='6.5'/><path d='m16 16 4.5 4.5'/>"),
+    gear:SVG("<circle cx='12' cy='12' r='3'/><path d='M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7'/>"),
+    gear2:(typeof U4_ICO !== "undefined" && U4_ICO.gear) || "",
+    sun:SVG("<circle cx='12' cy='12' r='4'/><path d='M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6'/>"),
+    moon:SVG("<path d='M20 14.2A8 8 0 0 1 9.8 4 8 8 0 1 0 20 14.2z'/>"),
+    lock:SVG("<rect x='5' y='10.5' width='14' height='9.5' rx='2.4'/><path d='M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5'/>"),
+    cal:SVG("<rect x='4' y='5.5' width='16' height='14.5' rx='2.4'/><path d='M4 10h16M8.5 3.5v3.5M15.5 3.5v3.5'/>"),
+    bell:SVG("<path d='M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14z'/><path d='M10 20.5a2.2 2.2 0 0 0 4 0'/>"),
+    map:SVG("<rect x='3.5' y='4.5' width='17' height='15' rx='2.2'/><path d='M12.5 4.5v15M3.5 12.5h9M12.5 9.5h8'/>"),
+    pulse:SVG("<path d='M3 12.5h4l2.2-6 4 12 2.3-6H21'/>"),
+    star:SVG("<path d='m12 4 2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.6-4.8 2.6 1-5.4-4-3.8 5.4-.7z'/>"),
+    go:"<svg viewBox='0 0 16 16' width='14' height='14' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M6 3.5 10.5 8 6 12.5'/></svg>",
+    mark:"<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M4 17.5 9.2 11l3.6 3.4L20 6.5'/><path d='M15.2 6.5H20v4.8'/></svg>"
+  };
+
+  if(I.gear2) I.gear = I.gear2;
+  /* ── the markets on the first row: the ones most people here trade, then whatever else is on the watchlist ── */
+  const CORE = [
+    {id:"gold", n:"Gold", s:"XAU · Binance perpetual", bn:"XAUUSDT", c:"linear-gradient(135deg,#f5c542,#c98a12)", a:"Au"},
+    {id:"btc", n:"Bitcoin", s:"BTC · Binance perpetual", bn:"BTCUSDT", c:"linear-gradient(135deg,#f9a23b,#f7751a)", a:"₿"},
+    {id:"nifty", n:"NIFTY 50", s:"NSE index", ix:"NIFTY", c:"linear-gradient(135deg,#4f8dff,#2f5fe0)", a:"N50"},
+    {id:"bank", n:"NIFTY BANK", s:"NSE index", ix:"BANKNIFTY", c:"linear-gradient(135deg,#9b7bff,#6a48e0)", a:"BN"},
+    {id:"oil", n:"Crude oil", s:"WTI · Binance perpetual", bn:"CLUSDT", c:"linear-gradient(135deg,#6b7a90,#3e4a5c)", a:"CL"},
+    {id:"eth", n:"Ethereum", s:"ETH · Binance perpetual", bn:"ETHUSDT", c:"linear-gradient(135deg,#7f93f5,#5468d6)", a:"Ξ"}];
+  const fmtN = (p, inr) => { if(!(p > 0)) return "–"; const a = Math.abs(p), d = a >= 1000 ? 2 : a >= 10 ? 2 : a >= 1 ? 4 : 6; return p.toLocaleString(inr ? "en-IN" : "en-US", {minimumFractionDigits:Math.min(2, d), maximumFractionDigits:d}); };
+  const pct = v => isFinite(v) ? (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2) + "%" : "";
+  const cls = v => v > 0 ? "up" : v < 0 ? "dn" : "";
+
+  /* every price list the page asks Binance for is kept here too, so this page adds no request of its own while the watchlist is already asking */
+  function tkSet(rows){ const m = {}; for(const r of rows){ if(r && r.symbol) m[r.symbol] = {p:+r.lastPrice, c:+r.priceChangePercent, v:+r.quoteVolume}; } NX.tk = m; NX.tkAt = Date.now(); }
+  try{ const o = bnGet; bnGet = function(path){ const r = o.apply(this, arguments); if(path === "/fapi/v1/ticker/24hr"){ try{ Promise.resolve(r).then(rows => { if(Array.isArray(rows) && rows.length > 2) tkSet(rows); }, () => {}); }catch(e){} } return r; }; }catch(e){}
+  async function tkLoad(){
+    if(NX.tkBusy || Date.now() - NX.tkAt < 14000) return; NX.tkBusy = true;
+    try{ await bnGet("/fapi/v1/ticker/24hr"); }catch(e){} NX.tkBusy = false;
+  }
+  async function spLoad(){                                                              // the small charts: 24 hours in half-hour steps, asked for again every five minutes, one market at a time
+    for(const m of CORE){ if(!m.bn) continue; const c = NX.sp[m.bn]; if(c && Date.now() - c.at < 300000) continue;
+      try{ const k = await bnGet("/fapi/v1/klines?symbol=" + m.bn + "&interval=30m&limit=48"); if(Array.isArray(k) && k.length > 4) NX.sp[m.bn] = {at:Date.now(), v:k.map(x => +x[4]).filter(x => x > 0)}; else NX.sp[m.bn] = {at:Date.now() - 240000, v:(c && c.v) || []}; }
+      catch(e){ NX.sp[m.bn] = {at:Date.now() - 240000, v:(c && c.v) || []}; }
+      if(!NX.open) return; await new Promise(r => setTimeout(r, 120)); }
+  }
+  function ixRow(sym){ try{ return hmQuick().find(r => r.sym === sym) || null; }catch(e){ return null; } }
+  async function ixLoad(){                                                              // NIFTY and NIFTY BANK through the India connection the site already has (free Fyers login, or Dhan)
+    const open = (() => { try{ return dhSessOpen("NSE_EQ", Date.now()); }catch(e){ return true; } })(), gap = open ? 20000 : 300000;
+    if(NX.idxBusy || Date.now() - NX.idxAt < gap || !ixReady()) return; NX.idxBusy = true; NX.idxAt = Date.now();   /* no connection yet: nothing is asked and nothing is counted, so the first price comes as soon as the connection is there */
+    let got = 0;
+    try{
+      const fy = typeof fyReady === "function" && fyReady() && (DH.prov === "fyers" || (typeof fyNiftyUse === "function" && fyNiftyUse()));
+      if(fy){ const rows = CORE.filter(m => m.ix).map(m => ixRow(m.ix)).filter(r => r && r.fy), q = await fyQuotes(rows.map(r => r.id));
+        for(const r of rows){ const v = q && q[r.id]; if(v && +v.lp > 0){ got++; NX.idx[r.sym] = {p:+v.lp, c:v.chp != null && isFinite(+v.chp) ? +v.chp : NaN, hi:+v.high_price || 0, lo:+v.low_price || 0, at:Date.now()}; } } }
+      else if(typeof dhReady === "function" && dhReady() && DH.prov !== "fyers"){ const rows = CORE.filter(m => m.ix).map(m => ixRow(m.ix)).filter(r => r && !r.fy); const body = {}; for(const r of rows) (body[r.seg] = body[r.seg] || []).push(+r.id);
+        if(rows.length){ const res = await dhPost("/marketfeed/ohlc", body, "quote"), data = (res && res.data) || res || {};
+          for(const r of rows){ const q = (data[r.seg] || {})[String(r.id)]; if(q && +q.last_price > 0){ got++; const pc = q.ohlc && +q.ohlc.close; NX.idx[r.sym] = {p:+q.last_price, c:pc > 0 ? (q.last_price - pc)/pc*100 : NaN, hi:(q.ohlc && +q.ohlc.high) || 0, lo:(q.ohlc && +q.ohlc.low) || 0, at:Date.now()}; } } } }
+    }catch(e){ NX.idxErr = String((e && e.message) || e).slice(0, 120); }
+    if(!got) NX.idxAt = Date.now() - gap + 30000;                                       /* nothing came: ask again in half a minute, not after the whole wait */
+    NX.idxBusy = false; if(got && NX.open) paint();
+  }
+  function ixReady(){ try{ return (typeof fyReady === "function" && fyReady()) || (typeof dhReady === "function" && dhReady()); }catch(e){ return false; } }
+  function mkList(){
+    const out = [], seen = new Set();
+    for(const m of CORE){
+      if(m.bn){ const t = NX.tk && NX.tk[m.bn]; if(NX.tk && !t) continue;                 // a market Binance does not list (any more) is left out
+        out.push({k:"c:" + m.id, m, n:m.n, s:m.s, p:t ? t.p : NaN, c:t ? t.c : NaN, sp:(NX.sp[m.bn] || {}).v, go:{bn:m.bn}}); seen.add(m.bn); }
+      else { const r = ixRow(m.ix); if(!r) continue; let q = NX.idx[m.ix]; const wk = "d:" + r.seg + ":" + r.id;
+        if(!q && WL.px[wk] > 0) q = {p:WL.px[wk], c:WL.chg[wk]};
+        out.push({k:"i:" + m.id, m, n:m.n, s:m.s, inr:true, p:q ? q.p : NaN, c:q ? q.c : NaN, hi:q && q.hi, lo:q && q.lo, need:!q && !ixReady(), go:{dh:r}}); seen.add(wk); }
+    }
+    WL.list.forEach((it, n) => { const k = wlKey(it), sym = it.t === "c" ? wlSym(it) : k; if(seen.has(sym) || out.length >= 14) return; seen.add(sym);
+      out.push({k:"w:" + k, n:it.l, s:it.t === "d" ? "Watchlist · India" : "Watchlist", inr:it.t === "d", p:wlPx(k), c:WL.chg[k], sp:it.t === "c" ? undefined : undefined, go:{wl:n}, m:{c:"linear-gradient(135deg,#5b6b84,#3a475c)", a:String(it.l || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase()}}); });
+    return out;
+  }
+  function spark(v, up){
+    if(!v || v.length < 4) return "<span class='sp'></span>";
+    const W = 220, Hh = 46, lo = Math.min.apply(null, v), hi = Math.max.apply(null, v), sp = hi - lo || 1, X = i => (i/(v.length - 1)*W).toFixed(1), Y = x => (4 + (1 - (x - lo)/sp)*(Hh - 10)).toFixed(1);
+    let d = "M" + X(0) + " " + Y(v[0]); for(let i = 1; i < v.length; i++) d += " L" + X(i) + " " + Y(v[i]);
+    const col = up ? "var(--nx-up)" : "var(--nx-dn)", id = "nxg" + (up ? "u" : "d");
+    return "<svg class='sp' viewBox='0 0 " + W + " " + Hh + "' preserveAspectRatio='none' aria-hidden='true'><defs><linearGradient id='" + id + "' x1='0' y1='0' x2='0' y2='1'><stop offset='0' style='stop-color:" + col + ";stop-opacity:.28'/><stop offset='1' style='stop-color:" + col + ";stop-opacity:0'/></linearGradient></defs>" +
+      "<path d='" + d + " L" + W + " " + Hh + " L0 " + Hh + " Z' fill='url(#" + id + ")' stroke='none'/><path d='" + d + "' fill='none' style='stroke:" + col + "' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round' vector-effect='non-scaling-stroke'/></svg>";
+  }
+  function curSym(){ try{ const a = S.assets && S.assets[S.asset]; if(isDh()) return "d:" + (a && a.dh ? a.dh.seg + ":" + a.dh.id : ""); return a && a.bnSym ? a.bnSym : String(S.asset || "").replace(/_(USDC|USDT)$/, "") + "USDT"; }catch(e){ return ""; } }
+  function mkHtml(){
+    const L = mkList(), cur = curSym(); NX.mk = L;
+    return L.map((x, i) => { const up = !(x.c < 0), isCur = (x.go.bn && x.go.bn === cur) || (x.go.dh && cur === "d:" + x.go.dh.seg + ":" + x.go.dh.id);
+      let mid; if(x.p > 0) mid = "<span class='px'>" + fmtN(x.p, x.inr) + "</span><span class='ch " + cls(x.c) + "'>" + (pct(x.c) || "–") + (x.inr ? "<em>today</em>" : "<em>24 h</em>") + "</span>";
+      else mid = "<span class='px na'>" + (x.need ? "Connect India data to see the price" : "Waiting for the price…") + "</span>";
+      let foot; if(x.sp && x.sp.length > 3) foot = spark(x.sp, up);
+      else if(x.hi > x.lo && x.p > 0) foot = "<span class='rg' data-t='today&#39;s range'><i style='left:" + Math.max(0, Math.min(100, (x.p - x.lo)/(x.hi - x.lo)*100)).toFixed(1) + "%'></i></span>";
+      else foot = "<span class='sp'></span>";
+      return "<button type='button' class='nxM" + (isCur ? " cur" : "") + "' data-nxm='" + i + "' title='Open the " + esc(x.n) + " chart'><span class='hd'><span class='av' style='--c:" + x.m.c + "'>" + esc(x.m.a) + "</span><span class='nm'><b>" + esc(x.n) + "</b><small>" + (isCur ? "<em>On the chart now</em>" : esc(x.s)) + "</small></span></span>" + mid + foot + "</button>"; }).join("");
+  }
+  function mkOpen(i){ const x = NX.mk && NX.mk[i]; if(!x) return; NX.ret = false;
+    try{ if(x.go.bn) return hmOpenCrypto(x.go.bn); if(x.go.dh) return hmOpenDhan(x.go.dh); if(x.go.wl != null){ const it = WL.list[x.go.wl]; homeClose(); if(it) wlOpen(it); } }catch(e){ console.warn("nx market", e); } }
+
+  /* ── the cards ── */
+  const card = (id, w, ic, title, sub, body, link) => "<div class='nxC " + w + "' id='nx_" + id + "'><div class='nxCh'><span class='ci'>" + ic + "</span><h3>" + title + "</h3>" + (sub ? "<small>" + sub + "</small>" : "") + (link || "") + "</div><div class='nxCb' id='nxb_" + id + "'>" + body + "</div></div>";
+  const lk = (go, t) => "<button type='button' class='nxLk' data-nxgo='" + go + "'>" + t + I.go + "</button>";
+  const empty = (t, btn) => "<div class='nxE'>" + t + (btn ? "<br>" + btn : "") + "</div>";
+  function facts(){ try{ const a = bfFresh(); if(a && a[0] && a[1]) return a; }catch(e){} return null; }
+  function pulseHtml(){
+    const a = facts(); if(!a || !(lvPrice() > 0)) return empty("The chart is still loading its first candles. The lean of the market shows here as soon as they are in.");
+    const F = a[0], T = a[1]; let chg = NaN; try{ const d0 = pvMoves().day; if(d0 && d0.o) chg = (lvPrice()/d0.o - 1)*100; }catch(e){}
+    let st = []; try{ st = ovwStory(F, T).slice(0, 3); }catch(e){}
+    const flat = !T.dirn || /no clear|mixed/i.test(T.word || "");
+    return "<div class='nxPu'><div class='mk'><small>" + esc(F.name) + " · on the chart now</small><b>" + fmtP(lvPrice()) + "</b><span class='" + cls(chg) + "'>" + (pct(chg) ? pct(chg) + " today" : "") + "</span></div>" +
+      "<div class='dl'>" + (typeof ovwDial === "function" ? ovwDial(T.score, T.ok) : "") + "<b class='" + (flat ? "" : T.dirn > 0 ? "up" : "dn") + "'>" + esc(T.word || "") + "</b><small>" + (T.ok ? esc(T.conf || "") + " agreement · " + T.agree + " of " + T.n : "not enough data yet") + "</small></div>" +
+      (st.length ? "<ul>" + st.map(s => "<li>" + s + "</li>").join("") + "</ul>" : "") + "</div>" +
+      "<div class='nxFt'><button type='button' class='nxBt pri' data-nx='chart'>" + I.chart + "Open the chart</button><button type='button' class='nxBt' data-nxgo='hub:brief'>Briefing</button><button type='button' class='nxBt' data-nxgo='hub:ovw'>At a glance</button></div>" +
+      "<div class='nxNote'>A description of what the data shows right now, not advice.</div>";
+  }
+  function events(){
+    const now = Date.now(), Hh = 72*36e5, ev = [], a = facts(), F = a && a[0];
+    try{ for(const e of (F && F.cal && F.cal.up) || []) if(e.t > now && e.t - now < Hh) ev.push({t:e.t, n:e.title, cc:e.cc || "", w:e.im === "High" ? 2 : e.im === "Medium" ? 1 : 0}); }catch(e){}
+    try{ for(const e of (DRV.d && DRV.d.ov && DRV.d.ov.events) || []) if(e.t > now && e.t - now < Hh && !ev.some(x => x.n.indexOf(e.name) === 0)) ev.push({t:e.t, n:e.name, cc:"", w:e.w || 1}); }catch(e){}
+    return ev.sort((x, y) => x.t - y.t);
+  }
+  function todayHtml(){
+    if(NX.tab === "news"){ const a = facts(), all = (a && a[0] && a[0].news && a[0].news.all) || [];
+      if(!all.length) return empty("No posts from your news sources yet.", "<button type='button' class='nxBt' data-nxgo='hub:feeds'>News sources</button>");
+      return "<div class='nxL'>" + all.slice(0, 6).map(x => "<div><i class='d'></i><span class='t'>" + esc(x.text) + "</span><span class='r'>" + esc(bfAgo(Date.now() - x.t)) + "</span></div>").join("") + "</div>"; }
+    const ev = events(); if(!ev.length) return empty("Nothing is scheduled in the next three days.");
+    const now = Date.now();
+    return "<div class='nxL'>" + ev.slice(0, 6).map(e => "<div><i class='d w" + e.w + "' title='" + (e.w === 2 ? "High impact" : e.w === 1 ? "Medium impact" : "Low impact") + "'></i><span class='t'>" + esc(e.n) + (e.cc ? "<small>" + esc(e.cc) + "</small>" : "") + "</span><span class='r'><b>" + esc(econCd(e.t - now)) + "</b>" + tzHm(e.t) + "</span></div>").join("") + "</div>";
+  }
+  const money = (v, ccy) => { const a = Math.abs(v), d = a >= 1e4 ? 0 : 2; return (v < 0 ? "−" : "") + (ccy || "$") + a.toLocaleString("en-US", {minimumFractionDigits:d, maximumFractionDigits:d}); };   /* whole numbers from 10,000 up, so a figure always fits its tile */
+  function botsHtml(){
+    const guest = window.__role === "guest", d = typeof MACB !== "undefined" ? MACB.d : null; let h = "";
+    if(d && Array.isArray(d.bots)){
+      const on = d.bots.filter(b => !b.off), A = d.acct;
+      h += "<div class='nxKv'><div><small>Bots on the Mac</small><b>" + on.length + " running</b></div>" + (A && A.start > 0 ? "<div><small>Practice account</small><b>" + money(+A.eq, A.ccy) + "</b></div><div><small>Result so far</small><b class='" + cls(A.eq - A.start) + "'>" + (A.eq - A.start >= 0 ? "+" : "") + money(A.eq - A.start, A.ccy) + "</b></div>" : "") + "</div>";
+      if(d.err) h += "<div class='nxE dn' style='padding-top:0'>" + esc(d.err) + "</div>";
+      if(d.bots.length) h += "<div class='nxL'>" + d.bots.slice(0, 4).map(b => { const k = String(b.key).split("|"), st = d.st && d.st[b.id], age = d.age == null ? null : d.age, fresh = st && d.now - st.at < 20000 && age != null && age < 30000; let dot = "", t = "", nm = "";
+          try{ nm = botName(b.k).replace(/ \(.*$/, ""); }catch(e){}
+          if(b.off){ t = "Stopped"; } else if(d.err){ dot = "wait"; t = "Waiting for the Mac"; } else if(!st || !st.started){ dot = "wait"; t = "Starting"; }
+          else if(!fresh){ dot = "wait"; t = "Not answering right now"; } else if(!st.here){ dot = "wait"; t = "Moving back to its market"; }
+          else if(st.op){ dot = "on"; t = (st.op.d > 0 ? "Long" : "Short") + " · <b class='" + cls(st.op.pnl) + "'>" + (st.op.pnl >= 0 ? "+" : "") + esc(money(st.op.pnl, A && A.ccy)) + "</b>"; } else if(st.pend){ dot = "on"; t = "Order waiting"; } else { dot = "on"; t = "Looking for a trade"; }
+          return "<div><i class='d " + dot + "'></i><span class='t'>" + esc(k[0] + " · " + (k[2] || "")) + "<small>" + esc((nm ? nm + " · " : "") + "pretend money") + "</small></span><span class='r'>" + t + "</span></div>"; }).join("") + "</div>";
+      else h += empty("No bot is set up on the Mac yet. A Mac bot keeps trading with pretend money when this page and this computer are off.");
+    } else if(guest) h += empty("Bots run in the owner's account. As a guest you can still test a strategy and trade with pretend money.");
+    else h += empty(typeof MACB !== "undefined" && MACB.err ? esc(MACB.err) : "Bots trade your rules with pretend money. Test a strategy first, then let a bot run it, on this page or on the Mac itself.");
+    return h + "<div class='nxFt'><button type='button' class='nxBt' data-nxgo='tool:bt'>" + I.bot + "Strategy Tester and bots</button><button type='button' class='nxBt' data-nxgo='hub:paper'>Paper trading</button></div>";
+  }
+  function alertsHtml(){
+    let L = []; try{ L = AL.list.filter(a => !a.done); }catch(e){}
+    let h = "<div class='nxKv'><div><small>Alerts waiting</small><b>" + L.length + "</b></div><div><small>On your watchlist</small><b>" + WL.list.length + "</b></div></div>";
+    if(L.length) h += "<div class='nxL'>" + L.slice(0, 4).map(a => { let nm = ""; try{ nm = a.l || a.k || ""; }catch(e){} let lv = ""; try{ lv = a.p != null ? fmtN(+a.p, a.t === "d") : ""; }catch(e){}
+      return "<div><i class='d wait'></i><span class='t'>" + esc(nm) + "<small>" + esc(a.note || (a.dir > 0 ? "when price rises to" : a.dir < 0 ? "when price falls to" : "price alert")) + "</small></span><span class='r'><b>" + esc(lv) + "</b></span></div>"; }).join("") + "</div>";
+    else h += empty("No price alert is waiting. Set one on the chart with a right-click, or in the Alerts panel.");
+    return h + "<div class='nxFt'><button type='button' class='nxBt' data-nx='alerts'>" + I.bell + "Alerts</button><button type='button' class='nxBt' data-nx='watch'>Watchlist</button><button type='button' class='nxBt' data-nxgo='hub:nf'>Telegram alerts</button></div>";
+  }
+  function item(go){ try{ return typeof u8Item === "function" ? u8Item(go) : null; }catch(e){ return null; } }
+  function tile(it, pins, big){ if(!it) return ""; const pinned = pins.indexOf(it.go) >= 0;
+    return "<button type='button' class='nxT" + (big ? " big" : "") + "' data-nxgo='" + esc(it.go) + "' title='" + esc(it.desc ? it.name + ": " + it.desc : it.name) + "'><span class='ic'>" + it.ico + "</span><span class='tx'><b>" + esc(it.name) + "</b>" + (big && it.desc ? "<small>" + esc(it.desc) + "</small>" : "") + "</span>" +
+      "<span class='pn" + (pinned ? " on" : "") + "' role='button' tabindex='0' data-nxpin='" + esc(it.go) + "' title='" + (pinned ? "Remove from your favourites" : "Add to your favourites") + "' aria-label='" + (pinned ? "Remove " : "Add ") + esc(it.name) + (pinned ? " from" : " to") + " your favourites'>" + I.star + "</span></button>"; }
+  function optHtml(){
+    const pins = pinsNow(), L = ["hub:walls", "hub:oa", "hub:bq", "hub:opt", "hub:oh", "hub:dv"].map(item).filter(Boolean);
+    if(!L.length) return empty("The option pages are not part of this edition.");
+    return "<div class='nxQ'>" + L.map(x => tile(x, pins, true)).join("") + "</div>";
+  }
+  function mapHtml(){
+    if(!NX.tk) return "<div class='nxMap'></div>";
+    const rows = Object.keys(NX.tk).filter(k => /USDT$/.test(k) && NX.tk[k].v > 0 && NX.tk[k].p > 0 && isFinite(NX.tk[k].c)).map(k => ({k, l:k.replace(/USDT$/, ""), c:NX.tk[k].c, v:Math.sqrt(NX.tk[k].v)})).sort((a, b) => b.v - a.v).slice(0, 12);
+    if(!rows.length || typeof hmSquarify !== "function") return "<div class='nxMap'></div>";
+    const box = $i("nxb_map"), W = Math.max(200, Math.round((box && box.clientWidth) || 300)), Hh = Math.max(200, Math.round((box && box.clientHeight) || 216)); let out = "";
+    try{ const R = hmSquarify(rows, 0, 0, W, Hh);
+      for(const r of R){ const col = hmCol(r.it.c, 5), name = r.w >= 16 + r.it.l.length*8.2 && r.h >= 22, both = name && r.h >= 44 && r.w >= 58;
+        out += "<button type='button' class='" + (col.dark ? "dk" : "") + "' data-nxmt='" + esc(r.it.k) + "' title='" + esc(r.it.l) + " " + pct(r.it.c) + " · open its chart' style='left:" + (r.x/W*100).toFixed(2) + "%;top:" + (r.y/Hh*100).toFixed(2) + "%;width:calc(" + (r.w/W*100).toFixed(2) + "% - 2px);height:calc(" + (r.h/Hh*100).toFixed(2) + "% - 2px);background:" + col.bg + "'>" + (name ? "<b>" + esc(r.it.l) + "</b>" : "") + (both ? "<span>" + pct(r.it.c) + "</span>" : "") + "</button>"; } }catch(e){ return "<div class='nxMap'></div>"; }
+    return "<div class='nxMap' data-w='" + W + "x" + Hh + "'>" + out + "</div>";
+  }
+  function pinsNow(){ try{ return typeof u8Pins === "function" ? u8Pins() : []; }catch(e){ return []; } }
+  function toolsHtml(){
+    let G = []; try{ G = typeof u8Groups === "function" ? u8Groups() : []; }catch(e){}
+    const pins = pinsNow(), q = NX.q.trim().toLowerCase();
+    G = G.map(([g, its]) => [g, its.filter(x => x.go !== "tool:home")]).filter(x => x[1].length);
+    if(q){ const all = []; for(const [g, its] of G) for(const x of its) if((x.name + " " + (x.desc || "") + " " + g).toLowerCase().indexOf(q) >= 0) all.push(x);
+      return all.length ? "<div class='nxG'><h3>" + all.length + " found</h3><div class='nxQ'>" + all.map(x => tile(x, pins)).join("") + "</div></div>" : "<p class='nxNone'>Nothing matches “" + esc(NX.q.trim()) + "”. Try a shorter word, or press " + esc(typeof lxModKey === "function" ? lxModKey() : "Ctrl") + " K to search everything, settings included.</p>"; }
+    let h = "";
+    for(const [g, its] of G) h += "<div class='nxG'><h3>" + esc(g) + "</h3><div class='nxQ'>" + its.map(x => tile(x, pins)).join("") + "</div></div>";
+    return h;
+  }
+  function dockHtml(){
+    const pins = pinsNow(), P = pins.map(item).filter(x => x && x.go !== "tool:home").slice(0, 12);
+    return P.length ? P.map(x => tile(x, pins)).join("") : "<p class='nxNone'>Nothing here yet. Under Every tool, press the star on a page and it stays here.</p>";
+  }
+  function toolCount(){ try{ return u8Groups().reduce((s, g) => s + g[1].filter(x => x.go !== "tool:home").length, 0); }catch(e){ return 0; } }
+
+  /* ── building the page once, then only filling what changed ── */
+  function set(id, html){ const el = $i(id); if(!el) return; if(NX.sig[id] === html) return; NX.sig[id] = html; el.innerHTML = html; }
+  const RAIL = [["home", I.home, "Home", ""], ["chart", I.chart, "Chart", "nx:chart"], ["mk", I.mkts, "Markets", "hub:mk"], ["opt", I.opt, "Options", "hub:oa"], ["flow", I.flow, "Order flow", "hub:liq"], ["news", I.news, "Briefing", "hub:brief"], ["bots", I.bot, "Bots", "tool:bt"], ["ai", I.ai, "AI", "nx:ai"], ["all", I.grid, "All tools", "nx:tools"]];
+  function build(){
+    const host = $i("home"); if(!host || $i("nxHome")) return;
+    try{ if(host.parentElement !== document.body) document.body.appendChild(host); }catch(e){}
+    const el = document.createElement("div"); el.id = "nxHome";
+    el.innerHTML = "<div class='nxRail' role='navigation' aria-label='Main menu'><button type='button' class='nxLogo' data-nx='top' title='Chart Pro' aria-label='Chart Pro: to the top of the home page'>" + I.mark + "</button>" +
+      RAIL.map(r => "<button type='button' class='nxN" + (r[0] === "home" ? " on" : "") + "' " + (r[3] ? (r[3].indexOf("nx:") === 0 ? "data-nx='" + r[3].slice(3) + "'" : "data-nxgo='" + r[3] + "'") : "data-nx='top' aria-current='page'") + ">" + r[1] + "<span>" + r[2] + "</span></button>").join("") +
+      "<span class='nxSp'></span><span class='nxSep'></span><button type='button' class='nxN' data-nx='find'>" + I.find + "<span>Search</span></button><button type='button' class='nxN' data-nx='set'>" + I.gear + "<span>Settings</span></button></div>" +
+      "<div class='nxMain' id='nxMain'><div class='nxW'>" +
+      "<div class='nxMapBar'><button type='button' class='nxBt' data-nx='mapx'>‹ Home</button><h2>Market map</h2></div>" +
+      "<div class='nxTop'><div class='nxHi'><h1 id='nxHello'></h1><p id='nxDate'></p></div><button type='button' class='nxFind' data-nx='find' aria-label='Search pages, tools, markets and settings'>" + I.find + "<span>Search pages, tools, markets, settings</span><kbd id='nxKbd'></kbd></button>" +
+      "<button type='button' class='nxIB' data-nx='theme' id='nxTheme' title='Switch between dark and light' aria-label='Switch between dark and light'></button><button type='button' class='nxIB' data-nx='set' title='Settings' aria-label='Settings'>" + I.gear + "</button><button type='button' class='nxIB' data-nx='lock' id='nxLock' title='Lock now' aria-label='Lock now' hidden>" + I.lock + "</button></div>" +
+      "<div class='nxSes' id='nxSes'></div>" +
+      "<div class='nxH2'><h2>Your markets</h2><small>tap one to open its chart</small><button type='button' class='nxLk' data-nx='watch'>Watchlist" + I.go + "</button></div><div class='nxMk' id='nxMk'></div>" +
+      "<div class='nxH2'><h2>Quick access</h2><small>your favourites</small><button type='button' class='nxLk' data-nx='tools'>All tools" + I.go + "</button></div><div class='nxQ dock' id='nxDock'></div>" +
+      "<div class='nxH2'><h2>Right now</h2><small id='nxAsOf'></small></div><div class='nxGrid'>" +
+        card("pulse", "w5", I.pulse, "Market pulse", "", "", "") +
+        "<div class='nxC w4' id='nx_today'><div class='nxCh'><span class='ci'>" + I.cal + "</span><h3>Today</h3><span class='nxTabs' role='tablist'><button type='button' data-nxtab='cal'>Calendar</button><button type='button' data-nxtab='news'>News</button></span></div><div class='nxCb' id='nxb_today'></div><div class='nxFt'><button type='button' class='nxBt' data-nxgo='hub:cal'>Calendar</button><button type='button' class='nxBt' data-nxgo='hub:trend'>Trending</button></div></div>" +
+        card("map", "w3", I.map, "Market map", "", "", "<button type='button' class='nxLk' data-nx='map'>Full map" + I.go + "</button>") +
+        card("bots", "w4", I.bot, "Bots", "", "", "") +
+        card("alerts", "w4", I.bell, "Alerts and watchlist", "", "", "") +
+        card("opt", "w4", I.opt, "Options desk", "", "", lk("hub:oa", "Analysis")) +
+      "</div>" +
+      "<div class='nxTl' id='nxTools'><div class='nxTlH'><div><h2>Every tool</h2><small id='nxTlN'></small></div><label class='nxTlQ'>" + I.find + "<input id='nxQ' type='search' placeholder='Find a page or tool' autocomplete='off' spellcheck='false' aria-label='Find a page or tool'></label></div><div id='nxTl'></div></div>" +
+      "<div class='nxEnd'><label><input type='checkbox' id='nxStart'> Open this page when the site starts</label><button type='button' class='nxLk' data-nxgo='hub:help'>Help</button><button type='button' class='nxLk' data-nxgo='hub:chg' id='nxChg'>What is new</button><span id='nxVer'></span></div>" +
+      "</div></div>";
+    host.insertBefore(el, host.firstChild);
+    el.addEventListener("click", click); logo();
+    try{ $i("nxMk").addEventListener("scroll", mkFade, {passive:true}); }catch(e){}
+    el.addEventListener("keydown", e => { if((e.key === "Enter" || e.key === " ") && e.target && e.target.dataset && e.target.dataset.nxpin){ e.preventDefault(); e.stopPropagation(); pin(e.target.dataset.nxpin); } });
+    const q = $i("nxQ"); q.addEventListener("input", () => { NX.q = q.value; set("nxTl", toolsHtml()); });
+    q.addEventListener("keydown", e => { e.stopPropagation(); if(e.key === "Escape"){ if(q.value){ q.value = ""; NX.q = ""; set("nxTl", toolsHtml()); } else q.blur(); } else if(e.key === "Enter"){ const b = document.querySelector("#nxTl .nxT"); if(b && NX.q.trim()) go(b.dataset.nxgo); } });
+    const st = $i("nxStart"); st.checked = store.get("home_start", false) === true; st.addEventListener("change", () => { store.set("home_start", !!st.checked); const o = $i("hmStart"); if(o) o.checked = st.checked; });
+    try{ $i("nxKbd").textContent = (typeof lxModKey === "function" ? lxModKey() : "Ctrl") + " K"; }catch(e){}
+  }
+  function paintTop(){
+    const d = new Date(); let hello = "Welcome"; try{ hello = lxGreeting(); }catch(e){}
+    set("nxHello", esc(hello)); set("nxDate", "<b>" + esc(d.toLocaleDateString(undefined, {weekday:"long", day:"numeric", month:"long"})) + "</b> · your markets, today&#39;s events and every tool in one place");
+    let ses = ""; try{ ses = lxSessions().map(s => "<span class='" + (s.on ? "on" : "") + "'><i></i><b>" + esc(s.n) + "</b>" + esc((s.on ? "open · " : "") + s.note) + "</span>").join(""); }catch(e){}
+    try{ const c = u4Status(); if(c && c.txt) ses += "<span class='nxConn " + esc(c.cls) + "' title='The data connection of the chart'><i></i>" + esc(c.txt) + "</span>"; }catch(e){}
+    set("nxSes", ses);
+    const light = H.dataset.theme === "light"; set("nxTheme", light ? I.moon : I.sun);
+    const lk2 = $i("lock"), my = $i("nxLock"); if(my) my.hidden = !(lk2 && !lk2.hidden);
+    const guest = window.__role === "guest", cg = $i("nxChg"); if(cg) cg.hidden = guest || !item("hub:chg");
+    const v = (window.__upd && String(window.__upd).indexOf("__CHG") < 0) ? window.__upd : ""; set("nxVer", "Chart Pro" + (v ? " · version " + esc(v) : ""));
+    const n = toolCount(); set("nxTlN", n ? n + " pages and tools, grouped. The star keeps one in Quick access at the top." : "");
+    document.querySelectorAll("#nxHome [data-nxtab]").forEach(b => { const on = b.dataset.nxtab === NX.tab; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+  }
+  function paint(all){
+    if(!NX.open || !$i("nxHome")) return; NX.n++;
+    paintTop(); phoneTab(); set("nxMk", mkHtml()); mkFade();
+    if(all || NX.n % 2 === 0){ set("nxb_pulse", pulseHtml()); set("nxb_today", todayHtml()); set("nxb_bots", botsHtml()); set("nxb_alerts", alertsHtml()); set("nxb_map", mapHtml());
+      const a = facts(); set("nxAsOf", a && a[0] && a[0].t ? "as of " + tzHm(a[0].t) : ""); }
+    if(all || NX.n % 6 === 0){ set("nxb_opt", optHtml()); set("nxDock", dockHtml()); set("nxTl", toolsHtml());      /* also now and then: a tool that registers itself after the start (the calculators do), or a favourite changed in the Menu, shows up by itself */
+      const n = toolCount(); set("nxTlN", n ? n + " pages and tools, grouped. The star keeps one in Quick access at the top." : ""); }
+  }
+  function mkFade(){ const m = $i("nxMk"); if(m) m.classList.toggle("more", m.scrollWidth - m.clientWidth - m.scrollLeft > 12); }
+  function pull(){ if(!NX.open) return; try{ if(typeof HID === "function" && HID()) return; }catch(e){}
+    tkLoad(); spLoad(); ixLoad(); try{ if(typeof wlPoll === "function" && Date.now() - (WL.at || 0) > 14000) wlPoll(); }catch(e){}
+    try{ if(typeof macLoad === "function" && window.__role !== "guest" && (!MACB.at || Date.now() - MACB.at > 15000)) macLoad(); }catch(e){} }
+  function pin(g){ try{ const on = pinsNow().indexOf(g) < 0; u8PinSet(g, on); }catch(e){} NX.sig.nxTl = NX.sig.nxb_opt = NX.sig.nxDock = ""; set("nxb_opt", optHtml()); set("nxDock", dockHtml()); set("nxTl", toolsHtml()); }
+  function go(g){ g = String(g || ""); if(!g) return; const k = g.split(":")[0];
+    if(k === "hub" && !item(g)){ try{ toast("That page is not part of this edition."); }catch(e){} return; }
+    NX.ret = k === "hub" || g === "tiles"; homeClose(); try{ u4Go(g); }catch(e){ console.warn("nx go", e); } }
+  /* Settings live on the chart (its window sits in the chart's own layer, and most settings change the chart while you watch), so the home page steps
+     aside for them. Done, the window's ✕ or Esc lead back here; an "Open ..." shortcut inside Settings leads where it says. */
+  function setOpen(){
+    NX.ret = false; homeClose(); NX.setRet = true;
+    setTimeout(() => { try{ swOpen(); }catch(e){ try{ u4Go("set"); }catch(x){} }
+      let n = 0, seen = false; clearInterval(NX.setT);
+      NX.setT = setInterval(() => { n++; let on = false; try{ on = !!SW.open; }catch(e){} if(on) seen = true; if((seen && !on) || (!seen && n > 16) || HM.open){ clearInterval(NX.setT); setTimeout(() => { NX.setRet = false; }, 400); } }, 250); }, 30);
+  }
+  function setBack(){ if(!NX.setRet) return; setTimeout(() => { try{ if(NX.setRet && !SW.open && !HM.open && !HUB.open){ NX.setRet = false; homeOpen(); } }catch(e){} }, 180); }
+  document.addEventListener("click", e => { if(!NX.setRet) return; const t = e.target; if(t && t.closest && t.closest("[data-sx='done'],.sxDone,.vela-dialog-close,.sxX,[data-sx='x']")) setBack(); }, true);
+  addEventListener("keydown", e => { if(NX.setRet && e.key === "Escape") setBack(); }, true);
+  function logo(){ try{ const b = document.querySelector("#nxHome .nxLogo"); if(!b || typeof logoSvg !== "function") return; const k = logoKind(); if(b.dataset.lg !== k){ b.dataset.lg = k; b.classList.add("lgx"); b.innerHTML = logoSvg(k, 42, true, "#ffffff", "lgNx"); } }catch(e){} }
+  try{ if(typeof logoApply === "function"){ const la = logoApply; logoApply = function(){ const r = la.apply(this, arguments); logo(); return r; }; } }catch(e){}
+  function mapMode(on){ const h = $i("home"); if(!h) return; h.classList.toggle("nxMapOn", !!on); if(on){ try{ hmSync(); hmLoad(true); setTimeout(() => { try{ hmRender(); }catch(e){} }, 60); }catch(e){} } else { const m = $i("nxMain"); if(m) m.scrollTop = 0; } }
+  function click(e){
+    const t = e.target; let b;
+    if(b = t.closest("[data-nxpin]")){ e.preventDefault(); e.stopPropagation(); return pin(b.dataset.nxpin); }
+    if(b = t.closest("[data-nxm]")) return mkOpen(+b.dataset.nxm);
+    if(b = t.closest("[data-nxmt]")){ NX.ret = false; try{ hmOpenCrypto(b.dataset.nxmt); }catch(x){} return; }
+    if(b = t.closest("[data-nxtab]")){ NX.tab = b.dataset.nxtab === "news" ? "news" : "cal"; store.set("nx_tab", NX.tab); paintTop(); set("nxb_today", todayHtml()); return; }
+    if(b = t.closest("[data-nxgo]")) return go(b.dataset.nxgo);
+    if(b = t.closest("[data-nx]")){ const k = b.dataset.nx;
+      if(k === "chart"){ NX.ret = false; return homeClose(); }
+      if(k === "top"){ mapMode(false); const m = $i("nxMain"); if(m) m.scrollTop = 0; return; }
+      if(k === "find"){ try{ lxCmdOpen(""); }catch(x){} return; }
+      if(k === "theme"){ try{ $i("theme").click(); }catch(x){} setTimeout(() => paint(true), 30); return; }
+      if(k === "set") return setOpen();
+      if(k === "lock"){ try{ $i("lock").click(); }catch(x){} return; }
+      if(k === "map") return mapMode(true);
+      if(k === "mapx") return mapMode(false);
+      if(k === "tools"){ mapMode(false); const s = $i("nxTools"), m = $i("nxMain"); if(s && m) m.scrollTop = s.offsetTop - 12; const q = $i("nxQ"); if(q && innerWidth > 860) setTimeout(() => q.focus(), 250); return; }
+      if(k === "ai"){ NX.ret = false; homeClose(); try{ if(window.U4 && U4.on && U4.ph) u4Tab("ai"); else aicOpen(); }catch(x){} return; }
+      if(k === "alerts" || k === "watch"){ NX.ret = false; try{ if(window.U4 && U4.on && U4.ph){ homeClose(); u4Tab(k === "alerts" ? "alerts" : "watch"); } else hmPanel(k === "alerts" ? "alp" : "wlp"); }catch(x){} return; }
+    }
+  }
+
+  /* ── opening and closing: the old functions keep doing their part (the map underneath, the watchlist prices) ── */
+  function opened(){
+    try{ if(!HM.open) return; build(); NX.open = true; NX.ret = false; NX.sig = {}; mapMode(false);
+      const el = $i("nxHome"); el.classList.remove("nxIn"); void el.offsetWidth; el.classList.add("nxIn"); const m = $i("nxMain"); if(m) m.scrollTop = 0;
+      paint(true); pull(); clearInterval(NX.tmr); NX.tmr = setInterval(() => { paint(false); if(NX.n % 3 === 0) pull(); }, 2000);
+      document.body.classList.add("nxHomeOn"); phoneTab(); }catch(e){ console.warn("nx home", e); }
+  }
+  function phoneTab(){ try{ if(NX.open && window.U4 && U4.on && U4.ph && U4.tab !== "home" && (U4.tab === "chart" || U4.tab === "watch")){ U4.tab = "home"; u4TabPaint(); } }catch(e){} }
+  try{ const o = homeOpen; homeOpen = function(){ const r = o.apply(this, arguments); opened(); return r; }; }catch(e){}
+  try{ const o = homeClose; homeClose = function(){ const was = NX.open; const r = o.apply(this, arguments); try{ if(was && !HM.open){ NX.open = false; clearInterval(NX.tmr); document.body.classList.remove("nxHomeOn"); if(window.U4 && U4.on && U4.ph && U4.tab === "home"){ U4.tab = "chart"; try{ u4TabPaint(); }catch(e){} } } }catch(e){} return r; }; }catch(e){}
+  /* leaving a page that was opened from here with its close button leads back here; its Chart button leads to the chart */
+  try{ const d = $i("dhub"); if(d) d.addEventListener("click", e => { const t = e.target; if(t.closest && t.closest("[data-hchart]")){ NX.ret = false; return; } if(t.closest && (t.closest("[data-hx]") || t.closest("#nxHubHome"))){ const want = NX.ret || !!t.closest("#nxHubHome"); setTimeout(() => { try{ if(t.closest("#nxHubHome") && HUB.open) hubClose(true); if(want && !HUB.open){ NX.ret = false; homeOpen(); } }catch(x){} }, 0); } }); }catch(e){}
+  try{ const o = hubOpen; hubOpen = function(){ const r = o.apply(this, arguments); try{ const rt = document.querySelector("#dhub .hbRight"); if(rt && !$i("nxHubHome")){ const b = document.createElement("button"); b.type = "button"; b.id = "nxHubHome"; b.className = "hbBtn"; b.title = "Home: your markets, today and every tool"; b.innerHTML = I.home + "<span>Home</span>"; rt.insertBefore(b, rt.querySelector("[data-hchart]") || rt.firstChild); } const ch = rt && rt.querySelector("[data-hchart]"); if(ch && !ch.dataset.nx){ ch.dataset.nx = "1"; ch.innerHTML = I.chart + "<span>Chart</span>"; } }catch(e){} return r; }; }catch(e){}
+
+  /* ── the way home from the chart: a button at the left end of the chart's top bar ── */
+  function bar(){
+    try{ const ph = !!(window.U4 && U4.ph); let tb = document.querySelector("#velWs .vela-widget-topbar"), anchor = null;
+      if(tb && tb.offsetWidth){ const me = $i("u7Me"); anchor = me && me.parentElement === tb ? me.nextSibling : tb.firstChild; }
+      else { tb = null; const row = $i("wsRow");                    /* the Original chart engine: at the head of its row of chart tabs, where it takes no room from the top bar's own buttons */
+        if(row && row.offsetWidth){ tb = row; anchor = row.firstChild; } }
+      let b = $i("nxHomeBtn"); const want = !!tb && !ph;
+      if(!want){ if(b) b.remove(); return; }
+      if(!b){ b = document.createElement("button"); b.type = "button"; b.id = "nxHomeBtn"; b.title = "Home: your markets, today and every tool"; b.innerHTML = I.home + "<span>Home</span>"; b.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); homeOpen(); }); }
+      if(b.parentElement !== tb || (anchor !== b && b.nextSibling !== anchor)) tb.insertBefore(b, anchor === b ? b.nextSibling : anchor); }catch(e){}
+  }
+  setInterval(bar, 1500); setTimeout(bar, 600);
+
+  /* ── the phone: Home takes the first place in the bar at the bottom (the watchlist is on the home page and in the Menu) ── */
+  try{ if(typeof U4_TABS !== "undefined" && typeof u4Tab === "function" && !U4_TABS.some(x => x[0] === "home")){
+      const i = U4_TABS.findIndex(x => x[0] === "watch"); const tabHome = ["home", "Home", (typeof U4_ICO !== "undefined" && U4_ICO.home) || I.home]; if(i >= 0) U4_TABS.splice(i, 1, tabHome); else U4_TABS.unshift(tabHome);
+      const old = $i("u4Tabs"); if(old){ const hid = old.hidden; old.remove(); try{ const n = u4TabsEl(); n.hidden = hid; u4TabPaint(); }catch(e){} }
+      const o = u4Tab; u4Tab = function(tab, quiet){ if(tab === "home"){ if(!U4.on) return; try{ u4ShClose(); }catch(e){} try{ u4PgShow(false); }catch(e){} try{ if(HUB.open) hubClose(true); }catch(e){} try{ u4Panel(false); }catch(e){} homeOpen(); U4.tab = "home"; try{ u4TabPaint(); }catch(e){} return; }
+        try{ if(HM.open){ NX.ret = false; homeClose(); } }catch(e){} return o.apply(this, arguments); }; } }catch(e){ console.warn("nx tabs", e); }
+
+  /* ── the first screen: the home page, unless this browser's user unticks it at the foot of the page. The page's own start (a timer set before this
+     part ran) opens the old home; this part then takes over. ── */
+  try{ if(store.get("nx_first", null) == null){ store.set("nx_first", 1); if(store.get("home_start", null) !== true) store.set("home_start", true); } }catch(e){}
+  setTimeout(() => { try{ if(HM.open){ if(!NX.open) opened(); } else if(store.get("home_start", false) === true) homeOpen(); }catch(e){} }, 0);
+  NX.build = build; NX.paint = paint; NX.go = go;
+})();
+
+/* ═════════ .114: NX workspace. The chart screen's side of the new design (see the styles of the same name) ═════════ */
+(function(){
+  if(window.__pane || !document.documentElement.classList.contains("nx")) return;
+  const $i = id => document.getElementById(id);
+  /* the styles of the new design come last, after every style the page adds while it starts */
+  function last(){ try{ const s = $i("nxCss"); if(s && s.parentElement && s !== s.parentElement.lastElementChild) s.parentElement.appendChild(s); }catch(e){} }
+  last(); setTimeout(last, 1500); setTimeout(last, 6000);
+  /* the side panel reaches down to the foot of the screen: how wide it is, and how much lies under the chart row */
+  let key = "";
+  function tail(){
+    try{ const ws = document.querySelector("#velWs .vela-workspace"); if(!ws) return; const main = ws.querySelector(":scope > .vela-ws-main"); if(!main) return;
+      const mob = ws.getAttribute("data-layout") === "mobile" || ws.hasAttribute("data-fullscreen"); let w = 0, on = false, t = 0;
+      if(!mob){ const mr = main.getBoundingClientRect(); const ps = [...main.children].filter(e => e.classList.contains("vela-panel") && e.offsetWidth > 0 && getComputedStyle(e).position !== "absolute" && getComputedStyle(e).position !== "fixed");
+        for(const e of ps){ const r = e.getBoundingClientRect(); if(Math.abs(r.right - mr.right) < 2 || w > 0) w += r.width; }
+        const wr = ws.getBoundingClientRect(), pad = parseFloat(getComputedStyle(ws).paddingBottom) || 0; t = Math.max(0, Math.round(wr.bottom - pad - mr.bottom));
+        on = w > 40 && t > 8 && innerWidth > 820 && mr.width - w > 240; }
+      /* the floating bar of favourite drawing tools never hangs over the windows under the chart: it ends where the chart's card ends */
+      try{ const qt = $i("u7Qt"), g = ws.querySelector(":scope > .vela-ws-main > .vela-ws-grid"); if(qt && g && !mob && qt.offsetWidth){ const gb = g.getBoundingClientRect(), qr = qt.getBoundingClientRect(), mh = Math.max(44, Math.floor(gb.bottom - qr.top - 8)); const v = mh + "px"; if(qt.style.maxHeight !== v) qt.style.maxHeight = v; } else if(qt && qt.style.maxHeight) qt.style.maxHeight = ""; }catch(e){}
+      const k = on ? Math.round(w) + "|" + t : ""; if(k === key) return; key = k; ws.classList.toggle("nxwTail", on);
+      if(on){ ws.style.setProperty("--nxwW", Math.round(w) + "px"); ws.style.setProperty("--nxwT", t + "px"); }
+      requestAnimationFrame(() => { try{ window.dispatchEvent(new Event("resize")); }catch(e){} });
+    }catch(e){}
+  }
+  addEventListener("resize", () => setTimeout(tail, 80)); setInterval(tail, 600); setTimeout(tail, 1200);
+  /* the side icons say what they are: a short word under each (the full sentence stays as its tip) */
+  const LBL = {"chartpro.panel":"Panel", "chartpro.pv":"Pro view", "chartpro.tab.owall":"Walls", "chartpro.tab.liqp":"OI flow", "chartpro.tab.oip":"OI change", "chartpro.tab.brp":"Briefing", "chartpro.tab.aip":"AI chat", "chartpro.tab.alp":"Alerts", "chartpro.tab.wlp":"Watchlist",
+    "chartpro.tab.book":"Book", "chartpro.tab.tape":"Tape", "chartpro.tab.bigo":"Big orders", "chartpro.tab.lsp":"Long/Short", "chartpro.tab.ntp":"Notes", "chartpro.tab.tg":"News", "chartpro.tab.econ":"Calendar"};
+  function word(b){ const id = b.getAttribute("data-id") || ""; if(LBL[id]) return LBL[id]; let t = String(b.getAttribute("aria-label") || b.title || "").replace(/^[^A-Za-z0-9]+/, "").split(/[:·]/)[0].trim();
+    if(/^Prediction/i.test(t)) return "Odds"; if(/^Object/i.test(t)) return "Objects"; if(/^Data window/i.test(t)) return "Data"; if(/^Pro Plan/i.test(t)) return "Pro Plan"; return t.length > 11 ? t.slice(0, 10).trim() + "…" : t; }
+  function dock(){ try{ document.querySelectorAll("#velWs .vela-sidebar .vela-sidebar-btn").forEach(b => { const t = word(b); if(t && b.getAttribute("data-nxl") !== t) b.setAttribute("data-nxl", t); }); }catch(e){} }
+  setInterval(dock, 1500); setTimeout(dock, 500);
+  window.NXW = {tail, last, dock};
 })();
 
 /* the last line of the main script: the start-up guard knows the script ran to its end */
