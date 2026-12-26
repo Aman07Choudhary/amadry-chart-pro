@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """
-amadrychartpro server: one program that
+amadry-chart-pro server: one program that
 
   1. serves index.html from this folder,
   2. proxies the calendar (/ff/) and Dhan (/dhan/, /dhanimg/) like the old Netlify _redirects,
@@ -20042,7 +20042,7 @@ class DbnFeed:
         if not cram:
             raise ConnectionError("no sign-in challenge came from the Databento gateway")
         auth = hashlib.sha256((cram + "|" + key).encode("utf-8")).hexdigest() + "-" + key[-5:]
-        s.sendall(("auth=%s|dataset=%s|encoding=dbn|ts_out=0|client=amadrychartpro|heartbeat_interval_s=30\n" % (auth, self.ds)).encode("ascii"))
+        s.sendall(("auth=%s|dataset=%s|encoding=dbn|ts_out=0|client=amadry-chart-pro|heartbeat_interval_s=30\n" % (auth, self.ds)).encode("ascii"))
         ln = f.readline(4096).decode("utf-8", "replace").strip()
         kv = dict(p.split("=", 1) for p in ln.split("|") if "=" in p)
         if kv.get("success") != "1":
@@ -20349,7 +20349,7 @@ class Dbn:
             raise DbnErr("no Databento key saved")
         url = DBN_HIST + path
         data = urllib.parse.urlencode(params)
-        hdr = {"Authorization": "Basic " + base64.b64encode((self.key + ":").encode("utf-8")).decode("ascii"), "User-Agent": "amadrychartpro/1 (python)", "Accept": "*/*"}
+        hdr = {"Authorization": "Basic " + base64.b64encode((self.key + ":").encode("utf-8")).decode("ascii"), "User-Agent": "amadry-chart-pro/1 (python)", "Accept": "*/*"}
         if method == "GET":
             rq = urllib.request.Request(url + "?" + data, headers=hdr)
         else:

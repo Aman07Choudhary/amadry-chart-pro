@@ -15,8 +15,8 @@ there is no account to create with us, and your settings and keys stay on your c
 ## Start it in three steps
 
 1. **Download.** Open the [Releases page](https://github.com/Aman07Choudhary/amadry-chart-pro/releases/latest) and
-   download `amadry-chart-pro-1.0.0.zip`. (If that page shows nothing, press the green **Code** button on the
-   project's main page and choose **Download ZIP**.)
+   download the zip whose name starts with `amadry-chart-pro`. (If that page shows nothing, or to get the newest
+   version, press the green **Code** button on the project's main page and choose **Download ZIP**.)
 2. **Unzip it** (double-click the zip). You get a folder whose name starts with `amadry-chart-pro`. Put it wherever
    you like.
 3. **Double-click the start file** in that folder:
@@ -71,12 +71,30 @@ market with its live price, search, alerts and Settings. The home page opens wit
 news, a market map, the bots and your alerts. The soft glow behind every screen follows the market on your chart: green
 while it is up on the day, red while it is down (Settings › Appearance › Market light switches that off).
 
-Dark and light. Settings › Appearance › Look switches to the earlier looks (Previous, Aurora, Original) at any time.
+Dark and light, by hand or following your device, and five accent colours (Violet, Ocean, Gold, Rose, Graphite) under
+Settings › Appearance › Accent. Settings › Appearance › Look switches to the earlier looks (Previous, Aurora, Original)
+at any time.
 
 **The chart.** Drawn by [Vela](https://velacharts.dev), LuxAlgo's open-source charting library: several charts side by
 side, drawing tools, indicators, replay. Live crypto prices come from Binance, Bybit, OKX, Coinbase, Hyperliquid and
 Deribit with no account. Vela is the chart engine every browser starts with; the original built-in engine can be chosen
-under Settings › Chart › Chart engine.
+under Settings › Chart › Chart engine. Both stand on the same screen: the drawing tools on the left, one bar over the
+chart, one bar under it, the side panel and its icons on the right.
+
+**Several charts, each with every layer.** Put two or more charts on the screen from the Layout menu and each one draws
+the layers you switched on for its own market and timeframe: day breaks, sessions, order walls, taker levels, big trades,
+footprint, the calendar, your indicators, and a Delta strip under it. The layers reach as far back as you scroll. A
+change of market or timeframe stays in its own chart, and a reload brings every chart back as it was. Each chart beside
+the selected one has a small helper in the background; *Layers on every chart* in the Layout menu switches that off if
+your computer is slow.
+
+**The price in the middle.** Double-click (or double-tap) the price scale and the price of now stands exactly in the
+middle of the chart, with the candles on screen still in view, and stays there. The A button beside the scale goes back
+to fitting the candles.
+
+**Tools.** The Tools button under the chart, the bar at the top and the search (Ctrl K) open: Bloomberg Radio, chess,
+quotes, sounds and alerts, the calculator, paper trading, statistics, volatility, the market drivers, data and options,
+centring the price and keeping the screen awake.
 
 **One Settings window.** The ⚙ button (or Alt+S) opens Settings: a list of sections on the left (Favourites,
 Appearance, Chart, Layers, Options, Liquidations, Auto tools, News, AI and alerts, Data, System, and Vela's own settings
