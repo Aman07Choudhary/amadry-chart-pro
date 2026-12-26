@@ -81,26 +81,41 @@ Deribit with no account. Vela is the chart engine every browser starts with; the
 under Settings › Chart › Chart engine. Both stand on the same screen: the drawing tools on the left, one bar over the
 chart, one bar under it, the side panel and its icons on the right.
 
-**Several charts, each with every layer.** Put two or more charts on the screen from the Layout menu and each one draws
-the layers you switched on for its own market and timeframe: day breaks, sessions, order walls, taker levels, big trades,
-footprint, the calendar, your indicators, and a Delta strip under it. The layers reach as far back as you scroll. A
-change of market or timeframe stays in its own chart, and a reload brings every chart back as it was. Each chart beside
-the selected one has a small helper in the background; *Layers on every chart* in the Layout menu switches that off if
-your computer is slow.
+**Several charts, each with every layer.** The square over the chart shows the layouts as pictures: one, two, three, four
+or six charts of the same size, or one large chart with two or three small ones beside or under it. Each chart draws the
+layers you switched on for its own market and timeframe: day breaks, sessions, order walls, limit orders, taker levels,
+big trades, footprint, the calendar, your indicators, and its part of the Delta strip under the charts. The layers reach
+as far back as you scroll. A change of market or timeframe stays in its own chart, and a reload brings every chart back
+as it was. Each chart beside the selected one has a small helper in the background; *The layers of the selected chart* in the
+Layout menu switches that off if your computer is slow. All charts of the page share one live connection for prices and
+one for order books, because some browsers (Safari) allow only a few at a time.
+
+**Right click on the chart** (on a phone or tablet: hold your finger still). The menu knows the price under the pointer:
+an alert there, a practice order there, a line or a note, the price in the middle, this chart alone, only the chart,
+layers, templates, a picture. On a drawing it offers what can be done with that drawing.
+
+**Drawing tools by name.** The small corner of a tool button opens its whole group with a search that looks through all
+102 tools (Alt+D from the keyboard). A drawing's bar sets alerts at its price, copies it, and opens a practice trade from
+a long or short position. When drawings are removed, a message offers Undo; Ctrl Z and Ctrl Y work everywhere on the page.
 
 **The price in the middle.** Double-click (or double-tap) the price scale and the price of now stands exactly in the
 middle of the chart, with the candles on screen still in view, and stays there. The A button beside the scale goes back
 to fitting the candles.
 
-**Tools.** The Tools button under the chart, the bar at the top and the search (Ctrl K) open: Bloomberg Radio, chess,
-quotes, sounds and alerts, the calculator, paper trading, statistics, volatility, the market drivers, data and options,
-centring the price and keeping the screen awake.
+**Tools.** The Tools button under the chart, the bar at the top and the search (Ctrl K) open: Bloomberg Radio (with a sleep
+timer), chess, quotes, sounds and alerts, the calculator, paper trading, statistics, volatility, the market drivers, data
+and options, centring the price and keeping the screen awake. The calculator works out a trade's size from your account,
+the share of it you accept to lose, entry and stop, and what a trade would bring after fees; it takes prices from the
+chart with a click. It is arithmetic, not advice.
 
-**One Settings window.** The ⚙ button (or Alt+S) opens Settings: a list of sections on the left (Favourites,
-Appearance, Chart, Layers, Options, Liquidations, Auto tools, News, AI and alerts, Data, System, and Vela's own settings
-under Chart library) and every setting on one long page on the right, with nothing folded away. The list jumps to a
-section and shows where you are; a search box lists matching settings as you type; a star beside a setting keeps it
-under Favourites, the first section.
+**One Settings window.** The ⚙ button (or Alt+S) opens Settings: the groups at the left (Favourites, Appearance, Chart,
+Layers, Options, Liquidations, Auto tools, News, AI and alerts, Data, System, and Vela's own settings under Chart
+library) and one page at a time at the right, with chips that jump to its parts. Every setting has a short name and one
+line; the small i opens the long note. A search box looks through all of them, and a star beside a setting keeps it under
+Favourites.
+
+**Layers.** What is drawn on the chart, in one sheet: a search, ready-made sets (Clean, Options, Order flow, Everything),
+what is on now, and six groups. The gear of a layer opens exactly its settings.
 
 **Bought and sold per strike on NIFTY and BANKNIFTY.** The option profile's Trade flow, Net flow and "Four bars per
 strike" views count real buys and sells on Deribit. NSE publishes no trade side, so for NIFTY and BANKNIFTY the server
@@ -176,7 +191,8 @@ account, a Pro view with the chart and smart widgets side by side, and calculato
 
 **Scripts.** A day divider and a small reader for simple Pine Script indicators.
 
-Everything is listed inside the page under **Menu › Data hub**, and **Menu › Help** explains each part.
+Everything is listed inside the page: the menus of the bar at the top hold every page and tool, **Help** (under Tools)
+starts with eight things people come to do, and the **?** key shows the keyboard shortcuts.
 
 ---
 
