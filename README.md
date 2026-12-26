@@ -72,8 +72,8 @@ news, a market map, the bots and your alerts. The soft glow behind every screen 
 while it is up on the day, red while it is down (Settings › Appearance › Market light switches that off).
 
 Dark and light, by hand or following your device, and five accent colours (Violet, Ocean, Gold, Rose, Graphite) under
-Settings › Appearance › Accent. Settings › Appearance › Look switches to the earlier looks (Previous, Aurora, Original)
-at any time.
+Settings › Appearance › Accent. The mark in the bar and in the browser's tab can be changed there too (Icon). Settings ›
+Appearance › Look switches to the earlier looks (Previous, Aurora, Original) at any time.
 
 **The chart.** Drawn by [Vela](https://velacharts.dev), LuxAlgo's open-source charting library: several charts side by
 side, drawing tools, indicators, replay. Live crypto prices come from Binance, Bybit, OKX, Coinbase, Hyperliquid and
@@ -96,7 +96,18 @@ layers, templates, a picture. On a drawing it offers what can be done with that 
 
 **Drawing tools by name.** The small corner of a tool button opens its whole group with a search that looks through all
 102 tools (Alt+D from the keyboard). A drawing's bar sets alerts at its price, copies it, and opens a practice trade from
-a long or short position. When drawings are removed, a message offers Undo; Ctrl Z and Ctrl Y work everywhere on the page.
+a long or short position. Drag that bar by its dots and it stays where you drop it, for every drawing and after a reload;
+a double click on the dots lets it go beside the drawing again. The window with a drawing's settings keeps its place too.
+
+**Undo and redo** stand in the bar over the chart at every window size, and as two arrows over the chart on a phone while
+you draw. Ctrl Z and Ctrl Y work everywhere on the page, and a message offers Undo when drawings are removed.
+
+**Icons that grow under the pointer.** Point at an icon at the right side, in the drawing tools, in the quick bar or in the
+bars at the top: it grows, its neighbours a little, and its name comes up beside it with a line on what it does. The strip
+at the right shows only icons, so the chart has the room (Settings › Appearance › Names at the right side brings the words
+back; on a touch screen they are always there). What you choose slides to its place, menus grow out of their button, dark
+and light change in a circle, and a quiet light follows the pointer. Settings › Appearance: *Icons grow under the pointer*
+(a little, a lot, off) and *Animations* (off stops all of it). A device that asks for less motion gets it by itself.
 
 **The price in the middle.** Double-click (or double-tap) the price scale and the price of now stands exactly in the
 middle of the chart, with the candles on screen still in view, and stays there. The A button beside the scale goes back
@@ -114,8 +125,11 @@ library) and one page at a time at the right, with chips that jump to its parts.
 line; the small i opens the long note. A search box looks through all of them, and a star beside a setting keeps it under
 Favourites.
 
-**Layers.** What is drawn on the chart, in one sheet: a search, ready-made sets (Clean, Options, Order flow, Everything),
-what is on now, and six groups. The gear of a layer opens exactly its settings.
+**Layers, each with a drawing of what it does.** What is drawn on the chart, in one sheet: every layer with a small picture,
+a plain name and one sentence, in six groups that ask the question they answer ("Where are big buyers and sellers
+waiting?"). Point at a layer (hold it on a phone) and the chart shows it alone while the rest turns pale. *Adjust* under a
+layer changes what can be changed about it, in words. Ready-made sets, also as pictures: Clean, Option levels, Order flow,
+Liquidations, Everything, and one of your own. Ctrl K finds a layer by its name from anywhere and switches it.
 
 **Bought and sold per strike on NIFTY and BANKNIFTY.** The option profile's Trade flow, Net flow and "Four bars per
 strike" views count real buys and sells on Deribit. NSE publishes no trade side, so for NIFTY and BANKNIFTY the server
