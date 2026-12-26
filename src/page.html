@@ -17,7 +17,7 @@
    · If the last start in this browser never finished, this one starts in safe mode by itself: the Original chart engine instead of Vela. A bar says so and
      offers the normal start again. An update of the site also tries the normal start again. */
 (function(){
-  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.117", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
+  var W = window, D = document, LS = null, K = "acp_boot", SK = "acp_safe", VER = "2026-12-01.118", prev = null, safe = null, errs = [], t0 = Date.now(), box = null, tm = 0, shownPage = false;
   try{ LS = W.localStorage; }catch(e){}
   /* .105: a browser extension (seen in Safari) can put its own wrapper around the page's append (and kin), and that wrapper takes every added item for an element.
      Added text (Vela's market search adds the words "Navigate", "Open chart"...) then stopped it with "undefined is not an object (evaluating
@@ -53,6 +53,15 @@
   var vf = get("acp_vfail") || {n:0, t:0};
   if(!pane && failed){ if(t0 - (vf.t || 0) > 6*36e5) vf.n = 0; vf.n = (vf.n || 0) + 1; vf.t = t0; set("acp_vfail", vf); }
   if(safe) W.__safeBoot = safe;
+  /* .118: the last start of this version stopped on an error inside the main script. The usual reason is something that was open on the screen, and it would stop the next start as well, and the one after:
+     Reload did not help. So the next start puts the side panel back to Walls; if that one stops too, the layers go back to the usual ones and the indicators stay off. Nothing is thrown away: what was set aside
+     is kept under acp_aside. A start that reaches the chart ends the count. */
+  var mf = get("acp_mfail") || {n:0, t:0};
+  try{ if(!pane && prev && !prev.ok && prev.e && prev.ver === VER && prev.s && prev.s.indexOf("script") >= 0 && prev.s.indexOf("end") < 0 && t0 - prev.t < 7*864e5){
+      mf.n = (t0 - (mf.t || 0) > 864e5 ? 0 : mf.n || 0) + 1; mf.t = t0; set("acp_mfail", mf);
+      var AK = mf.n === 1 ? ["doc_tab"] : ["doc_tab", "doc_show2", "doc_ind"], kept = get("acp_aside") || {}, some = 0;
+      for(var ai = 0; ai < AK.length; ai++){ var raw = G0.call(LS, PX + AK[ai]); if(raw != null){ kept[AK[ai]] = raw; R0.call(LS, PX + AK[ai]); some++; } }
+      kept.t = t0; kept.e = String(prev.e).slice(0, 200); if(some) set("acp_aside", kept); W.__aside = {n:mf.n, some:some}; } }catch(e){}
   var eng = pane ? "classic" : "vela"; try{ if(!pane && get("doc_engine") === "classic") eng = "classic"; set("acp_eng102", null); }catch(e){}      /* .106: the Original chart engine is a choice again (Settings › Chart › Chart engine). Vela is what every browser starts with, and nothing switches to the Original by itself; the hidden bot and data frames (never shown) keep their light drawing */
   /* .104: until the Vela chart is up, a plain cover hides the page under it, so the old layout never shows, not even for the second it used to. The Vela start takes it away,
      or puts on it what stopped the chart. */
@@ -87,7 +96,7 @@
   W.__bootReport = report;
   if(failed && !pane) setTimeout(function(){ report("failed-start"); }, 4000);
   var NAME = {start:"the page opened", script:"the main script started", "vela-start":"loading the Vela chart", "vela-lib":"the Vela library arrived", "vela-up":"the Vela chart was created", end:"the main script finished", ok:"the chart was shown"};
-  W.__bm = function(n){ try{ if(rec.ok) return; n = String(n); if(rec.s[rec.s.length - 1] !== n) rec.s.push(n); if(rec.s.length > 30) rec.s.splice(1, 1); if(n === "ok"){ rec.ok = true; hide(); if(safe){ safe.done = 1; set(SK, safe); setTimeout(safeBar, 1800); } else if(rec.eng !== "classic") set("acp_vfail", null); } save(); }catch(e){} };
+  W.__bm = function(n){ try{ if(rec.ok) return; n = String(n); if(rec.s[rec.s.length - 1] !== n) rec.s.push(n); if(rec.s.length > 30) rec.s.splice(1, 1); if(n === "ok"){ rec.ok = true; hide(); if(mf.n){ mf = {n:0, t:0}; set("acp_mfail", null); } if(W.__aside && W.__aside.some) setTimeout(function(){ try{ W.toast(W.__aside.n === 1 ? "The last start stopped on an error, so the side panel was set back to Walls. A report is on the Mac." : "The last starts stopped on an error, so the panel, the layers and the indicators were set back to the usual ones. A report is on the Mac.", 9000); }catch(e){} }, 2600); if(safe){ safe.done = 1; set(SK, safe); setTimeout(safeBar, 1800); } else if(rec.eng !== "classic") set("acp_vfail", null); } save(); }catch(e){} };
   W.__bmState = function(){ return {rec:rec, prev:prev, safe:safe, errs:errs.slice()}; };
   var foreign = [];
   function own(f){ try{ f = String(f || ""); if(!f) return false; return f.indexOf(location.origin + "/") === 0 || f === location.href || f.split("#")[0] === String(location.href).split("#")[0]; }catch(e){ return false; } }
@@ -126,7 +135,7 @@
       var cp = btn("Copy details", function(){ var t = details(), done = function(ok){ cp.textContent = ok ? "Copied" : "Could not copy"; }; try{ if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(function(){ done(true); }, function(){ done(false); }); return; } }catch(e){}
         try{ var a = D.createElement("textarea"); a.value = t; a.style.cssText = "position:fixed;left:-9999px"; D.body.appendChild(a); a.select(); var ok = D.execCommand("copy"); D.body.removeChild(a); done(ok); }catch(e){ done(false); } });
       r.appendChild(cp); box.appendChild(r);
-      var n = D.createElement("div"); n.style.cssText = "margin-top:9px;font-size:12px;color:#9aa6c4"; n.textContent = "Copy details holds the steps and the error, and nothing personal. Send it along to get this fixed."; box.appendChild(n);
+      var n = D.createElement("div"); n.style.cssText = "margin-top:9px;font-size:12px;color:#9aa6c4"; n.textContent = (err && rec.s.indexOf("end") < 0 ? (mf.n >= 1 ? "Reload once more: the next start also leaves out your layers and indicators (they are kept). " : "Reload: the next start leaves out what was open at the side. ") : "") + "Copy details holds the steps and the error, and nothing personal. Send it along to get this fixed."; box.appendChild(n);
       if(err && rec.s.indexOf("end") < 0) setTimeout(function(){ if(!rec.ok && !shownPage){ splashOff(); show(); } }, 2500);      /* the script stopped before it could take its start screen down */
     }catch(e){}
   }
@@ -11616,7 +11625,7 @@ async function tgLoad(force){
 }
 setInterval(() => { if(tgPoll()) tgLoad(true); }, 30000);
 if(S.show.tg || S.snd.tgRead !== "off") setTimeout(() => tgLoad(true), 1500);
-var tgReady = true; if(!$("tg").hidden){ renderTg(); tgLoad(false); }
+var tgReady = true; try{ if(!$("tg").hidden) renderTg(); }catch(e){ console.warn("Telegram panel at the start", e); } try{ if(!$("tg").hidden) tgLoad(false); }catch(e){}
 
 function syncSrcUI(){ $("src").value = S.src; $("brandSrc").textContent = isDh() ? (DH.prov === "fyers" ? "Fyers · India" : "Dhan · India") : isDbn() ? "Databento · ICE + CME futures" : isYh() ? "Yahoo Finance · world" : isMt() ? "MetaTrader 5 · your broker" : isBn() ? "Binance + Deribit options" : S.src === "tv" ? "TradingView · world" : "Deribit"; dhSyncUI();
   if(S.src === "tv"){ $("asset").placeholder = "World symbol, e.g. XAUUSD…"; $("hint").textContent = "TradingView's own free chart: its tools, indicators and symbol search are inside the box. The timeframe buttons and the theme here set its interval and colours. Order flow, option levels and this page's drawings are not part of it."; return; }
@@ -18860,7 +18869,7 @@ function swDefs(){
     swN("These are settings of the chart, not layers. Switching Layers off (Layers › Quick actions) hides what the site draws on the chart and leaves these as they are."),
     swH("Chart"),
     swO("fibdef", "Fib retracement: levels of a new one", [["classic", "Classic (0, 0.236 … 1)"], ["extension", "Extension"], ["ote", "OTE"]], () => store.get("fibdef", "classic"), v => { store.set("fibdef", v); window.__velaFibDefault = v; try{ VEL.w.chart.drawings.resetToolDefaults("fibretracement"); }catch(e){} }, "Every new Fib retracement starts with this set. A fib's own settings switch it under Level set."),
-    NXC ? swT("nxmark", "Name behind the chart", () => store.get("nx_mark", true) !== false, v => { store.set("nx_mark", !!v); try{ draw(); }catch(e){} }, "The market's name and its timeframe stand behind the candles, barely visible, so a picture of the chart always says what it shows.") : swT("velwm", "Symbol name behind the chart (Vela)", () => store.get("velwm", false) === true, v => { store.set("velwm", !!v); document.body.classList.toggle("velNoWm", !v); }, "The large faint symbol and timeframe in the middle of Vela's chart."),
+    NXC ? swT("nxmark", "Name behind the chart", () => store.get("nx_mark", true) !== false, v => { store.set("nx_mark", !!v); try{ draw(); }catch(e){} }, "The watermark of the chart: the market's name and its timeframe stand behind the candles, barely visible, so a picture of the chart always says what it shows. Off removes it from every chart.") : swT("velwm", "Symbol name behind the chart (Vela)", () => store.get("velwm", false) === true, v => { store.set("velwm", !!v); document.body.classList.toggle("velNoWm", !v); }, "The large faint symbol and timeframe in the middle of Vela's chart."),
     swO("engine", "Chart engine", [["vela", "Vela"], ["classic", "Original"]], () => (typeof velWant === "function" && !velWant() ? "classic" : "vela"), v => { try{ velEngine(v); }catch(e){ store.set("engine", v); } }, "Vela (by LuxAlgo: WebGL, smooth zoom) draws the candles, the price scale, zoom and scrolling; every layer of this site (options, heatmaps, market orders, CoinGlass, COMEX, Pro Plan, drawings, AI) is drawn on it. Original is the site's own chart."),
     swProxy("ctype", "Chart type", "Candles, Heikin Ashi, line, or footprint (order flow inside each candle)."),
     swH("Candles"),
@@ -22806,8 +22815,8 @@ function fdAgoT(t){ return t ? bfAgo(Date.now() - t) : "never"; }
 function fdSrc(ch){ ch = String(ch || ""); return ch.indexOf("x_") === 0 ? "X · @" + ch.slice(2) : ch; }
 function fdN(n, w){ return n + " " + w + (n === 1 ? "" : "s"); }
 /* "3 Telegram channels + 6 X accounts" (empty when the server does not manage the list) */
-function fdLabel(){
-  const c = FD.cfg; if(!c) return "";
+function fdLabel(){                                                                    /* .118: the Telegram panel asks for this while the script is still on its way down to FD */
+  const c = typeof FD === "object" && FD ? FD.cfg : null; if(!c) return "";
   const nx = c.x && c.x.on ? (c.x.handles || []).length : 0;
   return fdN(c.tg.length, "Telegram channel") + (nx ? " + " + fdN(nx, "X account") : "");
 }
@@ -29177,7 +29186,7 @@ function tvpTrash(b){
    · when Binance answers 429 or 418, everything stops at once for the time Binance names (or, when the browser may not read that time, for a time that doubles with every
      refusal), in every window and tab, and a bar on the page says so. After the wait one request goes first; the rest follow only when Binance has answered it. */
 (function(){
-  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.117";
+  if(window.__bngOn) return; window.__bngOn = 1; window.__upd = "2026-12-01.118";
   const of = window.fetch; if(typeof of !== "function") return;
   const isTop = (() => { try{ return window.top === window; }catch(e){ return true; } })();
   const topG = () => { try{ if(!isTop && window.top.__bng) return window.top.__bng; }catch(e){} return null; };
@@ -37847,13 +37856,13 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.117", "at": "2026-12-26T11:11:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.118", "at": "2026-12-26T12:03:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
    Every update of the site, newest first, from CHG_LOG (tools/chg_data.js): what was asked, what is new, what changed, what was fixed, how it was tested, what could not be.
    Owner only (it describes the owner's machines, keys and settings). Filters, a search over all the text, open / fold all. */
-const CHG = window.CHG = {ver:"2026-12-01.117", f:"all", q:"", open:null, n:0};
+const CHG = window.CHG = {ver:"2026-12-01.118", f:"all", q:"", open:null, n:0};
 const CHG_SEC = [["ask", "You asked"], ["add", "New"], ["chg", "Changed"], ["fix", "Fixed"], ["test", "How it was tested"], ["lim", "Not tested / good to know"]];
 function chgWhen(e){ if(e.at){ const d = new Date(e.at); if(!isNaN(d)) return d.toLocaleString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}); } return e.when || ""; }
 function chgKey(e){ return String(e.v); }
@@ -43096,7 +43105,7 @@ const VP = {sig:"", hf:0, need:0, rows:[], k:22, el:null};
   /* shorter words for the longest names and notes: [name, note]; the full note stays behind the i */
   const TXT = {theme:[0, "Automatic follows this device, for example at sunset."], lxlook:[0, "New is this design. The others are the looks before it."], nxlight:[0, "The glow behind every screen: green while the market is up on the day, red while it is down."], nxacc:[0, "The colour of the main buttons and of what is chosen."], lxmotion:[0, "Menus and windows move in softly."], layxsync:["One set-up for every chart", "A layer, an indicator or the style changed on one chart changes on all of them."],
     p_fCol:["Colours of calls and puts", "In the option profile and the flow bars."], colreset:["Back to the built-in colours", "For the dark or the light theme you see now."], c_up:["Rising candles and buys", "Bodies, wicks, volume and the price tag."], c_down:["Falling candles and sells", "The same for falling prices."], c_panel:["Side panel and menus", 0], logo:[0, "On the lock screen, the home page and the browser tab of this device."], rpstyle:[0, "How the panels on the right are drawn."], mkbdup:["No double lights", "The bar at the foot leaves out the four Drivers while they are on the chart."],
-    mkbar:["Market pulse at the foot", "Liquidity, positioning, flows and the next event as small lights."], engine:[0, "Vela draws smoothly on the graphics chip; Original is the site's own chart."], p_ctype:[0, "Footprint shows the orders inside each candle."], fibdef:["Levels of a new Fib", "A fib's own settings can change them later."], nxmark:[0, "The market's name, barely visible behind the candles."], tvsl_last:["Values when the mouse is away", "The newest candle's numbers stay in the status line."], tvsl_vol:["Volume in the status line", 0], tvsl_day:["Change on the day", "Since the close of the day before, in price and percent."],
+    mkbar:["Market pulse at the foot", "Liquidity, positioning, flows and the next event as small lights."], engine:[0, "Vela draws smoothly on the graphics chip; Original is the site's own chart."], p_ctype:[0, "Footprint shows the orders inside each candle."], fibdef:["Levels of a new Fib", "A fib's own settings can change them later."], nxmark:[0, "The watermark: the market's name behind the candles."], tvsl_last:["Values when the mouse is away", "The newest candle's numbers stay in the status line."], tvsl_vol:["Volume in the status line", 0], tvsl_day:["Change on the day", "Since the close of the day before, in price and percent."],
     tvsl_pdc:["Line at yesterday's close", 0], tvsl_pdhl:["Lines at yesterday's high and low", 0], trmarks:["Finished trades", "Where each practice trade began and ended, with its result."], tcx:["Crosshair on a touch screen", "A tap shows it, one finger moves it, a tap puts it away."], lblnar:["Short labels", "A level's label stops after its price."], cs_day:[0, "A dashed line where each day starts (UTC)."], cs_week:[0, "The Monday line; on daily candles these are the separators."], cs_month:[0, "The first day of each month."], tz:["Time zone", "Of the time axis and the clock."],
     p_imbSel:[0, "How much bigger one side of a cell must be to be marked."], p_pOn:["Show chart patterns", "Head and shoulders, double tops, triangles, wedges, harmonics."], ogshow:["Drawings of the Original chart", "Off hides them on both engines and keeps them saved."], wkind:["Walls are built from", "Option contracts, resting orders, market orders or liquidations."], qx_opf:[0, "Leaves out options whose premium is too small to matter, however many are open."], flowopen:[0, "Which option trades count."], limopen:["Limit orders", "How many, how wide, how far."],
     hmxohx:["Option heatmap: the newest reading", "What counts for Nifty and Bank Nifty: open positions, today's volume, resting orders."], hmxcut:["How much of the heatmap", "From every faint band to only the strongest."], hmxex:["Exchanges in the heatmap", "Whose open interest it is built from."], aimaster:["AI", "Off: nothing asks a model, not even for the news."], aitab:["AI chat in the panel", "Quick answers about the chart on the screen."], econln:["Medium news too", "Off: only high importance events are marked."],
@@ -43448,6 +43457,7 @@ const VP = {sig:"", hf:0, need:0, rows:[], k:22, el:null};
   NX.whatsNew = show;
 })();
 
+try{ if(NXC && typeof lxCmdItems === "function"){ const o = lxCmdItems; lxCmdItems = function(){ const L = o(); try{ const on = store.get("nx_mark", true) !== false; L.push({g:"Settings", ic:"⚙️", t:(on ? "Remove" : "Show") + " the watermark (the name behind the chart)", k:"watermark name behind chart background text logo hide remove off", run:() => { store.set("nx_mark", !on); try{ draw(); }catch(e){} toast(on ? "The name behind the chart is off, on every chart. Settings › Chart brings it back." : "The name stands behind the chart again."); }}); }catch(e){} return L; }; } }catch(e){}      /* .118 */
 /* the last line of the main script: the start-up guard knows the script ran to its end */
 try{ window.__bm && window.__bm("end"); }catch(e){}
 
