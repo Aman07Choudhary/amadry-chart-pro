@@ -11861,8 +11861,10 @@ function ofLevelLines(level){
     if(lv) for(const l of lv.list.slice(0, 4)){ level(l.p, l.label, l.role === "S" ? COL.sup : l.role === "R" ? COL.res : COL.accent, [2, 3], 1 + 1.6*l.strength, true); OF.hit.push({k:"tl", y:yOf(l.p), l}); } }
 }
 function ofDrawMakers(pw, ph){
-  if(!S.show.lmk || !ofOn() || RP.on || !OF.makers.length) return; const thr = ofThrL();
-  for(const e of OF.makers){
+  if(!S.show.lmk || !ofOn() || RP.on || !OF.makers.length) return; const thr = ofThrL(); let M9 = OF.makers;
+  if(NXC){ const per = S.tf && S.tf.ms >= 36e5 ? 6 : S.tf && S.tf.ms >= 3e5 ? 12 : 999, n9 = new Map(), A = []; const V = []; for(const e of OF.makers){ const x = xT(e.t), y = yOf(e.p); if(x > -20 && x < pw + 20 && y > -20 && y < ph + 20) V.push([x, y, Math.max(4, Math.min(16, 3 + 3.2*Math.sqrt(e.usd/thr))), e]); }
+    V.sort((a, b) => b[3].usd - a[3].usd); for(const v of V.length > 400 ? V.slice(0, 400) : V){ const k = Math.round(v[0]), c9 = n9.get(k) || 0; if(c9 >= per || A.some(q => Math.hypot(q[0] - v[0], q[1] - v[1]) < (q[2] + v[2])*.94)) continue; n9.set(k, c9 + 1); A.push(v); } M9 = A.map(v => v[3]); }
+  for(const e of M9){
     const x = xT(e.t), y = yOf(e.p); if(x < -20 || x > pw + 20 || y < -20 || y > ph + 20) continue;
     const c = e.side === "bid" ? COL.sup : COL.res, rad = Math.max(4, Math.min(16, 3 + 3.2*Math.sqrt(e.usd/thr)));
     if(e.kind === "add"){ ctx.strokeStyle = c; ctx.lineWidth = 1.7; ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.stroke(); ctx.lineWidth = 1; }
@@ -28446,7 +28448,7 @@ function cgxHeat(pw, ph){ if(typeof cgxHeatFast === "function") return cgxHeatFa
   const last = B.length - 1, top = []; for(const [bi, g] of H.grid){ const v = g[last]; if(v > 0) top.push([bi, v]); } top.sort((a, b) => b[1] - a[1]);
   ctx.globalAlpha = .95; ctx.font = "600 9.5px " + FONT; ctx.textAlign = "right"; ctx.textBaseline = "middle"; const px = B[last].c, used = [];
   for(const [bi, v] of top.slice(0, 10)){ const p = (bi + H.b0 + .5)*H.bin, y = yOf(p); if(y < 10 || y > ph - 10 || used.some(u => Math.abs(u - y) < 14)) continue; if(used.length >= 4) break; used.push(y);
-    const t = (p > px ? "Short liquidations " : "Long liquidations ") + fmtP(p) + " · ~" + usdS(v); ctx.fillStyle = "rgba(10,14,24,.82)"; const w = ctx.measureText(t).width + 10; ctx.fillRect(bkRb(pw, pw - 6) - w, y - 8, w, 16); ctx.fillStyle = cgxCol(Math.sqrt(v/vmx)); ctx.fillText(t, bkRb(pw, pw - 6) - 5, y); }
+    const t = (p > px ? "Short liquidations " : "Long liquidations ") + fmtP(p) + " · ~" + usdS(v); if(NXC && NXI.heatWord){ NXI.heatWord(t, y, cgxCol(Math.sqrt(v/vmx)), bkRb(pw, pw - 6), pw); continue; } ctx.fillStyle = "rgba(10,14,24,.82)"; const w = ctx.measureText(t).width + 10; ctx.fillRect(bkRb(pw, pw - 6) - w, y - 8, w, 16); ctx.fillStyle = cgxCol(Math.sqrt(v/vmx)); ctx.fillText(t, bkRb(pw, pw - 6) - 5, y); }
   ctx.restore();
 }
 /* ── liquidations per candle at the bottom of the chart ── */
@@ -31377,7 +31379,7 @@ function cgxHeatFast(pw, ph){
   const last = B.length - 1, gl = Math.min(last - off, (CGX.hmN || B.length) - 1), top = []; for(const [bi, g] of H.grid){ const v = g[gl]; if(v > 0) top.push([bi, v]); } top.sort((a, b) => b[1] - a[1]);
   ctx.globalAlpha = .95; ctx.font = "600 9.5px " + FONT; ctx.textAlign = "right"; ctx.textBaseline = "middle"; const px = B[last].c, used = [], rbx = typeof bkRb === "function" ? bkRb(pw, pw - 6) : pw - 6;      // the order bars are on the right: these labels sit left of them
   for(const [bi, v] of top.slice(0, 10)){ const p = (bi + H.b0 + .5)*H.bin, y = yOf(p); if(y < 10 || y > ph - 10 || used.some(u => Math.abs(u - y) < 14)) continue; if(used.length >= 4) break; used.push(y);
-    const t = (p > px ? "Short liquidations " : "Long liquidations ") + fmtP(p) + " · ~" + usdS(v); ctx.fillStyle = "rgba(10,14,24,.82)"; const w = ctx.measureText(t).width + 10; ctx.fillRect(rbx - w, y - 8, w, 16); ctx.fillStyle = cgxCol(Math.sqrt(v/vmx)); ctx.fillText(t, rbx - 5, y); }
+    const t = (p > px ? "Short liquidations " : "Long liquidations ") + fmtP(p) + " · ~" + usdS(v); if(NXC && NXI.heatWord){ NXI.heatWord(t, y, cgxCol(Math.sqrt(v/vmx)), rbx, pw); continue; } ctx.fillStyle = "rgba(10,14,24,.82)"; const w = ctx.measureText(t).width + 10; ctx.fillRect(rbx - w, y - 8, w, 16); ctx.fillStyle = cgxCol(Math.sqrt(v/vmx)); ctx.fillText(t, rbx - 5, y); }
   ctx.restore();
 }
 /* 3. Under Vela the page's own legend rows sit behind Vela's top bar where nobody sees them, yet they were rewritten on every frame, and each rewrite made
@@ -33627,8 +33629,9 @@ function mopcDraw(pw, ph){
   /* the dollars as text: every candle when they are wide; otherwise the busiest candles first, as many as fit side by side; on very narrow candles only the unusually busy ones */
   labs.sort((a, b) => (b.hov ? 1 : 0) - (a.hov ? 1 : 0) || b.tot - a.tot);
   for(const q of labs){ if(!(wide || q.hov || S.barW >= 12 || (q.tot >= 2.2*avg && S.barW >= 5))) continue; const tb = usdS(q.o.bu), ts = usdS(q.o.su), wb = ctx.measureText(tb).width/2 + 3, ws = ctx.measureText(ts).width/2 + 3;
-    if(wide || !usedT.some(u => Math.abs(u[0] - q.x) < u[1] + wb)){ usedT.push([q.x, wb]); ctx.globalAlpha = q.bd || q.hov ? 1 : .7; ctx.fillStyle = COL.up; ctx.fillText(tb, q.x, q.r.bt - 7); }
-    if(wide || !usedB.some(u => Math.abs(u[0] - q.x) < u[1] + ws)){ usedB.push([q.x, ws]); ctx.globalAlpha = q.bd && !q.hov ? .7 : 1; ctx.fillStyle = COL.down; ctx.fillText(ts, q.x, q.r.sb + 7); } }
+    const no9 = (w9, y9) => NXC && NXI.busy9 && !q.hov && (q.x - w9 < 2 || q.x + w9 > pw - 2 || y9 < 8 || y9 > ph - 8 || NXI.busy9(q.x - w9, y9 - 5, w9*2, 10));
+    if((wide || !usedT.some(u => Math.abs(u[0] - q.x) < u[1] + wb)) && !no9(wb, q.r.bt - 7)){ usedT.push([q.x, wb]); ctx.globalAlpha = q.bd || q.hov ? 1 : .7; ctx.fillStyle = COL.up; ctx.fillText(tb, q.x, q.r.bt - 7); }
+    if((wide || !usedB.some(u => Math.abs(u[0] - q.x) < u[1] + ws)) && !no9(ws, q.r.sb + 7)){ usedB.push([q.x, ws]); ctx.globalAlpha = q.bd && !q.hov ? .7 : 1; ctx.fillStyle = COL.down; ctx.fillText(ts, q.x, q.r.sb + 7); } }
   ctx.restore();
   if(MOPC.hov){ try{ mopcCard(pw, ph, MOPC.hov, avg, F); }catch(e){ MOPC.err = String(e && e.message || e); } } else mopcHide();
 }
@@ -38573,7 +38576,7 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.120", "at": "2026-12-27T09:55:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.120", "at": "2026-12-27T10:02:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
@@ -43499,7 +43502,7 @@ const VP = {sig:"", hf:0, need:0, rows:[], k:22, el:null};
   function quote(){ try{ const q = $i("qtBox"); if(!q) return; if(!vela()){ if(q.classList.contains("nbQ")){ q.classList.remove("nbQ", "near"); for(const k of ["left", "top", "maxWidth"]) q.style[k] = ""; qtFit(); } return; } const g = document.querySelector("#velWs .vela-ws-grid"), c = VEL.w.active; if(!g || !c) return; let P = null; const R = c.chart.renderer.renderer; for(const u of R.scene.panes.values()) if(u.kind === "price") P = u; if(!P) return;
       if(q.parentElement !== g) g.appendChild(q); q.classList.add("nbQ"); const ok = !TLX.qtOff && VEL.w.context().cells.length === 1 && R.coords.width >= 700 && P.bounds.height >= 320 && !phone(); if(!ok){ if(!q.hidden) q.hidden = true; return; } q.style.visibility = ""; if(q.hidden){ q.hidden = false; q.style.opacity = "0"; }
       if(!q.querySelector(".qtB svg") && NX.signs) NX.signs(q);
-      const w = R.wrapper.getBoundingClientRect(), G = g.getBoundingClientRect(), W0 = R.coords.width, top = w.top + P.bounds.top, H0 = P.bounds.height, qw = q.offsetWidth, qh = q.offsetHeight, foot = H0 - qh - (S.show.lbook ? 52 : 32), side = W0 - qw - 14, sl = document.querySelector("#velWs .vela-cell .vela-statusline"), dc = $i("u7Qt"), dr = dc && dc.offsetWidth ? dc.getBoundingClientRect() : null, head = (() => { try{ const r = sl.getBoundingClientRect(); return Math.max(60, r.bottom - top + 70); }catch(e){ return 90; } })();
+      const w = R.wrapper.getBoundingClientRect(), G = g.getBoundingClientRect(), W0 = R.coords.width, top = w.top + P.bounds.top, H0 = P.bounds.height, qw = q.offsetWidth, qh = q.offsetHeight, foot = H0 - qh - (S.show.lbook ? 52 : 32) - (typeof CGX !== "undefined" && S.show.cgl && CGX.hm && CGX.hmAk === S.asset ? 19 : 0), side = W0 - qw - 14, sl = document.querySelector("#velWs .vela-cell .vela-statusline"), dc = $i("u7Qt"), dr = dc && dc.offsetWidth ? dc.getBoundingClientRect() : null, head = (() => { try{ const r = sl.getBoundingClientRect(); return Math.max(60, r.bottom - top + 70); }catch(e){ return 90; } })();
       const spots = [[14, foot], [side, foot], [side, head]], lab = ([x, y]) => (NXI.last || NXI.boxes || []).some(b => !b[4] && b[0] < x + qw + 6 && b[0] + b[2] > x - 6 && b[1] < y + qh + 6 && b[1] + b[3] > y - 6), hit = ([x, y]) => { for(const b of NXI.last || NXI.boxes || []) if(b[0] < x + qw + 6 && b[0] + b[2] > x - 6 && b[1] < y + qh + 6 && b[1] + b[3] > y - 6) return true; if(dr && dr.left - w.left < x + qw + 8 && dr.right - w.left > x - 8 && dr.top - top < y + qh + 6 && dr.bottom - top > y - 6) return true; const B = R.bars, n = B.length; for(let i = n - 1; i >= Math.max(0, n - 60); i--){ const bx = R.coords.logicalToX ? R.coords.logicalToX(i) : -1; if(bx < x - 6) break; if(bx > x + qw + 6) continue; if(R.coords.priceToY(B[i].high, P.scale, P.bounds) - P.bounds.top < y + qh + 4 && R.coords.priceToY(B[i].low, P.scale, P.bounds) - P.bounds.top > y - 4) return true; } return false; };
       const now = Date.now(); if(hit(spots[Q.spot])){ if(!Q.bad) Q.bad = lab(spots[Q.spot]) ? now - 1501 : now; if(now - Q.bad > 1500 || !Q.at){ const n = spots.findIndex(s => !hit(s)); if(n >= 0){ Q.spot = n; Q.bad = 0; } } } else Q.bad = 0; Q.at = now; const s = spots[Q.spot], out = Q.bad && now - Q.bad > 1500 ? "0" : "1", L = Math.round(w.left - G.left + s[0]) + "px", Y = Math.round(top - G.top + s[1]) + "px"; if(q.style.left !== L) q.style.left = L; if(q.style.top !== Y) q.style.top = Y; if(q.style.right !== "auto") q.style.right = "auto"; if(q.style.bottom !== "auto") q.style.bottom = "auto"; if(q.style.opacity !== out) q.style.opacity = out; if(q.classList.contains("out") !== (out === "0")) q.classList.toggle("out", out === "0"); }catch(e){} }
   try{ const o = qtFit; qtFit = function(){ if(vela()) return quote(); return o.apply(this, arguments); }; }catch(e){}
@@ -44686,6 +44689,12 @@ try{ if(NXC && typeof lxCmdItems === "function"){ const o = lxCmdItems; lxCmdIte
   LK.dayProf = (v, x0, x1, maxW, ph) => { const rowH = Math.abs(yOf(0) - yOf(v.ps)), L = [], kp = Math.round(v.pocP/v.ps - .5) - v.lo; for(let k = v.n - 1; k >= 0; k--){ const y = yOf((v.lo + k + 1)*v.ps); if(y > ph + rowH + 2) break; if(y + rowH < -2 - rowH) continue; L.push({y, h:rowH, s:(v.sell[k] || 0)/v.mx, b:(v.buy[k] || 0)/v.mx, va:k >= v.a && k <= v.b, poc:k === kp}); } LK.profile(L, {x0, w:maxW, x1, split:true}); };
   /* the legend of the option profile is drawn after the labels and the chips of the calendar: they are told where it stood in the last picture, so they keep away from it */
   { let n = 0; const o = NXI.tools; NXI.leg9 = null; NXI.legAt = (x, y, w) => { NXI.leg9 = [x, y, w, n]; }; NXI.tools = function(){ const r = o ? o.apply(this, arguments) : undefined; n++; const q = NXI.leg9; if(q && n - q[3] <= 3 && NXI.boxes && NXI.boxes.length < 380) NXI.boxes.push([q[0], q[1], q[2], 17.5, 1], [q[0], q[1] + 17.5, q[2], 17.5, 1]); return r; }; }
+  /* is something written there already? the captions, the labels of the last picture and those of this one */
+  NXI.busy9 = (x, y, w, h) => { const now = performance.now(), hit = b => b[0] < x + w && b[0] + b[2] > x && b[1] < y + h && b[1] + b[3] > y; for(const b of NXI.caps || []) if(now - b[4] < 900 && hit(b)) return true; for(const L of [NXI.last, NXI.boxes]) if(L) for(const b of L) if(b[3] <= 27 && hit(b)) return true; return false; };
+  /* how far to the left the option profile's bars reach at this height */
+  NXI.profL = (y, rb, pw) => { try{ const an = S.show.prof ? S.an : null; if(!an || !an.win || !an.win.length) return rb; const an0 = pw - chgW() - 4, mw = profW(), th = Math.max(1.5, Math.min(12, Math.abs(yOf(0) - yOf(an.step))*.42)); let m = 0; if(S.metric !== "oi" && S.metric !== "vol") m = mw; else for(const r of an.win) if(Math.abs(yOf(r.k) - y) <= th + 9) m = Math.max(m, (r["c" + an.f] || 0)/an.maxV*mw, (r["p" + an.f] || 0)/an.maxV*mw); return m > 0 ? Math.min(rb, an0 - m - 8) : rb; }catch(e){ return rb; } };
+  /* the biggest bands of the liquidation heatmap in words: a small sheet beside those bars; labels keep away from it */
+  NXI.heatWord = (t, y, col, rb, pw) => { const s = sm(), f = "600 " + (s ? 10 : 11) + "px " + FONT, H = s ? 16 : 18; ctx.save(); ctx.font = f; if(s) t = t.replace(" liquidations", " liq."); const w = ctx.measureText(t).width + 20, q = NXI.leg9; let x1 = NXI.profL(y, rb, pw); if(q && x1 > q[0] - 4 && y + H/2 > q[1] - 2 && y - H/2 < q[1] + 37) x1 = q[0] - 6; const x0 = Math.max(4, x1 - w); ctx.globalAlpha = 1; NXI.sheet(x0, y - H/2, w, H, col, false); ctx.fillStyle = col; box(x0 + 6, y - 4.5, 2.5, 9, 1.25); ctx.fill(); ctx.font = f; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = ink(); ctx.fillText(t, x0 + 13, y + .7); ctx.restore(); const C = NXI.caps; if(C && C.length < 40) C.push([x0, y - H/2, w, H, performance.now()]); };
 })();
 /* ═════════════ .120: choosing a look ═════════════
    Layers has two sides now: "What is shown" (the layers) and "How it looks": the sessions, the marks of the days, the news, the lines, the labels, the big trades and the profiles, each with its looks as
@@ -45419,6 +45428,11 @@ s_pairs|strat|corr|When the gap to another market stretches too far, trades it b
   wlOpen = async function(it){ try{ if(U4.on && U4.ph && U4.tab !== "chart") u4Tab("chart"); }catch(e){}
     if(it && it.t === "c" && !it.bn && S.src !== "dhan" && S.src !== "tv" && S.assets && !S.assets[it.k]){ const s = String(it.k).toUpperCase().replace(/[^A-Z0-9]/g, "") + "USDT"; try{ if(!BNP.list || !BNP.list.length) await bnpLoad(true); if(bnpEntries().some(x => x.bnSym === s)) return await o.call(this, {t:"c", k:s, l:s, bn:s}); }catch(e){} }
     return o.apply(this, arguments); };
+  /* the word "Vela" (the licence of the chart library wants it to be seen) stood half behind the row of tabs on a phone: it has the empty corner under the price scale now */
+  const cr9 = () => { try{ const e = document.getElementById("velCredit"); if(!e || document.hidden) return; if(!(NX.j7.phone() && NX.j7.vela())){ if(e.dataset.p9){ delete e.dataset.p9; for(const k of ["top", "bottom", "right", "fontSize", "visibility"]) e.style[k] = ""; } return; }
+    const r = VEL.w.chart.renderer.renderer.wrapper.getBoundingClientRect(); e.dataset.p9 = "1"; const w = e.offsetWidth || 20, x = Math.round(innerWidth - r.right + 9), y = Math.round(r.bottom - 17), over = document.elementsFromPoint(innerWidth - x - w/2, y + 6).find(z => z !== e), see = r.width > 0 && !!over && !!over.closest("#velWs .vela-cell");
+    const st = {top:y + "px", bottom:"auto", right:x + "px", fontSize:"9.5px", visibility:see ? "" : "hidden"}; for(const k in st) if(e.style[k] !== st[k]) e.style[k] = st[k]; }catch(x){} }; setInterval(cr9, 900); addEventListener("resize", () => setTimeout(cr9, 250));
+  try{ const o = velCredit; velCredit = function(on){ const e = document.getElementById("velCredit"); if(on && e && NX.j7.phone() && NX.j7.vela()){ if(e.parentElement !== document.body){ e.classList.remove("inBar"); document.body.appendChild(e); cr9(); } return; } return o.apply(this, arguments); }; }catch(e){}
 })();
 /* ═════════════ .120: the tool windows and the tables on a phone (their styles are in nx9l.css) ═════════════ */
 (function(){
