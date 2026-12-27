@@ -99,18 +99,28 @@ layers, templates, a picture. On a drawing it offers what can be done with that 
 a long or short position. Drag that bar by its dots and it stays where you drop it, for every drawing and after a reload;
 a double click on the dots lets it go beside the drawing again. The window with a drawing's settings keeps its place too.
 
+**The settings of a drawing** stand on a few short pages: Levels, Look, Text and More. For a Fib retracement: ready-made
+sets as pictures, every level as a card with its colour, its number and a tick, all on or off, in order, coloured in one go.
+Templates show the colours they bring. On a phone the settings come up from below and the chart stays in sight above them.
+
+**Indicators in one window** (the line sign over the chart, or the key /): the 106 indicators of the chart library and 68
+more of this project: tools for ICT and smart money, price action, volume profiles, options, and rule-based strategies with
+a back test on the loaded candles. Each has a small picture and a sentence that says what it tells. Search by name or by
+what it should show, keep favourites, or put a ready set of three on at once. In an indicator's settings *Quick choice* has
+the usual numbers and *Make standard* lets every new one start with yours.
+
 **Undo and redo** stand in the bar over the chart at every window size, and as two arrows over the chart on a phone while
 you draw. Ctrl Z and Ctrl Y work everywhere on the page, and a message offers Undo when drawings are removed.
 
-**Icons that grow under the pointer.** Point at an icon at the right side, in the drawing tools, in the quick bar or in the
-bars at the top: it grows, its neighbours a little, and its name comes up beside it with a line on what it does. The strip
+**Icons that answer the pointer.** Point at an icon at the right side, in the drawing tools, in the quick bar or in the
+bars at the top: it grows a little and its name comes up beside it with a line on what it does. The strip
 at the right shows only icons, so the chart has the room (Settings › Appearance › Names at the right side brings the words
 back; on a touch screen they are always there). What you choose slides to its place, menus grow out of their button, dark
 and light change in a circle, and a quiet light follows the pointer. Settings › Appearance: *Icons grow under the pointer*
-(a little, a lot, off) and *Animations* (off stops all of it). A device that asks for less motion gets it by itself.
+(soft, more, a lot, off) and *Animations* (off stops all of it). A device that asks for less motion gets it by itself.
 
-**The price in the middle.** Double-click (or double-tap) the price scale and the price of now stands exactly in the
-middle of the chart, with the candles on screen still in view, and stays there. The A button beside the scale goes back
+**The price in the middle.** Double-click (or double-tap) the price scale and the newest candle comes to the exact middle
+of the chart, left to right and up and down, with the candles before it still in view, and stays there. The A button beside the scale goes back
 to fitting the candles.
 
 **Tools.** The Tools button under the chart, the bar at the top and the search (Ctrl K) open: Bloomberg Radio (with a sleep
@@ -131,6 +141,13 @@ waiting?"). Point at a layer (hold it on a phone) and the chart shows it alone w
 layer changes what can be changed about it, in words. Ready-made sets, also as pictures: Clean, Option levels, Order flow,
 Liquidations, Everything, and one of your own. Ctrl K finds a layer by its name from anywhere and switches it.
 
+**How it looks: styles to choose from.** The second side of the Layers sheet. Seven kinds of things, 36 looks, each with a
+small picture: trading sessions (glass, boxes, columns, ribbon, high and low, corners, opening line), days and weeks, news,
+lines of walls and levels, labels, circles of big trades, and volume by price. Point at one (hold it on a phone) and the
+chart shows it; press it and it stays. Four ready-made styles change all of them at once: Glass, Quiet, Classic, Neon.
+Besides Sydney, Tokyo, India, London and New York there are Hong Kong, Frankfurt, MCX and COMEX gold, the hours London and
+New York share, the Asian range, and the openings of London and New York, each with its hours in your own time.
+
 **Bought and sold per strike on NIFTY and BANKNIFTY.** The option profile's Trade flow, Net flow and "Four bars per
 strike" views count real buys and sells on Deribit. NSE publishes no trade side, so for NIFTY and BANKNIFTY the server
 estimates it: it reads the option chain once a minute and splits each strike's traded volume into bought and sold by
@@ -148,11 +165,16 @@ from the program's own record of weeks once it is a year long. With a free EIA k
 the world balance and the year-ago column from the EIA's data service; without one, commercial crude is still compared
 with its five-year range. When the EIA refuses a request the page says whether it refused the key or the request.
 
-**Second charts on Binance.** 5s, 10s, 15s, 30s and second sizes of your own are built from Binance's 1-second candles of
-the last 24 hours (20,000 candles at most), for crypto and for Binance's gold, oil and share contracts alike. The page
-keeps count of Binance's request allowance for your internet address; while the address is busy a second chart's history
-comes a page at a time instead of stopping. The live order book keeps its place on quiet markets too, and a book stream
-that has gone silent is checked and opened again, in the page and in the server.
+**Second charts.** 5s, 10s, 15s, 30s and second sizes of your own, for Binance markets (crypto and its gold, oil and share
+contracts alike) and for Deribit. The program on your computer reads the last 24 hours of a market once, keeps them, and
+hands the whole day to every chart in one answer: a second chart opens full, beside other charts, on your other devices and
+after a reload. The first time a market is opened in seconds it needs a few seconds to read its day. Seconds go back 24
+hours, not further. The page keeps count of Binance's request allowance for your internet address and leaves room for the
+other programs that use it. The live order book keeps its place on quiet markets too, and a book stream that has gone
+silent is checked and opened again, in the page and in the server.
+
+**Go to date** (Alt+G, or the calendar sign in the bar under the chart). A month at a glance, a press on its name for all
+twelve, quick jumps with the day they lead to, and a field that reads what you type: 12 mar, 2025-03-12, mar 2025.
 
 **Two sets of drawing tools, one chart.** Vela has its own drawing tools. Drawings made with the original engine's tools
 are kept per symbol and shown on the Vela chart too: click one there to select it, drag it, and remove, hide or lock it
@@ -205,8 +227,13 @@ account, a Pro view with the chart and smart widgets side by side, and calculato
 
 **Scripts.** A day divider and a small reader for simple Pine Script indicators.
 
-Everything is listed inside the page: the menus of the bar at the top hold every page and tool, **Help** (under Tools)
-starts with eight things people come to do, and the **?** key shows the keyboard shortcuts.
+**On a phone** both chart engines have the same screen: the chart on top, your timeframes and Trade, one bar for the market,
+the timeframe, drawing, layers and more, and five tabs. Turn the phone on its side and the tabs move to the left edge, so
+the chart keeps the height.
+
+Everything is listed inside the page: the menus of the bar at the top hold every page and tool. **Search** (Ctrl K, ⌘ K on a
+Mac) finds pages, markets, layers, indicators, drawing tools, panels and settings, and can show one kind of them at a time.
+**Help** (under Tools) starts with the things people come to do, and the **?** key shows the keyboard shortcuts.
 
 ---
 
