@@ -174,9 +174,10 @@ def bn_guard(url):
             led = BNG["led"]
             while led and led[0][0] < now - 60:
                 led.popleft()
-            used = sum(x[1] for x in led)
+            tot = sum(x[1] for x in led)
+            used = sum(x[1] for x in led if len(x) < 3)                                      # .112: the second candles have a share of their own (bn_take); they no longer use up what everything else here needs
             pages = sum(v["f"] for v in BNG["pages"].values() if now - v["t"] < 30)        # .82: what the open pages told us they sent in the last minute (the same address, as far as Binance is concerned)
-            if used + w <= BNG["max"] and (used + pages + w <= BNG["all"] or used + w <= 120):
+            if used + w <= BNG["max"] and (tot + pages + w <= BNG["all"] or used + w <= 120):
                 led.append((now, w))
                 BNG["n"] += 1
                 BNG["w"] = BNG.get("w", 0) + w
@@ -188,6 +189,30 @@ def bn_guard(url):
             BNG["held"] += 1
         time.sleep(min(2.0, max(0.2, wait)))
     return w
+
+
+def bn_take(w, top, own=0):
+    """.112: room for a request of weight w for second candles? Takes it and returns 0, or returns how many seconds to wait. top: how much everything from this address together may reach in a minute (this server, the
+    open pages, and what Binance itself said it had counted); own: how much of a minute the filling of older days may take."""
+    now = time.time()
+    with BNG["lk"]:
+        if BNG["ban"] > now:
+            return BNG["ban"] - now
+        led = BNG["led"]
+        while led and led[0][0] < now - 60:
+            led.popleft()
+        at, seen = BNG.get("hdr") or (0.0, 0)
+        tot = max(sum(x[1] for x in led) + sum(v["f"] for v in BNG["pages"].values() if now - v["t"] < 30), seen if int(at // 60) == int(now // 60) else 0)      # Binance counts by the minute of the clock
+        if tot + w > top:
+            return max(0.3, min(5.0, led[0][0] + 60 - now if led else 1.0, 60 - now % 60))
+        if own:
+            mine = [x for x in led if len(x) > 2 and x[2] == "fill"]
+            if sum(x[1] for x in mine) + w > own:
+                return max(0.3, mine[0][0] + 60 - now)
+        led.append((now, w, "fill" if own else "sec"))
+        BNG["n"] += 1
+        BNG["w"] = BNG.get("w", 0) + w
+        return 0
 
 
 def bn_sync(d, same):
@@ -730,31 +755,51 @@ def of_stat():
         return {"ok": True, "keep": OF_KEEP, "coins": coins, "bytes": total, "busy": busy, "queue": [list(x) for x in OF["q"]], "built": OF["built"]}
 
 
-# ───────────────────────── Second candles kept on this Mac (.111 of the server) ─────────────────────────
-# A chart of 1 to 59 seconds is made of 1-second candles. A day of them is 87 requests to Binance, and every browser, every chart beside another one and every reload asked for them again,
-# through a page that has to share one request allowance with everything else it reads. After a refusal by Binance the page keeps far below that allowance for hours: a second chart then got
-# one page of 1,000 seconds every twelve seconds, and gave up after two minutes. Now this server reads the candles once, keeps the last 24 hours of each market that is being looked at
-# (data/sec/<market>/, one small file per 1,000 seconds) and hands out any part of a day in one answer.
-#   · Binance's futures: its own 1-second candles (the "continuous contract" candles of a market's own contract type), 1,000 a request at a weight of 5.
-#   · Deribit has no such candles: they are added up from its public trades.
-# A market nobody has opened for three days is dropped with its files. The requests go through the same counter as everything else this server sends to Binance (bn_guard).
+# ───────────────────────── Second candles kept on this Mac (.112 of the server: 90 days) ─────────────────────────
+# A chart of 1 to 59 seconds is made of 1-second candles. This server reads each of them once and keeps them for 90 days (data/sec/<market>/, packed: about 45 MB for a busy market, less for a quiet one):
+#   · Binance's futures: its own 1-second candles (the "continuous contract" candles of a market's own contract type), 1,000 a request at a weight of 5. Binance has them back to 1 September 2026.
+#   · Deribit has no such candles: they are added up from its public trades (those older than a day come from its history address), and only the parts a chart asks for.
+# What a chart is waiting for comes first: the part nearest to what it shows, and several charts take turns. What is left of a minute's request allowance goes into the older days of the markets
+# looked at lately, the newest missing part first. A chart gets the last 24 hours as 1-second candles in one answer, and older parts already added up to its own candle size.
+# (.111 kept 24 hours, one small file per 1,000 seconds; those files are taken over.) The requests are counted with everything else this server sends to Binance (bn_take).
 import http.client, zlib
+from itertools import accumulate as _acc
+from operator import add as _add, sub as _sub
 
 SEC_DIR = os.path.join(DATA, "sec")
 SEC_BLK = 1000                                   # seconds in one block = one request
-SEC_KEEP = 90000                                 # seconds kept: 24 hours, and one more so that a day is always whole
-SEC_MAX = max(2, int(os.environ.get("SEC_MARKETS", "12")))
+SEC_DAYS = max(2, min(366, int(os.environ.get("SEC_KEEP_DAYS", "90"))))
+SEC_KEEP = SEC_DAYS * 86400                      # seconds kept
+SEC_NEW = 90000                                  # the newest part, always first and also kept in memory: 24 hours, and one more so that a day is always whole
+SEC_PACK = 100                                   # blocks in one file
+SEC_PHEAD = b"SECP\x01\x00\x00\x00"
+SEC_PLEN = len(SEC_PHEAD) + 8 * SEC_PACK
+SEC_MB = max(50, int(os.environ.get("SEC_MAX_MB", "4000")))
+SEC_MAX = max(2, int(os.environ.get("SEC_MARKETS", "40")))
 SEC_THREADS = max(1, int(os.environ.get("SEC_THREADS", "6")))
 SEC_DONE = 15                                    # a block is read for good this many seconds after it has ended (Binance's newest seconds come a few seconds late)
 SEC_LIVE = 3.0                                   # how old the newest block may be before it is read again
-SEC_WARM_H = float(os.environ.get("SEC_WARM_H", "36"))
+SEC_WARM_H = float(os.environ.get("SEC_WARM_H", "336"))      # a market looked at in the last two weeks stays complete up to now
+SEC_FILL_H = float(os.environ.get("SEC_FILL_H", "168"))      # and gets its 90 days when it was looked at in the last week
+SEC_TOP = int(os.environ.get("SEC_TOP", "1850"))             # a waiting chart may take everything from this address up to this much of Binance's 2,400 a minute
+SEC_FILL_ALL = int(os.environ.get("SEC_FILL_ALL", "1300"))   # the older days only while everything together is below this
+SEC_FILL_W = int(os.environ.get("SEC_FILL_W", "700"))        # and never more than this a minute
 SEC_CTS = ("PERPETUAL", "TRADIFI_PERPETUAL")
 SEC_HEAD = struct.Struct("<iiiid")               # block number, seconds in it, decimals of the price, decimals of the volume, the price everything is counted from (in units of its last decimal)
 SEC_DB = re.compile(r"^[A-Z0-9]{2,12}(_USDC|_USDT)?-PERPETUAL$")
+DERIBIT_HIST = os.environ.get("DERIBIT_HIST", "https://history.deribit.com/api/v2")
+SEC_WAITMSG = "Binance's request limit"
 
 
 class SecNone(Exception):
     """the exchange has no such market, or no 1-second candles for it"""
+
+
+class SecBefore(Exception):
+    """this block lies before the first second the exchange has"""
+    def __init__(self, first):
+        super().__init__("before the first second")
+        self.first = first
 
 
 class SecNet:
@@ -767,18 +812,24 @@ class SecNet:
     def plain(self, url, timeout):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"}), timeout=timeout) as r:
-                return r.status, r.read(), None
+                return r.status, r.read(), None, (r.headers or {}).get("X-MBX-USED-WEIGHT-1M")
         except urllib.error.HTTPError as ex:
-            return ex.code, ex.read(), (ex.headers or {}).get("Retry-After")
+            return ex.code, ex.read(), (ex.headers or {}).get("Retry-After"), (ex.headers or {}).get("X-MBX-USED-WEIGHT-1M")
 
     def get(self, base, path, timeout=12):
-        w = bn_guard(base + path)
         u = urllib.parse.urlparse(base)
+        bn = bool(BNG["host"].search(u.netloc))
 
-        def seen(st, b, ra):
-            if w and st in (429, 418):
-                bn_seen(st, ra)
-                raise urllib.error.HTTPError(base + path, 429, "refused", {"Retry-After": ra or "60"}, None)
+        def seen(st, b, ra, uw):
+            if bn:
+                try:
+                    if uw:
+                        BNG["hdr"] = (time.time(), int(uw))                                # what Binance itself has counted for this address in this minute
+                except (TypeError, ValueError):
+                    pass
+                if st in (429, 418):
+                    bn_seen(st, ra)
+                    raise urllib.error.HTTPError(base + path, 429, "refused", {"Retry-After": ra or "60"}, None)
             return st, b
         if SecNet.PLAIN.get(base, 0) > time.time():
             return seen(*self.plain(base + path, timeout))
@@ -804,8 +855,15 @@ class SecNet:
                 return seen(*a)
             if (r.getheader("Content-Encoding") or "").lower() == "gzip":
                 b = gzip.decompress(b)
-            return seen(r.status, b, r.getheader("Retry-After"))
+            return seen(r.status, b, r.getheader("Retry-After"), r.getheader("X-MBX-USED-WEIGHT-1M"))
         raise OSError("no answer")
+
+
+def _swap(cols):
+    if sys.byteorder != "little":
+        for a in cols:
+            a.byteswap()
+    return cols
 
 
 def sec_pack(k, rows, n):
@@ -835,25 +893,24 @@ def sec_pack(k, rows, n):
         H[i], L[i] = h - max(o, c), min(o, c) - l
         V[i], B[i] = int(round(float(r[4]) * qm)), int(round(float(r[5]) * qm))
         prev = c
-    if sys.byteorder != "little":
-        for a in (O, H, L, C, V, B):
-            a.byteswap()
-    return SEC_HEAD.pack(k, n, pd, qd, float(p0 or 0)) + b"".join(a.tobytes() for a in (O, H, L, C, V, B))
+    return SEC_HEAD.pack(k, n, pd, qd, float(p0 or 0)) + b"".join(a.tobytes() for a in _swap((O, H, L, C, V, B)))
 
 
-def sec_unpack(b):
-    """the block back as {second: (o, h, l, c, v, bought)} (for the tests and for looking into a file)"""
+def sec_cols(b):
     k, n, pd, qd, p0 = SEC_HEAD.unpack_from(b, 0)
     cols, at = [], SEC_HEAD.size
     for _ in range(6):
         a = array.array("i")
         a.frombytes(b[at:at + 4 * n])
-        if sys.byteorder != "little":
-            a.byteswap()
         cols.append(a)
         at += 4 * n
-    O, H, L, C, V, B = cols
-    pm, qm, prev, out = 10 ** pd, 10 ** qd, int(p0), {}
+    return k, n, pd, qd, int(p0), _swap(cols)
+
+
+def sec_unpack(b):
+    """the block back as {second: (o, h, l, c, v, bought)} (for the tests and for looking into a file)"""
+    k, n, pd, qd, prev, (O, H, L, C, V, B) = sec_cols(b)
+    pm, qm, out = 10 ** pd, 10 ** qd, {}
     for i in range(n):
         if V[i] < 0:
             continue
@@ -864,36 +921,131 @@ def sec_unpack(b):
     return k, out
 
 
+def sec_sum(blocks, s, a, b):
+    """blocks: the raw blocks in time order, without a hole between them. → the candles of s seconds that start at a, a + s … before b (both multiples of s), as one run of numbers"""
+    parts = []
+    for x in blocks:
+        k, n, pd, qd, p0, (O, H, L, C, V, B) = sec_cols(x)
+        cs = list(_acc(map(_add, O, C), initial=p0))                                         # the close before each second
+        op = list(map(_add, cs, O))
+        cl = cs[1:]
+        parts.append((k * SEC_BLK, n, pd, qd, op, list(map(_add, map(max, op, cl), H)), list(map(_sub, map(min, op, cl), L)), cl, V, B))
+    pd, qd = max(p[2] for p in parts), max(p[3] for p in parts)
+    N = (b - a) // s
+    O, H, L, C, V, B = [0] * N, [0] * N, [0] * N, [0] * N, [-1] * N, [0] * N
+    for t0, n, p, q, op, hi, lo, cl, vo, bo in parts:
+        pm, qm = 10 ** (pd - p), 10 ** (qd - q)
+        whole = min(vo) >= 0
+        i, end = max(0, a - t0), min(n, b - t0)
+        while i < end:
+            j = (t0 + i - a) // s                                                            # the candle this second belongs to
+            e = min(end, a + (j + 1) * s - t0)
+            if whole:
+                x = (op[i], max(hi[i:e]), min(lo[i:e]), cl[e - 1], sum(vo[i:e]), sum(bo[i:e]))
+            else:
+                ix = [y for y in range(i, e) if vo[y] >= 0]
+                if not ix:
+                    i = e
+                    continue
+                x = (op[ix[0]], max(hi[y] for y in ix), min(lo[y] for y in ix), cl[ix[-1]], sum(vo[y] for y in ix), sum(bo[y] for y in ix))
+            if V[j] < 0:
+                O[j], H[j], L[j], C[j], V[j], B[j] = x[0] * pm, x[1] * pm, x[2] * pm, x[3] * pm, x[4] * qm, x[5] * qm
+            else:                                                                            # a candle that began in the block before
+                H[j], L[j], C[j], V[j], B[j] = max(H[j], x[1] * pm), min(L[j], x[2] * pm), x[3] * pm, V[j] + x[4] * qm, B[j] + x[5] * qm
+            i = e
+    top, cut = max(V or [0]), 1
+    while qd > 0 and top // cut > 2000000000:
+        qd -= 1
+        cut *= 10
+    P = [array.array("i", bytes(4 * N)) for _ in range(6)]
+    p0 = prev = None
+    for j in range(N):
+        if V[j] < 0:
+            P[4][j] = -1
+            continue
+        o, c = O[j], C[j]
+        if prev is None:
+            p0 = prev = o
+        P[0][j], P[3][j], P[1][j], P[2][j] = o - prev, c - o, H[j] - (o if o > c else c), (c if o > c else o) - L[j]
+        P[4][j], P[5][j] = (V[j], B[j]) if cut == 1 else ((V[j] + cut // 2) // cut, (B[j] + cut // 2) // cut)
+        prev = c
+    return SEC_HEAD.pack(0, N, pd, qd, float(p0 or 0)) + b"".join(x.tobytes() for x in _swap(P))
+
+
 class SecStore:
     def __init__(self):
         self.cv = threading.Condition()
-        self.m = {}
+        self.m = {}                                                                           # the markets in memory
+        self.jobs = {}                                                                        # what is asked for: (market, name) → the blocks, the nearest first
+        self.known = None                                                                     # index.json: every market with files here
         self.run = 0
+        self.fill = False
         self.saved = 0.0
         self.dirty = False
-        self.stat = {"req": 0, "blk": 0, "err": 0, "ans": 0}
+        self.stat = {"req": 0, "blk": 0, "err": 0, "ans": 0, "old": 0}
 
     # ── the markets ──
+    def _index(self):
+        if self.known is None:
+            try:
+                with open(os.path.join(SEC_DIR, "index.json"), encoding="utf-8") as fh:
+                    j = json.load(fh)
+                self.known = {k: v for k, v in j.items() if isinstance(v, dict) and re.fullmatch(r"(bn|db)_[A-Z0-9_\-]{2,30}", k)}
+            except (OSError, ValueError, AttributeError):
+                self.known = {}
+        return self.known
+
     def _new(self, key, ct="", used=None):
+        x = self._index().get(key) or {}
         src, sym = key.split("_", 1)
-        m = {"key": key, "src": src, "sym": sym, "ct": ct if ct in SEC_CTS else "", "blk": {}, "live": {}, "want": set(), "busy": set(), "bad": {}, "none": None, "used": used or time.time(), "ask": 0.0, "err": ""}
+        ct = x.get("ct") if x.get("ct") in SEC_CTS else ct
+        m = {"key": key, "src": src, "sym": sym, "ct": ct if ct in SEC_CTS else "", "first": int(x.get("first") or 0), "ix": {}, "mem": {}, "size": 0, "live": {}, "busy": set(), "bad": {},
+             "none": None, "used": used or time.time(), "err": "", "wl": threading.Lock(), "hp": None, "full": 0.0}
         d = os.path.join(SEC_DIR, key)
-        lo = int((time.time() - SEC_KEEP) // SEC_BLK)
+        lo, old = int((time.time() - SEC_KEEP) // SEC_BLK), []
         try:
-            for f in os.listdir(d):
-                if not re.fullmatch(r"\d{4,9}\.z", f):
-                    continue
-                k = int(f[:-2])
-                p = os.path.join(d, f)
-                if k < lo:
-                    os.remove(p)
-                    continue
-                with open(p, "rb") as fh:
-                    b = zlib.decompress(fh.read())
-                if SEC_HEAD.unpack_from(b, 0)[:2] == (k, SEC_BLK) and len(b) == SEC_HEAD.size + 24 * SEC_BLK:
-                    m["blk"][k] = b
-        except (OSError, zlib.error, struct.error, ValueError):
-            pass
+            names = os.listdir(d)
+        except OSError:
+            names = []
+        for f in names:
+            p, r = os.path.join(d, f), re.fullmatch(r"(\d{1,9})\.pack", f)
+            try:
+                if r:
+                    P = int(r.group(1))
+                    if (P + 1) * SEC_PACK <= lo:
+                        os.remove(p)
+                        continue
+                    n = os.path.getsize(p)
+                    with open(p, "rb") as fh:
+                        b = fh.read(SEC_PLEN)
+                    if len(b) < SEC_PLEN or b[:len(SEC_PHEAD)] != SEC_PHEAD:
+                        os.remove(p)
+                        continue
+                    a = array.array("I")
+                    a.frombytes(b[len(SEC_PHEAD):])
+                    _swap((a,))
+                    for i in range(0, 2 * SEC_PACK, 2):
+                        if a[i + 1] and (a[i] < SEC_PLEN or a[i] + a[i + 1] > n):                  # written half when the Mac went off
+                            a[i] = a[i + 1] = 0
+                    m["ix"][P] = a
+                    m["size"] += n
+                elif re.fullmatch(r"\d{4,9}\.z(\.tmp)?", f):
+                    old.append(f)
+            except OSError:
+                pass
+        for f in sorted(old):                                                                 # the files of .111: one per block
+            p = os.path.join(d, f)
+            try:
+                if f.endswith(".z") and int(f[:-2]) >= lo:
+                    with open(p, "rb") as fh:
+                        z = fh.read()
+                    b = zlib.decompress(z)
+                    k = int(f[:-2])
+                    if SEC_HEAD.unpack_from(b, 0)[:2] == (k, SEC_BLK) and len(b) == SEC_HEAD.size + 24 * SEC_BLK and not self._on(m, k) and not self._save(m, k, z):
+                        continue
+                os.remove(p)
+            except (OSError, zlib.error, struct.error, ValueError):
+                pass
         self.m[key] = m
         return m
 
@@ -901,64 +1053,144 @@ class SecStore:
         key = src + "_" + sym
         m = self.m.get(key)
         if m is None:
-            if len(self.m) >= SEC_MAX:                                              # the one that has not been looked at for the longest time makes room
+            if len(self.m) >= SEC_MAX:                                                        # the one that has not been looked at for the longest time leaves the memory (its files stay)
                 old = min(self.m.values(), key=lambda x: x["used"])
-                if time.time() - old["used"] < 60 or old["busy"]:
+                if old["busy"]:
                     return None
-                self._drop(old)
+                self._note(old)
+                self.m.pop(old["key"], None)
             m = self._new(key, ct)
         elif ct in SEC_CTS and not m["ct"]:
             m["ct"] = ct
-        m["used"] = m["ask"] = time.time()
+        m["used"] = time.time()
         self.dirty = True
         return m
 
-    def _drop(self, m):
-        self.m.pop(m["key"], None)
-        self.dirty = True
-        d = os.path.join(SEC_DIR, m["key"])
+    def _note(self, m):
+        if not m["none"]:
+            self._index()[m["key"]] = {"ct": m["ct"], "used": int(m["used"]), "first": m["first"], "mb": round(m["size"] / 1048576.0, 1)}
+
+    def _lo(self, m, now):
+        """the oldest block that is kept and exists"""
+        return max(int((now - SEC_KEEP) // SEC_BLK), m["first"] // SEC_BLK)
+
+    # ── the files ──
+    @staticmethod
+    def _on(m, k):
+        if k in m["mem"]:
+            return True
+        a = m["ix"].get(k // SEC_PACK)
+        return a is not None and a[2 * (k % SEC_PACK) + 1] > 0
+
+    def _save(self, m, k, z):
+        """the block goes to the end of its file, then its place into the table at the front"""
+        P, i = divmod(k, SEC_PACK)
+        p = os.path.join(SEC_DIR, m["key"], "%d.pack" % P)
+        with m["wl"]:
+            try:
+                a = m["ix"].get(P)
+                new = a is None or not os.path.exists(p)
+                if new:
+                    os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w+b" if new else "r+b") as fh:
+                    if new:
+                        fh.write(SEC_PHEAD + bytes(8 * SEC_PACK))
+                        a = m["ix"][P] = array.array("I", bytes(8 * SEC_PACK))
+                    at = fh.seek(0, 2)
+                    fh.write(z)
+                    fh.flush()
+                    fh.seek(len(SEC_PHEAD) + 8 * i)
+                    fh.write(struct.pack("<II", at, len(z)))
+                m["size"] += len(z) + (SEC_PLEN if new else 0)
+                a[2 * i], a[2 * i + 1] = at, len(z)
+                return True
+            except (OSError, ValueError):
+                return False
+
+    def _read(self, m, ks):
+        """the raw blocks ks (all said to be here), or None in the place of one that cannot be read; every file is opened once"""
+        out, fh, cur = [], None, None
         try:
-            for f in os.listdir(d):
-                if re.fullmatch(r"\d{4,9}\.z", f):
-                    os.remove(os.path.join(d, f))
-            os.rmdir(d)
-        except OSError:
-            pass
+            for k in ks:
+                z = m["mem"].get(k)
+                if z is None:
+                    P, i = divmod(k, SEC_PACK)
+                    a = m["ix"].get(P)
+                    try:
+                        if P != cur:
+                            if fh:
+                                fh.close()
+                            fh, cur = open(os.path.join(SEC_DIR, m["key"], "%d.pack" % P), "rb"), P
+                        fh.seek(a[2 * i])
+                        z = fh.read(a[2 * i + 1])
+                    except (OSError, TypeError):
+                        fh, cur, z = None, None, b""
+                try:
+                    b = zlib.decompress(z)
+                    if SEC_HEAD.unpack_from(b, 0)[:2] != (k, SEC_BLK) or len(b) != SEC_HEAD.size + 24 * SEC_BLK:
+                        raise ValueError("another block")
+                except (zlib.error, struct.error, ValueError):
+                    b = None
+                    m["mem"].pop(k, None)
+                    a = m["ix"].get(k // SEC_PACK)
+                    if a is not None:
+                        a[2 * (k % SEC_PACK)] = a[2 * (k % SEC_PACK) + 1] = 0                       # unreadable: it is asked for again
+                out.append(b)
+        finally:
+            if fh:
+                fh.close()
+        return out
 
-    # ── what is still missing ──
-    def _need(self, m, lo, hi, now, live=True):
-        """asks for the blocks lo…hi that are not here yet (the newest one again when it is older than a few seconds)"""
-        kn = int(now // SEC_BLK)
-        for k in range(max(lo, int((now - SEC_KEEP) // SEC_BLK)), min(hi, kn) + 1):
-            if k in m["blk"] or k in m["busy"]:
-                continue
-            if (k + 1) * SEC_BLK + SEC_DONE > now:                                      # still running, or just ended
-                L = m["live"].get(k)
-                if not live or (L and (now - L[1] < SEC_LIVE or (k < kn and L[2] >= SEC_BLK - 1))):
-                    continue
-            m["want"].add(k)
-        if m["want"]:
-            while self.run < SEC_THREADS and self.run < len(m["want"]) + 1:
-                self.run += 1
-                threading.Thread(target=self._work, daemon=True).start()
-            self.cv.notify_all()
+    # ── what is asked for ──
+    def _ask(self, m, name, ks, until, live=0.0, cls=0):
+        self.jobs[(m["key"], name)] = {"m": m, "ks": ks, "i": 0, "until": until, "live": live, "t": time.time(), "cls": cls}
+        if len(self.jobs) > 80:
+            for k in sorted(self.jobs, key=lambda x: self.jobs[x]["t"])[:20]:
+                del self.jobs[k]
+        while self.run < SEC_THREADS and self.run < len(ks) + 1:
+            self.run += 1
+            threading.Thread(target=self._work, daemon=True).start()
+        self.cv.notify_all()
 
-    def _pick(self, now):
+    def _want(self, m, k, now, live):
+        if self._on(m, k) or k in m["busy"] or m["bad"].get(k, (0, 0))[1] > now or k * SEC_BLK > now:
+            return False
+        if (k + 1) * SEC_BLK + SEC_DONE > now:                                                # still running, or just ended
+            L = m["live"].get(k)
+            return bool(live) and not (L and (now - L[1] < SEC_LIVE or (k < int(now // SEC_BLK) and L[2] >= SEC_BLK - 1)))
+        return True
+
+    def _next(self, now):
+        """the block to read next: what a chart waits for before the upkeep; of several charts the one that has the least of its part"""
         best = None
-        for m in self.m.values():
-            if m["none"]:
-                m["want"].clear()
+        for key in list(self.jobs):
+            j = self.jobs[key]
+            m, ks = j["m"], j["ks"]
+            while j["i"] < len(ks) and self._on(m, ks[j["i"]]):
+                j["i"] += 1
+            if j["until"] < now or m["none"] or j["i"] >= len(ks):
+                del self.jobs[key]
                 continue
-            ks = [k for k in m["want"] if k not in m["busy"] and m["bad"].get(k, (0, 0))[1] <= now]
-            if ks and (best is None or m["ask"] > best[0]["ask"]):
-                best = (m, max(ks))
-        return best
+            lo, live = self._lo(m, now), now <= j["live"]
+            for x in range(j["i"], len(ks)):
+                k = ks[x]
+                if k < lo:
+                    if len(ks) > 1 and ks[0] > ks[-1]:
+                        break                                                                   # downwards: nothing below exists either
+                    continue
+                if self._want(m, k, now, live):
+                    v = (j["cls"], x, -j["t"])
+                    if best is None or v < best[0]:
+                        best = (v, m, k)
+                    break
+        return best and best[1:]
 
     def _work(self):
         net, idle = SecNet(), 0
         while True:
             with self.cv:
-                job = self._pick(time.time())
+                now = time.time()
+                job = self._next(now)
                 if job is None:
                     idle += 1
                     if idle > 20:
@@ -966,78 +1198,131 @@ class SecStore:
                         return
                     self.cv.wait(0.5)
                     continue
-                idle = 0
                 m, k = job
+                nap = bn_take(self._weight(m, k, now), SEC_TOP) if m["src"] == "bn" else 0
+                if nap:
+                    m["err"] = SEC_WAITMSG
+                    self.cv.wait(min(1.0, nap))
+                    continue
+                idle = 0
                 m["busy"].add(k)
-            got = none = None
-            err, pause = "", 0.0
-            t0 = time.time()
-            try:
-                got = (self._bn if m["src"] == "bn" else self._db)(net, m, k, t0)
-            except SecNone as ex:
-                none = str(ex)[:160]
-            except urllib.error.HTTPError as ex:
-                err = "Binance's request limit" if ex.code == 429 else "HTTP %s" % ex.code
-                try:
-                    pause = float((ex.headers or {}).get("Retry-After") or 0) if ex.code == 429 else 0.0
-                except (TypeError, ValueError, AttributeError):
-                    pause = 0.0
-            except Exception as ex:
-                err = "%s: %s" % (type(ex).__name__, str(ex)[:120])
-            now = time.time()
-            with self.cv:
-                m["busy"].discard(k)
-                self.stat["req"] += 1
-                if none:
-                    m["none"] = (none, now + 600)
-                    m["want"].clear()
-                elif got is not None:
-                    n, b, rows = got
-                    m["err"] = ""
-                    m["bad"].pop(k, None)
-                    m["want"].discard(k)
-                    if n == SEC_BLK and t0 >= (k + 1) * SEC_BLK + SEC_DONE:
-                        m["blk"][k] = b
-                        self.stat["blk"] += 1
-                        m["live"] = {x: v for x, v in m["live"].items() if x > k}
-                    else:
-                        m["live"][k] = (b, now, n, rows)                                              # the running block, and the one that ended a moment ago
-                        for x in sorted(m["live"])[:-2]:
-                            del m["live"][x]
-                else:
-                    self.stat["err"] += 1
-                    m["err"] = err
-                    t = m["bad"].get(k, (0, 0))[0] + 1
-                    m["bad"][k] = (t, now + (min(90.0, max(1.0, pause)) if pause else min(60.0, 0.5 * 2 ** min(t, 7))))
-                self.cv.notify_all()
-            if got is not None and got[0] == SEC_BLK and k in m["blk"]:
-                self._save(m, k)
+            self._fetch(net, m, k)
 
-    def _save(self, m, k):
-        d = os.path.join(SEC_DIR, m["key"])
-        p = os.path.join(d, "%d.z" % k)
-        try:
-            os.makedirs(d, exist_ok=True)
-            with open(p + ".tmp", "wb") as fh:
-                fh.write(zlib.compress(m["blk"][k], 6))
-            os.replace(p + ".tmp", p)
-        except (OSError, KeyError):
-            pass
+    def _hist(self, m, now):
+        """the newest block of the 90 days that is still missing"""
+        lo, k = self._lo(m, now), m["hp"] if m["hp"] is not None else int((now - SEC_DONE) // SEC_BLK) - 1
+        while k >= lo:
+            if not self._on(m, k) and k not in m["busy"] and m["bad"].get(k, (0, 0))[1] <= now:
+                m["hp"] = k
+                return k
+            k -= 1
+        m["hp"] = lo - 1
+        return None
+
+    def _filler(self):
+        """one quiet reader for the older days"""
+        net = SecNet()
+        while True:
+            job = None
+            with self.cv:
+                now, nap = time.time(), 3.0
+                if not any(j["cls"] == 0 and j["i"] < len(j["ks"]) and j["until"] - 8 > now for j in self.jobs.values()):      # no chart is waiting
+                    best = None
+                    for m in self.m.values():
+                        if m["src"] != "bn" or m["none"] or m["full"] > now or now - m["used"] > SEC_FILL_H * 3600:
+                            continue
+                        k = self._hist(m, now)
+                        if k is not None and (best is None or k > best[1]):
+                            best = (m, k)
+                    if best:
+                        nap = bn_take(5, SEC_FILL_ALL, SEC_FILL_W)
+                        if not nap:
+                            job = best
+                            job[0]["busy"].add(job[1])
+                    else:
+                        nap = 15.0
+                if job is None:
+                    self.cv.wait(max(0.2, min(15.0, nap)))
+            if job:
+                self._fetch(net, *job)
 
     # ── reading one block ──
-    def _bn(self, net, m, k, now):
-        lo = k * SEC_BLK * 1000
-        end = min(lo + SEC_BLK * 1000 - 1, int(now * 1000) + 5000)
+    def _fetch(self, net, m, k):
+        got = none = first = None
+        err, pause = "", 0.0
+        t0 = time.time()
+        try:
+            got = (self._bn if m["src"] == "bn" else self._db)(net, m, k, t0)
+        except SecNone as ex:
+            none = str(ex)[:160]
+        except SecBefore as ex:
+            first = ex.first
+        except urllib.error.HTTPError as ex:
+            err = SEC_WAITMSG if ex.code == 429 else "HTTP %s" % ex.code
+            try:
+                pause = float((ex.headers or {}).get("Retry-After") or 0) if ex.code == 429 else 0.0
+            except (TypeError, ValueError, AttributeError):
+                pause = 0.0
+        except Exception as ex:
+            err = "%s: %s" % (type(ex).__name__, str(ex)[:120])
+        now = time.time()
+        z = zlib.compress(got[1], 6) if got is not None and got[0] == SEC_BLK and t0 >= (k + 1) * SEC_BLK + SEC_DONE else None
+        kept = self._save(m, k, z) if z else False
+        with self.cv:
+            m["busy"].discard(k)
+            self.stat["req"] += 1
+            if none:
+                m["none"] = (none, now + 600)
+            elif first is not None:
+                m["first"] = max(m["first"], first)
+                self.dirty = True
+            elif got is not None:
+                n, b, rows = got
+                m["err"] = ""
+                m["bad"].pop(k, None)
+                if z:
+                    if not kept or k > int((now - SEC_NEW) // SEC_BLK):
+                        m["mem"][k] = z
+                    if not kept:                                                              # the disk is full or cannot be written: nothing more is read ahead for a while
+                        m["full"] = now + 900
+                        for x in sorted(m["mem"])[:-400]:
+                            del m["mem"][x]
+                    self.stat["blk"] += 1
+                    m["live"] = {x: v for x, v in m["live"].items() if x > k}
+                else:
+                    m["live"][k] = (b, now, n, rows)                                              # the running block, and the one that ended a moment ago
+                    for x in sorted(m["live"])[:-2]:
+                        del m["live"][x]
+            else:
+                self.stat["err"] += 1
+                m["err"] = err
+                t = m["bad"].get(k, (0, 0))[0] + 1
+                m["bad"][k] = (t, now + (min(90.0, max(1.0, pause)) if pause else min(60.0, 0.5 * 2 ** min(t, 7))))
+            self.cv.notify_all()
+
+    def _lim(self, m, k, now):
+        """how much of a block has to be asked for: (from which second, how many, what is here already)"""
         done = now >= (k + 1) * SEC_BLK + SEC_DONE
         L, have = m["live"].get(k), {}
         if L and not done and L[3]:                                                          # the running block: only what has come since is asked for (a weight of 1 instead of 5)
             have = {i: r for i, r in L[3].items() if i < L[2] - 4}
         at = max(have) + 1 if have else 0
-        lim = SEC_BLK if done else max(5, min(SEC_BLK, int(now) - k * SEC_BLK - at + 8))
+        return at, SEC_BLK if done else max(5, min(SEC_BLK, int(now) - k * SEC_BLK - at + 8)), have
+
+    def _weight(self, m, k, now):
+        n = self._lim(m, k, now)[1]
+        return 1 if n < 100 else 2 if n < 500 else 5
+
+    def _bn(self, net, m, k, now):
+        lo = k * SEC_BLK * 1000
+        end = min(lo + SEC_BLK * 1000 - 1, int(now * 1000) + 5000)
+        done = now >= (k + 1) * SEC_BLK + SEC_DONE
+        at, lim, have = self._lim(m, k, now)
         said, cts = [], [m["ct"]] if m["ct"] else []
         cts += [c for c in SEC_CTS if c not in cts]
         for ct in cts:
-            st, b = net.get(BN_REST, "/fapi/v1/continuousKlines?pair=%s&contractType=%s&interval=1s&limit=%d&startTime=%d&endTime=%d" % (m["sym"], ct, lim, lo + at * 1000, end))
+            q = "/fapi/v1/continuousKlines?pair=%s&contractType=%s&interval=1s" % (m["sym"], ct)
+            st, b = net.get(BN_REST, q + "&limit=%d&startTime=%d&endTime=%d" % (lim, lo + at * 1000, end))
             if st == 200:
                 m["ct"] = ct
                 rows = dict(have)
@@ -1049,6 +1334,16 @@ class SecStore:
                     if 0 <= i < SEC_BLK:
                         rows[i] = (r[1], r[2], r[3], r[4], r[5], r[9])
                 if done:
+                    if len(rows) < SEC_BLK and m["bad"].get(k, (0, 0))[0] < 2 and (rows or m["first"]) and lo // 1000 > m["first"]:
+                        raise ValueError("Binance sent %d of %d seconds" % (len(rows), SEC_BLK))                       # asked again twice before a hole is believed
+                    if not rows:                                                             # before the exchange's first second, or a pause of the exchange? its oldest second of the last 90 days says which
+                        st, b = net.get(BN_REST, q + "&limit=1&startTime=%d" % ((int(now) - SEC_KEEP) * 1000))
+                        J = json.loads(b) if st == 200 else None
+                        if not isinstance(J, list):
+                            raise ValueError("Binance %d" % st)
+                        t1 = int(J[0][0]) // 1000 if J else int(now)
+                        if t1 >= (k + 1) * SEC_BLK:
+                            raise SecBefore(t1)
                     return SEC_BLK, sec_pack(k, rows, SEC_BLK), None
                 n = max(rows) if rows else 0                                             # the newest second may still be running: it is left out
                 rows.pop(n, None)
@@ -1071,9 +1366,10 @@ class SecStore:
         lo = k * SEC_BLK * 1000
         hi = lo + SEC_BLK * 1000 - 1
         linear = "_USD" in m["sym"]
+        base = DERIBIT_HIST if now - (k + 1) * SEC_BLK > 20 * 3600 else DERIBIT_REST              # its ordinary address knows about a day of trades, its history address all older ones
         rows, start, seen = {}, lo, set()
         for page in range(60):
-            st, b = net.get(DERIBIT_REST, "/public/get_last_trades_by_instrument_and_time?instrument_name=%s&start_timestamp=%d&end_timestamp=%d&count=1000&sorting=asc" % (m["sym"], start, hi))
+            st, b = net.get(base, "/public/get_last_trades_by_instrument_and_time?instrument_name=%s&start_timestamp=%d&end_timestamp=%d&count=1000&sorting=asc" % (m["sym"], start, hi), timeout=20)
             j = json.loads(b)
             if st != 200 or not isinstance(j.get("result"), dict):
                 e = j.get("error") if isinstance(j.get("error"), dict) else {}
@@ -1109,21 +1405,25 @@ class SecStore:
                 rows[i] = [prev, prev, prev, prev, 0.0, 0.0]
         return n, sec_pack(k, {i: r for i, r in rows.items() if i < n}, n), None
 
-    # ── the answer ──
+    # ── the answers ──
+    def _enter(self, src, sym, ct, now):
+        m = self.market(src, sym, ct)
+        if m is None:
+            raise ValueError("too many markets at a time")
+        if m["none"] and m["none"][1] <= now:
+            m["none"] = None
+        return m
+
     def get(self, src, sym, ct, span, before=None, since=None, wait=1.0):
-        """the unbroken run of blocks from the newest one (or from the one before 'before') back to 'span' seconds ago, or on from 'since'; waits up to 'wait' seconds for what is missing.
-        Returns (head, [blocks]) with the blocks in time order."""
+        """the newest part as 1-second candles: the unbroken run of blocks from the newest one (or from the one before 'before') back to 'span' seconds ago, or on from 'since'; waits up to 'wait'
+        seconds for what is missing. Returns (head, [blocks]) with the blocks in time order."""
         now = time.time()
         t_end = now + max(0.0, min(8.0, wait))
         t_new = min(t_end, now + 1.2)                                                           # how long the very newest seconds are worth waiting for when older ones of them are here
-        span = max(60, min(SEC_KEEP - SEC_BLK, span))
+        span = max(60, min(SEC_NEW - SEC_BLK, span))
         with self.cv:
-            m = self.market(src, sym, ct)
-            if m is None:
-                raise ValueError("too many markets at a time")
-            if m["none"] and m["none"][1] <= now:
-                m["none"] = None
-            lo = int((now - span) // SEC_BLK) if since is None else max(since, int((now - SEC_KEEP) // SEC_BLK))
+            m = self._enter(src, sym, ct, now)
+            lo = max(int((now - span) // SEC_BLK) if since is None else max(since, int((now - SEC_NEW) // SEC_BLK)), self._lo(m, now))
             first = True
             while True:
                 now = time.time()
@@ -1131,65 +1431,123 @@ class SecStore:
                 hi = kn if before is None else min(before - 1, kn)
                 if m["none"]:
                     raise SecNone(m["none"][0])
-                if first:
-                    self._need(m, lo, hi, now)
-                    first = False
+                lo = max(lo, self._lo(m, now))
                 run, k = [], hi
                 while k >= lo:
-                    b = m["blk"].get(k)
-                    L = m["live"].get(k) if b is None else None
-                    if L and (now - L[1] <= SEC_LIVE or now >= t_new or (k < kn and L[2] >= SEC_BLK - 1)) and (k == kn or L[2] >= SEC_BLK - 1 or now >= t_end):
-                        b = L[0]
-                    if b is None:
-                        if not run and k == kn and now - k * SEC_BLK < 12:                      # a block that has only just begun
-                            k -= 1
-                            continue
-                        break
-                    run.append(b)
+                    L = None
+                    if not self._on(m, k):
+                        L = m["live"].get(k)
+                        if not (L and (now - L[1] <= SEC_LIVE or now >= t_new or (k < kn and L[2] >= SEC_BLK - 1)) and (k == kn or L[2] >= SEC_BLK - 1 or now >= t_end)):
+                            if not run and k == kn and now - k * SEC_BLK < 12:                    # a block that has only just begun
+                                k -= 1
+                                continue
+                            break
+                    run.append((k, L[0] if L else None))
                     k -= 1
                 full = k < lo
                 if full or now >= t_end:
                     break
+                if first:
+                    self._ask(m, "new" if before is None and since is None else "rest" if since is None else "tail", range(hi, lo - 1, -1), t_end + 12, t_end)
+                    first = False
                 self.cv.wait(min(0.3, t_end - now))
-                if time.time() - now > 0.25:
-                    self._need(m, lo, hi, time.time())
-            left = sum(1 for x in range(lo, hi + 1) if x not in m["blk"] and x < kn)
-            run.reverse()
+            left = sum(1 for x in range(lo, hi + 1) if x < kn and not self._on(m, x))
             self.stat["ans"] += 1
-            head = {"ok": True, "src": src, "sym": sym, "ct": m["ct"], "now": int(now * 1000), "n": len(run), "lo": lo, "hi": hi, "more": not full, "left": left, "err": m["err"] if not full else "", "keep": SEC_KEEP}
+            err = m["err"] if not full else ""
+        raw = dict(zip([k for k, b in run if b is None], self._read(m, [k for k, b in run if b is None])))
+        out = []
+        for k, b in run:
+            b = raw[k] if b is None else b
+            if b is None:
+                full = False
+                break
+            out.append(b)
+        out.reverse()
+        head = {"ok": True, "src": src, "sym": sym, "ct": m["ct"], "now": int(now * 1000), "n": len(out), "lo": lo, "hi": hi, "more": not full, "left": left, "err": err, "keep": SEC_NEW, "days": SEC_DAYS,
+                "first": m["first"]}
         self._tidy()
-        return head, run
+        return head, out
 
-    def answer(self, *a, **kw):
-        head, run = self.get(*a, **kw)
+    @staticmethod
+    def _join(head, blocks):
         h = json.dumps(head, separators=(",", ":")).encode()
         h += b" " * (-(8 + len(h)) % 8)                                                       # the numbers behind it start at a multiple of 8
-        return b"SEC1" + struct.pack("<I", len(h)) + h + b"".join(run)
+        return b"SEC1" + struct.pack("<I", len(h)) + h + b"".join(blocks)
+
+    def answer(self, *a, **kw):
+        return self._join(*self.get(*a, **kw))
+
+    def older(self, src, sym, ct, s, a, b, near="end", wait=2.0):
+        """candles of s seconds that start in a…b (seconds since 1970), added up from the blocks that are kept: the unbroken run at the near end ("end": on to b, for scrolling back · "start": from a on)"""
+        now = time.time()
+        t_end = now + max(0.0, min(8.0, wait))
+        s = max(1, min(60, s))
+        with self.cv:
+            m = self._enter(src, sym, ct, now)
+            a = max(a, int(now) - SEC_KEEP, m["first"])
+            b = min(b, int((now - SEC_DONE) // SEC_BLK) * SEC_BLK)                                 # only what has ended
+            a, b = -(-a // s) * s, b // s * s
+            if near == "end":
+                a = max(a, b - 60000 * s, (b - 700 * SEC_BLK) // s * s + s)
+            else:
+                b = min(b, a + 60000 * s, (a + 700 * SEC_BLK) // s * s)
+            lo, hi = a // SEC_BLK, (b - 1) // SEC_BLK
+            ks = range(hi, lo - 1, -1) if near == "end" else range(lo, hi + 1)
+            asked = n = 0
+            while b > a:
+                now = time.time()
+                if m["none"]:
+                    raise SecNone(m["none"][0])
+                while n < len(ks) and (self._on(m, ks[n]) or ks[n] < self._lo(m, now)):
+                    n += 1
+                if n >= len(ks) or now >= t_end:
+                    break
+                if not asked:
+                    self._ask(m, "o%d" % (a // 100000), ks, t_end + 12)
+                    asked = 1
+                self.cv.wait(min(0.3, t_end - now))
+            low = self._lo(m, now)
+            run = sorted(k for k in ks[:n] if k >= low)
+            err, first = m["err"] if n < len(ks) else "", m["first"]
+            self.stat["old"] += 1
+        raw = self._read(m, run)
+        if None in raw:                                                                       # a broken file: only the part up to it, the rest is asked for again
+            i = len(raw) - 1 - raw[::-1].index(None) if near == "end" else raw.index(None)
+            run, raw = (run[i + 1:], raw[i + 1:]) if near == "end" else (run[:i], raw[:i])
+            n = 0
+        A, B = a, b
+        if run:
+            A, B = max(a, -(-run[0] * SEC_BLK // s) * s), min(b, (run[-1] + 1) * SEC_BLK // s * s)
+        head = {"ok": True, "src": src, "sym": sym, "ct": m["ct"], "now": int(now * 1000), "s": s, "t0": A, "a": a, "b": b, "n": max(0, (B - A) // s) if run else 0, "more": n < len(ks) if b > a else False, "err": err,
+                "first": first, "days": SEC_DAYS}
+        self._tidy()
+        if not run or B <= A:
+            head["n"] = 0
+            return self._join(head, [])
+        return self._join(head, raw if s == 1 else [sec_sum(raw, s, A, B)])
 
     # ── upkeep ──
     def _tidy(self):
         now = time.time()
         if now - self.saved < 30:
             return
+        gone = []
         with self.cv:
             self.saved = now
-            lo = int((now - SEC_KEEP) // SEC_BLK)
-            gone = []
+            lo, new = int((now - SEC_KEEP) // SEC_BLK), int((now - SEC_NEW) // SEC_BLK)
             for m in list(self.m.values()):
-                for k in [k for k in m["blk"] if k < lo]:
-                    del m["blk"][k]
-                    gone.append(os.path.join(SEC_DIR, m["key"], "%d.z" % k))
-                m["want"] = {k for k in m["want"] if k >= lo}
-                m["bad"] = {k: v for k, v in m["bad"].items() if k >= lo}
-                if now - m["used"] > 72 * 3600 and not m["busy"]:
-                    self._drop(m)
-            idx = {m["key"]: {"ct": m["ct"], "used": int(m["used"])} for m in self.m.values()} if self.dirty else None
+                for P in [P for P in m["ix"] if (P + 1) * SEC_PACK <= lo]:
+                    del m["ix"][P]
+                    gone.append((m, P))
+                if not m["full"] > now:
+                    m["mem"] = {k: z for k, z in m["mem"].items() if k > new}
+                m["bad"] = {k: v for k, v in m["bad"].items() if v[1] > now - 600}
+                if self.dirty:
+                    self._note(m)
+            idx = dict(self._index()) if self.dirty else None
             self.dirty = False
-        for p in gone:
-            try:
-                os.remove(p)
-            except OSError:
-                pass
+        for m, P in gone:
+            self._gone(m, P)
         if idx is not None:
             try:
                 os.makedirs(SEC_DIR, exist_ok=True)
@@ -1200,44 +1558,106 @@ class SecStore:
             except OSError:
                 pass
 
-    def load(self):
+    def _gone(self, m, P):
+        p = os.path.join(SEC_DIR, m["key"], "%d.pack" % P)
         try:
-            with open(os.path.join(SEC_DIR, "index.json"), encoding="utf-8") as fh:
-                idx = json.load(fh)
-        except (OSError, ValueError):
+            n = os.path.getsize(p)
+            os.remove(p)
+            m["size"] = max(0, m["size"] - n)
+        except OSError:
+            pass
+
+    def _disk(self):
+        """all markets together stay below SEC_MB: the oldest days of the market that has not been looked at for the longest time go first. Also the days past 90 of markets that are not in memory"""
+        now = time.time()
+        lo, L, tot = int((now - SEC_KEEP) // SEC_BLK), [], 0
+        with self.cv:
+            idx = {k: float(v.get("used") or 0) for k, v in self._index().items()}
+            idx.update({k: m["used"] for k, m in self.m.items()})
+        try:
+            keys = [k for k in os.listdir(SEC_DIR) if re.fullmatch(r"(bn|db)_[A-Z0-9_\-]{2,30}", k)]
+        except OSError:
             return
+        for key in keys:
+            d = os.path.join(SEC_DIR, key)
+            for f in os.listdir(d):
+                r = re.fullmatch(r"(\d{1,9})\.pack", f)
+                if not r:
+                    continue
+                P, n = int(r.group(1)), os.path.getsize(os.path.join(d, f))
+                if (P + 1) * SEC_PACK <= lo and key not in self.m:
+                    os.remove(os.path.join(d, f))
+                    continue
+                tot += n
+                L.append((idx.get(key, 0), P, key, n))
+        L.sort()
+        while tot > SEC_MB * 1048576 and L:
+            _, P, key, n = L.pop(0)
+            with self.cv:
+                m = self.m.get(key)
+                if m:
+                    m["ix"].pop(P, None)
+                    m["size"] = max(0, m["size"] - n)
+                    m["full"] = now + 86400                                                       # no use in reading them again at once
+            try:
+                os.remove(os.path.join(SEC_DIR, key, "%d.pack" % P))
+                tot -= n
+            except OSError:
+                pass
+
+    def load(self):
         now = time.time()
         with self.cv:
-            for key, x in sorted(idx.items(), key=lambda q: -float((q[1] or {}).get("used") or 0))[:SEC_MAX]:
-                if not re.fullmatch(r"(bn|db)_[A-Z0-9_\-]{2,30}", key) or key in self.m:
-                    continue
+            for key, x in sorted(self._index().items(), key=lambda q: -float((q[1] or {}).get("used") or 0))[:SEC_MAX]:
                 used = float(x.get("used") or 0)
-                if now - used < 72 * 3600:
+                if key not in self.m and now - used < SEC_WARM_H * 3600:
                     self._new(key, str(x.get("ct") or ""), used)
 
     def loop(self):
-        """the markets looked at in the last day and a half stay complete, so their second charts open at once"""
+        """the markets looked at in the last two weeks stay complete up to now, so their second charts open at once and no hole is left; those of the last week get their 90 days"""
         time.sleep(float(os.environ.get("SEC_START_S", "25")))
         try:
             self.load()
         except Exception as ex:
             log("second candles: the index could not be read:", ex)
+        threading.Thread(target=self._filler, daemon=True).start()
+        n = 0
         while True:
             try:
                 now = time.time()
                 with self.cv:
                     kn = int(now // SEC_BLK)
                     for m in self.m.values():
+                        m["hp"] = None
                         if now - m["used"] < SEC_WARM_H * 3600 and not m["none"]:
-                            self._need(m, int((now - SEC_KEEP) // SEC_BLK) + 1, kn - 1, now, live=False)
+                            back = SEC_NEW if m["src"] == "bn" or now - m["used"] < 36 * 3600 else 0
+                            if back:
+                                self._ask(m, "keep", range(kn - 1, int((now - back) // SEC_BLK), -1), now + 200, 0.0, 1)
                 self._tidy()
+                if n % 15 == 0:
+                    self._disk()
+                n += 1
             except Exception as ex:
                 log("second candles:", ex)
             time.sleep(float(os.environ.get("SEC_LOOP_S", "240")))
 
     def health(self):
+        """what is kept: for the page's list and for the checks"""
+        now = time.time()
+        kn = int((now - SEC_DONE) // SEC_BLK)
+        out = {}
         with self.cv:
-            return {"markets": {m["key"]: {"ct": m["ct"], "blocks": len(m["blk"]), "missing": len(m["want"]), "err": m["err"], "none": m["none"][0] if m["none"] else "", "used": int(m["used"])} for m in self.m.values()}, "stat": dict(self.stat), "readers": self.run}
+            for m in self.m.values():
+                lo = self._lo(m, now)
+                on = sum(1 for P, a in m["ix"].items() for i in range(SEC_PACK) if a[2 * i + 1] and lo <= P * SEC_PACK + i < kn)
+                k = kn - 1
+                while k >= lo and self._on(m, k):
+                    k -= 1
+                out[m["key"]] = {"ct": m["ct"], "days": round(on * SEC_BLK / 86400.0, 2), "of": round(max(0, kn - lo) * SEC_BLK / 86400.0, 2), "from": (k + 1) * SEC_BLK if k + 1 < kn else 0, "first": m["first"],
+                                 "mb": round(m["size"] / 1048576.0, 1), "missing": max(0, kn - lo - on), "fill": m["src"] == "bn" and not m["none"] and m["full"] <= now and now - m["used"] < SEC_FILL_H * 3600,
+                                 "err": m["err"], "none": m["none"][0] if m["none"] else "", "used": int(m["used"])}
+            rest = {k: v for k, v in self._index().items() if k not in self.m}
+            return {"markets": out, "rest": rest, "stat": dict(self.stat), "readers": self.run, "jobs": len(self.jobs), "days": SEC_DAYS, "max_mb": SEC_MB}
 
 
 secs = SecStore()
@@ -3809,6 +4229,8 @@ class Gate:
                         hit = bool(hv) and hmac.compare_digest(hashlib.sha256(v.encode()).hexdigest(), hv)
                         if hit and role is None:
                             role = r
+                if role is None and lgate.fits(vs, ua):
+                    role = "local"
                 if role:
                     with self.lk:
                         self.fails.pop(ip, None)
@@ -3831,6 +4253,104 @@ class Gate:
 
 
 gate = Gate()
+
+
+class LocalGate:
+    """The accounts that live in one browser only, as far as this Mac knows them: a fingerprint each, when it was made, when it was last used and on what kind of device."""
+    MAX = 40
+
+    def __init__(self):
+        self.file = os.path.join(DATA, "gate_local.json")
+        self.lk = threading.Lock()
+        self.k = None
+
+    def _load(self):
+        if self.k is None:
+            try:
+                with open(self.file) as fh:
+                    k = json.load(fh).get("k")
+                self.k = [x for x in k if isinstance(x, dict) and GATE_V_RE.match(str(x.get("h") or ""))][:self.MAX]
+            except Exception:
+                self.k = []
+        return self.k
+
+    def _save(self):
+        try:
+            os.makedirs(DATA, exist_ok=True)
+            with open(self.file + ".tmp", "w") as fh:
+                json.dump({"k": self.k}, fh)
+            os.chmod(self.file + ".tmp", 0o600)
+            os.replace(self.file + ".tmp", self.file)
+        except Exception as ex:
+            log("local accounts: not saved", ex)
+
+    @staticmethod
+    def dev(ua):
+        ua = ua or ""
+        on = next((n for t, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"), ("Macintosh", "Mac"), ("Linux", "Linux")) if t in ua), "")
+        by = next((n for t, n in (("Edg", "Edge"), ("OPR", "Opera"), ("Firefox", "Firefox"), ("FxiOS", "Firefox"), ("CriOS", "Chrome"), ("Chrome", "Chrome"), ("Safari", "Safari")) if t in ua), "")
+        return (by + " on " + on) if by and on else on or by
+
+    def find(self, v):
+        h = hashlib.sha256(str(v or "").encode()).hexdigest()
+        return next((x for x in self._load() if hmac.compare_digest(x["h"], h)), None)
+
+    def fits(self, vs, ua=""):
+        with self.lk:
+            x = next((y for y in (self.find(v) for v in vs) if y), None)
+            if not x:
+                return False
+            if now_ms() - x.get("seen", 0) > 3600e3:
+                x["seen"], x["dev"] = now_ms(), self.dev(ua) or x.get("dev", "")
+                self._save()
+            return True
+
+    def add(self, v, ua="", instead=None):
+        with self.lk:
+            k = self._load()
+            old = self.find(instead) if instead else None
+            h = hashlib.sha256(v.encode()).hexdigest()
+            if old:
+                old["h"] = h
+                old["seen"] = now_ms()
+            elif not self.find(v):
+                if len(k) >= self.MAX:
+                    k.remove(min(k, key=lambda x: x.get("seen", 0)))
+                k.append({"h": h, "at": now_ms(), "seen": now_ms(), "dev": self.dev(ua)})
+            self._save()
+
+    def drop(self, v):
+        """the account was removed in its browser: this Mac forgets it as well"""
+        with self.lk:
+            x = self.find(v)
+            if x:
+                self.k.remove(x)
+                self._save()
+            return bool(x)
+
+    def view(self):
+        with self.lk:
+            return [{"at": x.get("at", 0), "seen": x.get("seen", 0), "dev": x.get("dev", "")} for x in self._load()]
+
+    def forget(self):
+        with self.lk:
+            n = len(self._load())
+            self.k = []
+            self._save()
+            return n
+
+    # the two things the sign-in checks ask of a profile
+    @property
+    def d(self):
+        return {"token": "local" if self._load() else ""}
+
+    def auth(self, token, funnel):
+        token = (token or "").strip()
+        with self.lk:
+            return (True, "") if GATE_V_RE.match(token) and self.find(token) else (False, "locked")
+
+
+lgate = LocalGate()
 
 
 # ───────────────────────────── option open interest, one snapshot a minute ─────────────────────────────
@@ -9576,7 +10096,8 @@ comex = Comex()
 # piece as one small compressed file in data/opthist, so a month is downloaded from Dhan once and every device reads it from the Mac afterwards.
 # A piece is named  MARKET.SERIES.SIDE.STRIKE.CANDLE.MONTH , for example  NIFTY.W1.C.A.5.2026-11  (NIFTY, nearest weekly expiry, calls, at the money, 5-minute
 # candles, November 2026);  M2 = the next monthly expiry,  Ap2 = two strikes above the money,  Am3 = three below. Nothing in it is personal.
-OH_KEY_RE = re.compile(r"^[A-Z0-9]{2,16}\.[WM][123]\.[CP]\.(?:A|A[pm](?:10|[1-9]))\.(?:1|5|15|25|60)\.20\d\d-(?:0[1-9]|1[0-2])$")
+# .112: a piece for the chart of an expired contract ends in  E<expiry>w<n>  instead of the month: the days on which that series stood on this expiry, cut into weeks counted back from the expiry (w0 = the last seven days).
+OH_KEY_RE = re.compile(r"^[A-Z0-9]{2,20}\.[WM][123]\.[CP]\.(?:A|A[pm](?:10|[1-9]))\.(?:1|5|15|25|60)\.(?:20\d\d-(?:0[1-9]|1[0-2])|E20\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])w(?:1[0-9]|\d))$")
 OH_COLS = ("t", "o", "h", "l", "c", "v", "iv", "oi", "sp", "k")
 OH_MAX_ROWS = 14000                                                  # a month of one-minute candles is about 8,600 rows
 OH_MAX_MB = float(os.environ.get("OC_OH_MAX_MB", "6000"))            # the whole archive stops growing here
@@ -9662,6 +10183,7 @@ class OptHist:
         if self._stat is not None and time.time() - self._stat_at < (60 if quick else 15):
             return self._stat
         ser = {}
+        exp, en, eb = {}, 0, 0                                      # .112: the pieces of expired contracts: how many for each market and expiry
         n = total = 0
         try:
             names = os.listdir(self.dir)
@@ -9676,6 +10198,13 @@ class OptHist:
                 continue
             key = nm[:-8]
             s, ym = key.rsplit(".", 1)
+            if ym[0] == "E":
+                x = exp.setdefault(s.split(".", 1)[0], {})
+                x[ym[1:11]] = x.get(ym[1:11], 0) + 1
+                en += 1
+                eb += sz
+                total += sz
+                continue
             e = ser.setdefault(s, {"s": s, "months": 0, "from": ym, "to": ym, "bytes": 0})
             e["months"] += 1
             e["bytes"] += sz
@@ -9683,12 +10212,298 @@ class OptHist:
             e["to"] = max(e["to"], ym)
             n += 1
             total += sz
-        self._stat = {"n": n, "bytes": total, "max": int(OH_MAX_MB * 1e6), "series": sorted(ser.values(), key=lambda e: e["s"])}
+        self._stat = {"n": n, "bytes": total, "max": int(OH_MAX_MB * 1e6), "series": sorted(ser.values(), key=lambda e: e["s"]), "exp": {"n": en, "bytes": eb, "by": exp}}
         self._stat_at = time.time()
         return self._stat
 
 
 opthist = OptHist()
+
+
+# ───────────────────────── Option and futures contracts, so that the search finds them (.112) ─────────────────────────
+# Dhan publishes one list of everything that is traded (about 39 MB, 228,000 lines, of which 178,000 are options). It is far too much for a phone, so the pages left the options out and nobody could search for
+# them. This server reads the list once a day, keeps the contracts packed (market → expiry → strikes with the ids of call and put) and answers: "nifty 26000 ce", "banknifty 29 dec pe", "gold options".
+# The list is public (no login, no token goes along) and is asked for only when somebody looks for a contract.
+OPT_URL = os.environ.get("OPT_URL", "https://images.dhan.co/api-data/api-scrip-master-detailed.csv")
+OPT_FILE = os.path.join(DATA, "optlist.json.gz")
+OPT_MON = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+OPT_SEG = {"NSE": "NSE_FNO", "BSE": "BSE_FNO", "MCX": "MCX_COMM"}
+OPT_INS = ("OPTIDX", "OPTSTK", "OPTFUT")
+OPT_FUT = ("FUTIDX", "FUTSTK", "FUTCOM")
+OPT_FIRST = ("NIFTY", "BANKNIFTY", "SENSEX", "FINNIFTY", "MIDCPNIFTY", "BANKEX", "NIFTYNXT50", "GOLD", "GOLDM", "SILVER", "SILVERM", "CRUDEOIL", "CRUDEOILM", "NATURALGAS", "NATGASMINI")
+# what people type → how the exchange calls it
+OPT_NAMES = {"NIFTY50": "NIFTY", "NIFTYBANK": "BANKNIFTY", "BANKNIFTY": "BANKNIFTY", "BNF": "BANKNIFTY", "NIFTYFINSERVICE": "FINNIFTY", "NIFTYFINANCIAL": "FINNIFTY", "FINNIFTY": "FINNIFTY", "NIFTYFIN": "FINNIFTY",
+             "MIDCAPNIFTY": "MIDCPNIFTY", "MIDCAP": "MIDCPNIFTY", "NIFTYMIDCAP": "MIDCPNIFTY", "MIDCPNIFTY": "MIDCPNIFTY", "NIFTYMIDCAPSELECT": "MIDCPNIFTY", "NIFTYNEXT50": "NIFTYNXT50", "NEXT50": "NIFTYNXT50",
+             "CRUDE": "CRUDEOIL", "OIL": "CRUDEOIL", "CRUDEOILMINI": "CRUDEOILM", "CRUDEMINI": "CRUDEOILM", "GOLDMINI": "GOLDM", "SILVERMINI": "SILVERM", "NATGAS": "NATURALGAS", "NG": "NATURALGAS", "GAS": "NATURALGAS"}
+OPT_NOISE = {"OPTION", "OPTIONS", "OPT", "CHART", "CHARTS", "STRIKE", "EXPIRY", "EXPIRIES", "EXP", "NSE", "BSE", "MCX", "CONTRACT", "CONTRACTS", "CHAIN", "THE", "OF", "FOR", "INDEX", "PRICE", "PREMIUM", "RS", "INR"}
+
+
+class OptList:
+    def __init__(self):
+        self.lk = threading.Lock()
+        self.d = None                                 # {"at", "day", "u": {market: {...}}}
+        self.busy = False
+        self.err = ""
+        self.tried = 0.0
+        self.names = []
+
+    # ── the list ──
+    @staticmethod
+    def parse(text):
+        """the CSV (as bytes) → {market name with its exchange: {"x", "s", "ins", "lot", "e": {expiry: [flag, {strike: [call, put]}]}, "f": [[expiry, id, lot]]}}"""
+        lines = text.split(b"\n")
+        H = [x.strip().upper() for x in lines[0].decode("utf-8", "replace").lstrip("\ufeff").split(",")]
+        ix = {n: H.index(n) for n in ("EXCH_ID", "SECURITY_ID", "INSTRUMENT", "UNDERLYING_SYMBOL", "LOT_SIZE", "SM_EXPIRY_DATE", "STRIKE_PRICE", "OPTION_TYPE")}
+        fl = H.index("EXPIRY_FLAG") if "EXPIRY_FLAG" in H else -1
+        a, b, c, u, l, e, k, o = (ix[n] for n in ("EXCH_ID", "SECURITY_ID", "INSTRUMENT", "UNDERLYING_SYMBOL", "LOT_SIZE", "SM_EXPIRY_DATE", "STRIKE_PRICE", "OPTION_TYPE"))
+        need, today, out, n = max(a, b, c, u, l, e, k, o, fl), datetime.datetime.now(IST).strftime("%Y-%m-%d"), {}, 0
+        for ln in lines[1:]:
+            if b",OPT" not in ln and b",FUT" not in ln:
+                continue
+            f = ln.decode("utf-8", "replace").split(",")
+            if '"' in f[c] or len(f) <= need or '"' in ln.decode("utf-8", "replace"):
+                try:
+                    f = next(csv.reader([ln.decode("utf-8", "replace")]))
+                except (csv.Error, StopIteration):
+                    continue
+                if len(f) <= need:
+                    continue
+            ins, x, d, s = f[c].strip(), f[a].strip(), f[e].strip()[:10], f[u].strip().upper()
+            if x not in OPT_SEG or not s or d < today or len(d) != 10 or not f[b].strip().isdigit():
+                continue
+            if ins in OPT_INS:
+                try:
+                    kk, sid = float(f[k]), int(f[b])
+                except ValueError:
+                    continue
+                t = 0 if f[o].strip() == "CE" else 1 if f[o].strip() == "PE" else -1
+                if t < 0 or kk <= 0:
+                    continue
+                m = out.get(x + "|" + s)
+                if m is None:
+                    m = out[x + "|" + s] = {"x": x, "s": s, "ins": ins, "lot": 0, "e": {}, "f": []}
+                m["ins"] = ins
+                E = m["e"].get(d)
+                if E is None:
+                    E = m["e"][d] = [f[fl].strip() if fl >= 0 else "", {}, 0]
+                try:
+                    E[2] = E[2] or int(float(f[l]))
+                except ValueError:
+                    pass
+                E[1].setdefault(kk, [0, 0])[t] = sid
+                n += 1
+            elif ins in OPT_FUT:
+                m = out.get(x + "|" + s)
+                if m is None:
+                    m = out[x + "|" + s] = {"x": x, "s": s, "ins": "", "lot": 0, "e": {}, "f": []}
+                try:
+                    m["f"].append([d, int(f[b]), int(float(f[l] or 0)), ins])
+                except ValueError:
+                    pass
+        return out, n
+
+    def fetch(self):
+        hdr = {"User-Agent": UA, "Accept": "text/csv,*/*", "Accept-Encoding": "gzip"}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(OPT_URL, headers=hdr), timeout=60) as r:
+                b = r.read()
+        except urllib.error.HTTPError as ex:
+            raise RuntimeError("Dhan's list of contracts answered %d" % ex.code)
+        except Exception as ex:                                                                   # the Mac's old Python is refused by some servers: its curl gets through
+            code, _ct, b = curl_fetch(OPT_URL, None, hdr, "GET", 150)
+            if code != 200:
+                raise RuntimeError("Dhan's list of contracts answered %d" % code)
+        return gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
+
+    def _run(self):
+        t0 = time.time()
+        try:
+            U, n = self.parse(self.fetch())
+            if n < 100:
+                raise RuntimeError("the list held %d options" % n)
+            d = {"v": 1, "at": now_ms(), "n": n, "u": {k: {"x": m["x"], "s": m["s"], "ins": m["ins"], "f": sorted(m["f"]), "e": [[x, E[0], E[2], [[kk, c[0], c[1]] for kk, c in sorted(E[1].items())]] for x, E in sorted(m["e"].items())]} for k, m in U.items()}}
+            self.d, self.err = d, ""
+            try:
+                with gzip.open(OPT_FILE + ".tmp", "wt", encoding="utf-8", compresslevel=5) as fh:
+                    json.dump(d, fh, separators=(",", ":"))
+                os.replace(OPT_FILE + ".tmp", OPT_FILE)
+            except OSError:
+                pass
+            log("contracts: %d options of %d markets read in %.1f s" % (n, len(U), time.time() - t0))
+        except Exception as ex:
+            self.err = str(ex)[:160]
+            log("contracts:", self.err)
+        finally:
+            self.busy = False
+
+    def data(self, wait=0.0):
+        """the packed list; read again in the background when a new trading day has begun (the list of the day is out at about 8:20 in the morning in India)"""
+        now = time.time()
+        with self.lk:
+            if self.d is None:
+                try:
+                    with gzip.open(OPT_FILE, "rt", encoding="utf-8") as fh:
+                        j = json.load(fh)
+                    if isinstance(j, dict) and j.get("v") == 1 and isinstance(j.get("u"), dict):
+                        self.d = j
+                except (OSError, ValueError, EOFError):
+                    pass
+            ist = datetime.datetime.now(IST)
+            fresh = ist.replace(hour=8, minute=30, second=0, microsecond=0)
+            if ist < fresh:
+                fresh -= datetime.timedelta(days=1)
+            old = self.d is None or self.d["at"] / 1000.0 < fresh.timestamp()
+            if old and not self.busy and now - self.tried > (20 if self.d is None else 900):
+                self.busy, self.tried = True, now
+                threading.Thread(target=self._run, daemon=True).start()
+        t = now + wait
+        while self.d is None and self.busy and time.time() < t:
+            time.sleep(0.1)
+        return self.d
+
+    # ── the answers ──
+    @staticmethod
+    def item(m, exp, fl, lot, k, sid, ot):
+        y, mo, d = exp.split("-")
+        n = "%s %s %s %s %s" % (m["s"], d, OPT_MON[int(mo) - 1], ("%.2f" % k).rstrip("0").rstrip("."), "CALL" if ot == "CE" else "PUT")
+        return {"seg": OPT_SEG[m["x"]], "id": str(sid), "ins": m["ins"], "sym": "%s-%s%s-%s-%s" % (m["s"], OPT_MON[int(mo) - 1].capitalize(), y, ("%.2f" % k).rstrip("0").rstrip("."), ot), "disp": n, "exp": exp, "k": k, "ot": ot,
+                "us": m["s"], "lot": lot, "fl": fl, "x": m["x"]}
+
+    def match(self, name):
+        """markets whose name fits: the exact one first, then those that begin with it, then those that hold it; the index before a share, NSE before BSE"""
+        n = re.sub(r"[^A-Z0-9&-]", "", name.upper())
+        if not n or not self.d:
+            return []
+        n = OPT_NAMES.get(n, n)
+        rank = lambda m: (0 if m["s"] == n else 1 if m["s"].startswith(n) else 2, OPT_FIRST.index(m["s"]) if m["s"] in OPT_FIRST else 99, 0 if m["ins"] == "OPTIDX" else 1, {"NSE": 0, "MCX": 1, "BSE": 2}[m["x"]], len(m["s"]), m["s"])
+        return sorted((m for m in self.d["u"].values() if n in m["s"]), key=rank)
+
+    @staticmethod
+    def glued(d):
+        """digits right behind the month: a strike, or the year and then a strike"""
+        y = datetime.datetime.now(IST).year % 100
+        if len(d) == 2 or (len(d) == 4 and d[:2] == "20"):
+            return "20" + d[-2:]
+        if len(d.split(".")[0]) >= 6 and y <= int(d[:2]) <= y + 5 and d[2] != "0":
+            return "20%s %s" % (d[:2], d[2:])
+        return d
+
+    @staticmethod
+    def ask(q):
+        """what was typed: (words for the market, strike or None, "CE"/"PE"/"", (day, month, year) with 0 for what was not said, only futures?, options meant?)"""
+        s = " " + re.sub(r"[^A-Z0-9.&]+", " ", str(q or "").upper()) + " "
+        s = re.sub(r"(?<=\d)(?=(?:CE|PE|CALL|PUT)S?\b)", " ", s)                                     # 26000CE
+        s = re.sub(r"\b([A-Z&-]+?)(\d{1,2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(\d+(?:\.\d+)?)?\b", lambda m: "%s %s %s" % (m.group(1), m.group(2) + m.group(3), OptList.glued(m.group(4) or "")), s)      # NIFTY29DEC26000, also with the year in between: NIFTY29DEC2626000
+        s = re.sub(r"\b([A-Z&]{3,}?)(\d{3,6}(?:\.\d+)?)\b", lambda m: m.group(0) if m.group(0) in OPT_NAMES or m.group(0) in ("NIFTY50", "NIFTYNXT50", "SENSEX50") else m.group(1) + " " + m.group(2), s)      # NIFTY26000
+        words, k, ot, day, mon, yr, fut, opt = [], None, "", 0, 0, 0, False, False
+        T = s.split()
+        i = 0
+        while i < len(T):
+            t = T[i]
+            nx = T[i + 1] if i + 1 < len(T) else ""
+            m = re.fullmatch(r"(\d{1,2})(?:ST|ND|RD|TH)?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*(\d{2}|\d{4})?", t)
+            if m:
+                day, mon = int(m.group(1)), OPT_MON.index(m.group(2)) + 1
+                yr = (int(m.group(3)) + (2000 if len(m.group(3)) == 2 else 0)) if m.group(3) else yr
+            elif re.fullmatch(r"(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(UARY|RUARY|CH|IL|E|Y|UST|T|TEMBER|OBER|EMBER)?", t):
+                mon = OPT_MON.index(t[:3]) + 1
+                if re.fullmatch(r"\d{1,2}(ST|ND|RD|TH)?", nx) and not day and int(re.sub(r"\D", "", nx)) <= 31:
+                    day = int(re.sub(r"\D", "", nx))
+                    i += 1
+            elif re.fullmatch(r"\d{1,2}(ST|ND|RD|TH)?", t) and re.match(r"(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)", nx) and int(re.sub(r"\D", "", t)) <= 31:
+                day = int(re.sub(r"\D", "", t))
+            elif re.fullmatch(r"20[23]\d", t) and (mon or day):
+                yr = int(t)
+            elif t in ("CE", "CALL", "CALLS", "CES"):
+                ot, opt = "CE", True
+            elif t in ("PE", "PUT", "PUTS", "PES"):
+                ot, opt = "PE", True
+            elif t in ("C", "P") and (k is not None or re.fullmatch(r"\d+(\.\d+)?", nx)):
+                ot, opt = t + "E", True
+            elif t in ("FUT", "FUTURE", "FUTURES"):
+                fut = True
+            elif t in ("WEEKLY", "MONTHLY"):
+                opt = True
+            elif re.fullmatch(r"\d+(\.\d+)?", t) and (words or k is None) and float(t) > 0 and not (t == "50" and words and words[-1] in ("NIFTY", "NEXT", "SENSEX", "NXT")):
+                k = float(t)
+            elif t in OPT_NOISE:
+                opt = opt or t.startswith("OPT") or t in ("STRIKE", "EXPIRY", "EXPIRIES", "CHAIN", "PREMIUM", "CONTRACT", "CONTRACTS")
+            else:
+                words.append(t)
+            i += 1
+        return words, k, ot, (day, mon, yr), fut, opt
+
+    def find(self, q, n=40, px=0.0):
+        d = self.data(0.0)
+        if d is None:
+            return {"ok": False, "busy": self.busy, "error": self.err or "the list of contracts is being read"}
+        words, k, ot, (dd, mm, yy), fut, opt = self.ask(q)
+        head = {"ok": True, "at": d["at"], "busy": self.busy, "k": k, "ot": ot, "opt": opt or k is not None, "fut": fut, "items": []}
+        if not words:
+            return dict(head, u="")
+        M = self.match("".join(words))
+        if not M and len(words) > 1:                                                             # "nifty bank 57000" is known as one name; otherwise the first word that fits a market
+            for w in words:
+                M = self.match(w)
+                if M:
+                    break
+        if not M:
+            return dict(head, u="")
+        out, best = [], M[0]
+        head["u"], head["x"] = best["s"], best["x"]
+        if fut and not ot and k is None:
+            for m in M[:6]:
+                for e, sid, lot, ins in m["f"][:4]:
+                    if (mm and int(e[5:7]) != mm) or (dd and int(e[8:]) != dd):
+                        continue
+                    out.append({"seg": OPT_SEG[m["x"]], "id": str(sid), "ins": ins, "sym": "%s-%s%s-FUT" % (m["s"], OPT_MON[int(e[5:7]) - 1].capitalize(), e[:4]), "disp": "%s %s %s FUT" % (m["s"], e[8:], OPT_MON[int(e[5:7]) - 1]), "exp": e, "k": 0, "ot": "", "us": m["s"], "lot": lot, "fl": "", "x": m["x"]})
+            return dict(head, items=out[:n])
+        if not head["opt"] and not (dd or mm):
+            return head                                                                          # only a market's name: its chart is found elsewhere; the page may show its options as one line
+        for m in M[:3] if M[0]["s"] != "".join(words) else [x for x in M if x["s"] == best["s"]][:2]:
+            if not m["e"]:
+                continue
+            L = [e for e in m["e"] if (not mm or int(e[0][5:7]) == mm) and (not dd or int(e[0][8:]) == dd) and (not yy or int(e[0][:4]) == yy)]
+            for e, fl, lot, K in L[:8 if k is not None else 2]:
+                ks = [x[0] for x in K]
+                at = k if k is not None else px if px > 0 else ks[len(ks) // 2]
+                near = sorted(range(len(ks)), key=lambda i: abs(ks[i] - at))
+                if k is not None:                                                                # the strike that was typed; also "260" while 26000 is being typed; otherwise the nearest ones
+                    same = [i for i in near if abs(ks[i] - k) < 1e-6]
+                    if not same:
+                        v = next((k * 10 ** z for z in range(0, 5) if ks[0] <= k * 10 ** z <= ks[-1]), None)      # "26" or "2601": the strikes this can still become
+                        same = sorted(range(len(ks)), key=lambda i: (abs(ks[i] - v), ks[i]))[:3 if v != k else 2] if v else []
+                    near = same[:3]
+                else:
+                    near = sorted(near[:9 if not ot else 11])
+                for i in near:
+                    for j, t in ((1, "CE"), (2, "PE")):
+                        if (not ot or ot == t) and K[i][j]:
+                            out.append(self.item(m, e, fl, lot, ks[i], K[i][j], t))
+        if k is None:
+            pass
+        return dict(head, items=out[:n])
+
+    def list(self, u="", x="", e=""):
+        """for the picker: all markets · the expiries of one · the strikes of one expiry"""
+        d = self.data(0.0)
+        if d is None:
+            return {"ok": False, "busy": self.busy, "error": self.err or "the list of contracts is being read"}
+        h = {"ok": True, "at": d["at"], "busy": self.busy, "n": d["n"]}
+        if not u:
+            L = sorted((m for m in d["u"].values() if m["e"]), key=lambda m: (OPT_FIRST.index(m["s"]) if m["s"] in OPT_FIRST else 99, {"NSE": 0, "MCX": 1, "BSE": 2}[m["x"]], m["s"]))
+            return dict(h, u=[[m["s"], m["x"], m["ins"], len(m["e"])] for m in L])
+        m = d["u"].get((x or "NSE") + "|" + u) or next((m for m in d["u"].values() if m["s"] == u), None)
+        if not m:
+            return dict(h, ok=False, error="no contracts of " + u)
+        h.update(s=m["s"], x=m["x"], ins=m["ins"], seg=OPT_SEG[m["x"]], e=[[E[0], E[1], len(E[3]), E[2]] for E in m["e"]], f=m["f"])
+        if e:
+            E = next((E for E in m["e"] if E[0] == e), None)
+            h["k"] = E[3] if E else []
+        return h
+
+
+optlist = OptList()
 
 
 def no_nan(o):
@@ -10174,7 +10989,7 @@ def lock_look(tpl):
     """the lock page's template with the styles of the design in place of its own; the same text back when anything about it is not as expected"""
     try:
         if LOCK_LOOK_MARK in tpl[:6000]:
-            return lock_mark(tpl)
+            return (lock_mark(tpl))
         i, a, b = tpl.find("var D = "), tpl.find("<style>"), tpl.find("</style>")
         if not 0 < a < b < i or tpl.count("__" + "D__") != 1 or tpl.count("<style>", 0, i) != 1:
             return tpl
@@ -10185,7 +11000,7 @@ def lock_look(tpl):
         j = new.find("var D = ")
         if not 0 < j < 38000 or 'class="lk"' not in new[:1500] or new.count("__" + "D__") != 1 or "/rec/upd/install" not in new:
             return tpl
-        return lock_mark(new)
+        return (lock_mark(new))
     except Exception:
         return tpl
 
@@ -10196,7 +11011,7 @@ def upd_tpl():
         st = os.stat(f)
         if UPD_TPL["mt"] != (st.st_mtime, st.st_size):
             with open(f, encoding="utf-8") as fh:
-                UPD_TPL["text"] = lock_look(fh.read())                  # .109, .119
+                UPD_TPL["text"] = lock_look(fh.read())                  # .109, .119, .121
             UPD_TPL["mt"] = (st.st_mtime, st.st_size)
         return UPD_TPL["text"]
     except Exception:
@@ -18235,9 +19050,10 @@ UPD_GUNZIP_JS = "  /* a small gunzip for browsers without DecompressionStream (o
 
 def upd_pack(html):
     raw = html.encode("utf-8")
+    own = "/* window.__px */" if "window.__px" in html else ""      # .121: this page keeps a local account apart (names of its own)
     z = base64.b64encode(gzip.compress(raw, 9)).decode("ascii")
     return ("<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>Chart Pro</title>"
-            "<style>html,body{height:100%;margin:0;background:#090d19}@media (prefers-color-scheme:light){html,body{background:#fff}}</style></head><body><script>(function(){\n"
+            "<style>html,body{height:100%;margin:0;background:#090d19}@media (prefers-color-scheme:light){html,body{background:#fff}}</style></head><body><script>" + own + "(function(){\n"
             "var Z=\"" + z + "\";\n"
             "function b64(s){var b=atob(s),n=b.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=b.charCodeAt(i);return u;}\n"
             + UPD_GUNZIP_JS + "\n"
@@ -19463,6 +20279,14 @@ MOSR_W = [(1, "1h"), (2, "2h"), (4, "4h"), (8, "8h"), (12, "12h"), (24, "24h"), 
 MOSR_C = {}
 
 
+def mosr_at(rows, b, edge, side, px):
+    """Dollars bought and sold with market orders in the five price steps around an edge; only those on the level's own side of the price, unless there are none."""
+    c = edge + b / 2 if side == "sup" else edge - b / 2                       # the edge is a border of its price step: the middle of that step
+    near = [r for r in rows if abs(r[0] - c) <= 2.5 * b]
+    own = [r for r in near if (r[0] < px) == (side == "sup")] or near
+    return sum(r[1] for r in own), sum(r[2] for r in own)
+
+
 def mosr(sym, px=None):
     sym = str(sym or "").upper()
     if not mprof:
@@ -19488,7 +20312,8 @@ def mosr(sym, px=None):
                 if z:
                     row[side] = {"p": z["p"], "lo": z["lo"], "hi": z["hi"], "usd": z["usd"], "buy": z["buy"], "sell": z["sell"], "kind": "zone"}
                 elif edge is not None and ((side == "sup" and edge < p) or (side == "res" and edge > p)):
-                    row[side] = {"p": edge, "lo": edge, "hi": edge, "usd": 0, "buy": 0, "sell": 0, "kind": "edge"}
+                    bu, se = mosr_at(q["rows"], q.get("bin") or 0, edge, side, p)
+                    row[side] = {"p": edge, "lo": edge, "hi": edge, "usd": round(bu + se), "buy": round(bu), "sell": round(se), "kind": "edge"}
         out.append(row)
     res = {"ok": True, "sym": sym, "px": px if px and px > 0 else (first or {}).get("px"), "bin": (first or {}).get("bin"), "at": now_ms(), "live": (first or {}).get("live"), "rows": out,
            "note": (first or {}).get("note", "")}
@@ -21716,7 +22541,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_json({"error": "cross-site request"}, 403)
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             return self.send_json({"error": "send JSON"}, 415)
-        if (self.headers.get("X-Store-Role") or "").strip().lower() == "guest":
+        if self.low() is not None:
             return self.send_json({"error": "the guest login cannot change passwords"}, 403)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -21830,7 +22655,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         """The signed-in owner (same rule as the other buttons that act on this Mac). Returns None when allowed, else (code, body)."""
         if self.via_funnel() and not pstore.d["token"]:
             return 403, {"error": "set up the page sign-in first (Settings), then try again from here"}
-        okay, why = pstore.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
+        okay, why = self.own_auth()
         return None if okay else ((401 if why == "locked" else 403), {"error": why})
 
     def runner_get(self, u):
@@ -21903,7 +22728,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_json({"error": "bad JSON"}, 400)
         if self.via_funnel() and not pstore.d["token"]:
             return self.send_json({"error": "set up the page sign-in first (Settings), then try again from here"}, 403)
-        okay, why = pstore.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
+        okay, why = self.own_auth()
         if not okay:
             return self.send_json({"error": why}, 401 if why == "locked" else 403)
         res, code = dfeeds_post(self, o)
@@ -22028,6 +22853,53 @@ class H(http.server.SimpleHTTPRequestHandler):
         log("update %s installed: the new page is locked with the same passwords" % ver)
         return self.send_json({"ok": True, "ver": ver})
 
+    def low(self):
+        """who asks with less than the owner's rights: the guest's profile, or an account that lives in one browser only; None: the owner's page"""
+        r = (self.headers.get("X-Store-Role") or "").strip().lower()
+        return gstore if r == "guest" else lgate if r == "local" else None
+
+    def own_auth(self):
+        """is this the owner's sign-in? One who says he is a guest or a local account is not, also while the owner's profile has not been claimed yet"""
+        return (False, "locked") if self.low() is not None else pstore.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
+
+    def gate_local(self):
+        """/gate/local {"v": [fingerprint of the owner's or the guest's key], "add": fingerprint of the new local account's key}. With the account's own old fingerprint as v: a new password for it."""
+        if (self.headers.get("Sec-Fetch-Site") or "same-origin") not in ("same-origin", "none", "same-site"):
+            return self.send_json({"error": "cross-site request"}, 403)
+        info = gate.load()
+        if not info or info.get("shell") is None:
+            return self.send_json({"error": "not locked"}, 404)
+        if "application/json" not in (self.headers.get("Content-Type") or ""):
+            return self.send_json({"error": "send JSON"}, 415)
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            o = json.loads(self.rfile.read(n).decode("utf-8")) if 0 < n <= 1000 else {}
+            v, add = o.get("v"), o.get("add")
+            v = v[0] if isinstance(v, list) and len(v) == 1 else None
+            if o.get("drop") and isinstance(v, str) and GATE_V_RE.match(v):
+                return self.send_json({"ok": True, "gone": lgate.drop(v)})
+            if not all(isinstance(x, str) and GATE_V_RE.match(x) for x in (v, add)) or v == add:
+                raise ValueError
+        except Exception:
+            return self.send_json({"error": "bad request"}, 400)
+        ua = self.headers.get("User-Agent") or ""
+        code, role, wait = gate.attempt(info, self.gate_ip(), [v], ua)
+        if code == 429:
+            return self.send_json({"error": "locked", "wait": wait}, 429)
+        if code != 200:
+            return self.send_json({"error": "wrong"}, 401)
+        lgate.add(add, ua, v if role == "local" else None)
+        return self.send_json({"ok": True})
+
+    def local_post(self):
+        """/rec/local {"do": "list" | "forget"}: for the owner: how many local accounts this Mac lets in, and to let none of them in any more (what they hold in their browsers is not touched)"""
+        o = self.owner_body(200)
+        if o is None:
+            return
+        if o.get("do") == "forget":
+            return self.send_json({"ok": True, "gone": lgate.forget(), "list": []})
+        return self.send_json({"ok": True, "list": lgate.view()})
+
     def gate_post(self):
         info = gate.load()
         if not info or info.get("shell") is None:
@@ -22049,7 +22921,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_json({"error": "locked", "wait": wait}, 429)
         if code != 200:
             return self.send_json({"error": "wrong"}, 401)
-        out = {"ok": True, "role": role, "slot": info["slots"][role], "ver": info["ver"]}
+        out = {"ok": True, "role": role, "slot": info["slots"].get(role) or {}, "ver": info["ver"]}
         if have == info["ver"]:
             out["same"] = True
         else:
@@ -22175,7 +23047,9 @@ class H(http.server.SimpleHTTPRequestHandler):
     def store_req(self, body=None):
         """/rec/store: the saved profile. GET returns what changed since a revision; POST saves changed items (JSON, from this site only)."""
         tok = self.headers.get("X-Store-Token") or ""
-        st = gstore if (self.headers.get("X-Store-Role") or "").strip().lower() == "guest" else pstore
+        st = self.low() or pstore
+        if st is lgate:
+            return self.send_json({"error": "a local account keeps nothing on this Mac"}, 403)
         if body is None:
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             try:
@@ -22234,8 +23108,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                 raise ValueError
         except Exception:
             return self.send_json({"error": "bad JSON"}, 400)
-        guest = (self.headers.get("X-Store-Role") or "").strip().lower() == "guest"
-        st = gstore if guest else pstore
+        guest = self.low() is not None
+        st = self.low() or pstore
         if self.via_funnel() and not st.d["token"]:
             return self.send_json({"error": "through the public link this needs the page sign-in (Settings) to be set up first"}, 403)
         okay, why = st.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
@@ -22278,13 +23152,13 @@ class H(http.server.SimpleHTTPRequestHandler):
         except Exception:
             self.send_json({"error": "bad JSON"}, 400)
             return None
-        if (self.headers.get("X-Store-Role") or "").strip().lower() == "guest":
+        if self.low() is not None:
             self.send_json({"error": "the guest login cannot change this"}, 403)
             return None
         if self.via_funnel() and not pstore.d["token"]:
             self.send_json({"error": "through the public link this needs the page sign-in (Settings) to be set up first"}, 403)
             return None
-        okay, why = pstore.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
+        okay, why = self.own_auth()
         if not okay:
             self.send_json({"error": why}, 401 if why == "locked" else 403)
             return None
@@ -22368,7 +23242,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_json({"error": "cross-site request"}, 403)
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             return self.send_json({"error": "send JSON"}, 415)
-        if (self.headers.get("X-Store-Role") or "").strip().lower() == "guest":
+        if self.low() is not None:
             return self.send_json({"error": "the guest login cannot change this"}, 403)
         info = gate.load()
         if not info or info.get("shell") is None:
@@ -22420,11 +23294,11 @@ class H(http.server.SimpleHTTPRequestHandler):
                 raise ValueError
         except Exception:
             return self.send_json({"error": "bad JSON"}, 400)
-        if (self.headers.get("X-Store-Role") or "").strip().lower() == "guest":
+        if self.low() is not None:
             return self.send_json({"error": "the guest login cannot change this"}, 403)
         if self.via_funnel() and not pstore.d["token"]:
             return self.send_json({"error": "through the public link this needs the page sign-in (Settings) to be set up first"}, 403)
-        okay, why = pstore.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
+        okay, why = self.own_auth()
         if not okay:
             return self.send_json({"error": why}, 401 if why == "locked" else 403)
         model = o.get("model")
@@ -22448,7 +23322,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_json({"error": "bad body"}, 400)
         if self.via_funnel() and not pstore.d["token"]:
             return self.send_json({"error": "through the public link this needs the page sign-in (Settings) to be set up first"}, 403)
-        okay, why = pstore.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
+        okay, why = self.own_auth()
         if not okay:
             return self.send_json({"error": why}, 401 if why == "locked" else 403)
         if not isinstance(o, dict) or not isinstance(o.get("on"), bool):
@@ -22473,7 +23347,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.rfile.read(n)
         if self.via_funnel() and not pstore.d["token"]:
             return self.send_json({"error": "through the public link this needs the page sign-in (Settings) to be set up first"}, 403)
-        okay, why = pstore.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
+        okay, why = self.own_auth()
         if not okay:
             return self.send_json({"error": why}, 401 if why == "locked" else 403)
         if os.environ.get("NO_RESTART"):
@@ -22525,7 +23399,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_json({"error": "bad JSON"}, 400)
         if self.via_funnel() and not pstore.d["token"]:
             return self.send_json({"error": "through the public link this needs the page sign-in (Settings) to be set up first"}, 403)
-        okay, why = pstore.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
+        okay, why = self.own_auth()
         if not okay:
             return self.send_json({"error": why}, 401 if why == "locked" else 403)
         op = str(o.get("op") or "")
@@ -22619,7 +23493,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_json({"error": "bad JSON"}, 400)
         if self.via_funnel() and not pstore.d["token"]:
             return self.send_json({"error": "set up the page sign-in first (Settings), then try again from here"}, 403)
-        okay, why = pstore.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
+        okay, why = self.own_auth()
         if not okay:
             return self.send_json({"error": why}, 401 if why == "locked" else 403)
         done, err = extliq.set(o.get("provider"), o.get("key"))
@@ -22646,7 +23520,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_json({"error": "the OI recorder is off on this server"}, 404)
         if self.via_funnel() and not pstore.d["token"]:
             return self.send_json({"error": "set up the page sign-in first (Settings), then try again from here"}, 403)
-        okay, why = pstore.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
+        okay, why = self.own_auth()
         if not okay:
             return self.send_json({"error": why}, 401 if why == "locked" else 403)
         if o.get("get"):                                          # the signed-in owner's page asks for the token this server renewed
@@ -22700,15 +23574,26 @@ class H(http.server.SimpleHTTPRequestHandler):
             except (ValueError, OSError) as ex:
                 return self.send_json({"ok": False, "error": str(ex)[:120]}, 500)
             return self.send_json({"ok": False, "error": "unknown"}, 404)
+        if path in ("/rec/opt/find", "/rec/opt/list"):                    # .112: option and future contracts by name, strike and expiry (public exchange data, nothing personal)
+            if path == "/rec/opt/find":
+                try:
+                    px = float(g("px") or 0)
+                except ValueError:
+                    px = 0.0
+                return self.send_json(optlist.find(g("q")[:80], max(1, min(120, _int(g("n"), 40))), px if px == px and 0 < px < 1e9 else 0.0))
+            return self.send_json(optlist.list(re.sub(r"[^A-Z0-9&_-]", "", g("u").upper())[:24], g("x").upper()[:3], g("e")[:10]))
         if path == "/rec/sec":                                         # .120: 1-second candles of the last 24 hours, in one answer (see SecStore)
             if g("stat"):
                 return self.send_json(dict(secs.health(), ok=True))
             src, sym = ("db" if g("src") == "db" else "bn"), g("sym").upper()
             if not (OF_SYM if src == "bn" else SEC_DB).match(sym):
                 return self.send_json({"ok": False, "error": "bad request"}, 400)
-            b4, af = _int(g("before"), 0), _int(g("since"), 0)
+            b4, af, w8 = _int(g("before"), 0), _int(g("since"), 0), max(0, min(8000, _int(g("wait"), 1000))) / 1000.0
             try:
-                body = secs.answer(src, sym, g("ct"), _int(g("span"), 86400), b4 if b4 > 0 else None, af if af > 0 else None, max(0, min(8000, _int(g("wait"), 1000))) / 1000.0)
+                if g("s"):                                                        # .121: an older part of the 90 days, already added up to the chart's own candle size
+                    body = secs.older(src, sym, g("ct"), _int(g("s"), 1), _int(g("from"), 0), _int(g("to"), 0), "start" if g("near") == "start" else "end", w8)
+                else:
+                    body = secs.answer(src, sym, g("ct"), _int(g("span"), 86400), b4 if b4 > 0 else None, af if af > 0 else None, w8)
             except SecNone as ex:
                 return self.send_json({"ok": False, "none": True, "error": str(ex)[:200]})
             except ValueError as ex:
@@ -22742,7 +23627,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             h["restart"] = True
             h["boot"] = BOOT_MS
             h["feeds"] = True
-            h["sec"] = 1; h["gate"] = True; h["drv"] = 1; h["mt5b"] = 2; h["mt5c"] = 1; h["mt5h"] = 1; h["nws"] = 1; h["rev"] = 1; h["pm"] = 3; h["pcai"] = 1; h["nwk"] = 1; h["own"] = 2; h["aim"] = 1; h["hz"] = 1; h["ych"] = 1; h["yhs"] = 1; h["mp"] = 1; h["upd"] = 1; h["cgx"] = 1; h["cmx"] = 1; h["vel"] = 1
+            h["sec"] = 2; h["gate"] = True; h["local"] = 1; h["drv"] = 1; h["mt5b"] = 2; h["mt5c"] = 1; h["mt5h"] = 1; h["nws"] = 1; h["rev"] = 1; h["pm"] = 3; h["pcai"] = 1; h["nwk"] = 1; h["own"] = 2; h["aim"] = 1; h["hz"] = 1; h["ych"] = 1; h["yhs"] = 1; h["mp"] = 1; h["upd"] = 1; h["cgx"] = 1; h["cmx"] = 1; h["vel"] = 1
             return self.send_json(h)
         if path == "/rec/mac":
             d = mac.info(True)
@@ -22862,8 +23747,8 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_json(outlook.get(g("wait") != "0"))
         if path in ("/rec/oh/get", "/rec/oh/stat"):                        # .97: the option-history archive (up to 12 piece names, comma separated)
             if self.via_funnel():                                          # through the public link only a signed-in owner or guest reads it; on the home network it is open like the other data
-                guest = (self.headers.get("X-Store-Role") or "").strip().lower() == "guest"
-                st = gstore if guest else pstore
+                guest = self.low() is not None
+                st = self.low() or pstore
                 if not st.d["token"]:
                     return self.send_json({"error": "through the public link this needs the page sign-in"}, 403)
                 okay, why = st.auth(self.headers.get("X-Store-Token") or "", True)
@@ -22938,13 +23823,13 @@ class H(http.server.SimpleHTTPRequestHandler):
         if path == "/rec/notify":
             full = False
             tk = self.headers.get("X-Store-Token") or ""
-            if tk and (self.headers.get("X-Store-Role") or "").strip().lower() != "guest":
+            if tk and self.low() is None:
                 okay, _ = pstore.auth(tk, self.via_funnel())
                 full = bool(okay) and (not self.via_funnel() or bool(pstore.d["token"]))
             return self.send_json(notifier.state(full))
         if path == "/rec/aibrief":
-            guest = (self.headers.get("X-Store-Role") or "").strip().lower() == "guest"
-            st = gstore if guest else pstore
+            guest = self.low() is not None
+            st = self.low() or pstore
             if self.via_funnel() and not st.d["token"]:
                 return self.send_json({"error": "needs the page sign-in"}, 403)
             okay, why = st.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())
@@ -23185,6 +24070,10 @@ class H(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         try:
+            if self.path.split("?")[0] == "/gate/local":
+                return self.gate_local()
+            if self.path.split("?")[0] == "/rec/local":
+                return self.local_post()
             if self.path.split("?")[0] == "/gate/open":
                 return self.gate_post()
             if self.path.split("?")[0] in ("/rec/runner", "/rec/runner/push", "/rec/runner/save"):
@@ -23303,9 +24192,10 @@ def start_background():
     if not NO_REC and not os.environ.get("NO_MPROF"):
         run(mprof.ws_loop)                # every market order of the chart markets, added up by price (seven days)
         run(mprof.loop)
+    if not NO_REC or os.environ.get("SEC_LOOP"):
+        run(secs.loop)                    # the 1-second candles of the markets whose second charts were opened lately
     if NO_REC:
         return
-    run(secs.loop)                        # the 1-second candles of the markets whose second charts were opened lately
     global books
     if BOOK_SYMS or not os.environ.get("NO_BOOK"):
         books = Books()

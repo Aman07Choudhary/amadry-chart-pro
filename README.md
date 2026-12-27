@@ -103,11 +103,30 @@ a double click on the dots lets it go beside the drawing again. The window with 
 sets as pictures, every level as a card with its colour, its number and a tick, all on or off, in order, coloured in one go.
 Templates show the colours they bring. On a phone the settings come up from below and the chart stays in sight above them.
 
-**Indicators in one window** (the line sign over the chart, or the key /): the 106 indicators of the chart library and 68
-more of this project: tools for ICT and smart money, price action, volume profiles, options, and rule-based strategies with
-a back test on the loaded candles. Each has a small picture and a sentence that says what it tells. Search by name or by
-what it should show, keep favourites, or put a ready set of three on at once. In an indicator's settings *Quick choice* has
-the usual numbers and *Make standard* lets every new one start with yours.
+**Indicators in one window** (the line sign over the chart, or the key /): the 106 indicators of the chart library and
+68 more of this project: tools for ICT and smart money, price action, volume profiles, options, and rule-based
+strategies with a back test on the loaded candles (these stand in Layers). Each has a small picture and a sentence that
+says what it tells. Search by name or by what it should show, keep favourites, or put a ready set of three on at once.
+In an indicator's settings *Quick choice* has the usual numbers and *Make standard* lets every new one start with yours.
+
+The project's own quick studies (EMA 20, 50 and 200, Bollinger Bands, VWAP, chart patterns, absorption) are a group in the
+same window. Strategies have a page of their own in Layers, with a picture and a line for each.
+
+**The list of what is on.** At the top left of every chart stands everything that is switched on there: indicators, layers,
+studies and strategies. Point at one: the eye hides it, the gear opens its settings, the cross takes it off. The arrow folds
+the list to a number, each chart has its own list, and a phone shows it as a small sign that opens the list from below.
+
+**The market search** (the market's name over the chart, or just type on the chart) shows prices, the markets you used last,
+an exchange to choose, and a small chart of the marked market. It finds option contracts by name: `nifty 26000 ce`,
+`banknifty 5 jan 59000 pe`, and with their day also expired ones: `nifty 22 dec 26000 ce`. The tab Options has every expiry
+and strike with both prices. India's markets need your own Dhan or Fyers connection, option contracts the one with Dhan.
+
+**The price scale.** Drag it to stretch the prices. A double press puts the price in the middle of the height and the newest
+candle at 80% of the width; Settings › Chart › Price scale has three other places. The thin line at its edge runs from today's
+low to today's high, and the tag at the pointer says how far a price is from now.
+
+**More room.** The double arrow at the foot of the drawing tools (or Alt+B) folds the whole bar away. The button *Tools* at
+the bottom left brings it back, and on a computer the bar slides out when the pointer touches the left edge.
 
 **Undo and redo** stand in the bar over the chart at every window size, and as two arrows over the chart on a phone while
 you draw. Ctrl Z and Ctrl Y work everywhere on the page, and a message offers Undo when drawings are removed.
@@ -165,13 +184,15 @@ from the program's own record of weeks once it is a year long. With a free EIA k
 the world balance and the year-ago column from the EIA's data service; without one, commercial crude is still compared
 with its five-year range. When the EIA refuses a request the page says whether it refused the key or the request.
 
-**Second charts.** 5s, 10s, 15s, 30s and second sizes of your own, for Binance markets (crypto and its gold, oil and share
-contracts alike) and for Deribit. The program on your computer reads the last 24 hours of a market once, keeps them, and
-hands the whole day to every chart in one answer: a second chart opens full, beside other charts, on your other devices and
-after a reload. The first time a market is opened in seconds it needs a few seconds to read its day. Seconds go back 24
-hours, not further. The page keeps count of Binance's request allowance for your internet address and leaves room for the
-other programs that use it. The live order book keeps its place on quiet markets too, and a book stream that has gone
-silent is checked and opened again, in the page and in the server.
+**Second charts.** 5s, 10s, 15s, 30s and second sizes of your own, for Binance markets (crypto and its gold, oil and
+share contracts alike) and for Deribit. The program on your computer keeps the seconds of every market you open for 90
+days and hands them to every chart: the last day stands on the chart at once, beside other charts, on your other devices
+and after a reload, and the days before come as you scroll back or go to a date. Binance markets are also filled back to
+90 days by themselves, about an hour for each; Deribit's grow from the day you first open them. *Data hub › History*
+says what is saved and how much room it takes (all markets together stay below 4 GB). The page keeps count of Binance's
+request allowance for your internet address and leaves room for the other programs that use it. The live order book
+keeps its place on quiet markets too, and a book stream that has gone silent is checked and opened again, in the page
+and in the server.
 
 **Go to date** (Alt+G, or the calendar sign in the bar under the chart). A month at a glance, a press on its name for all
 twelve, quick jumps with the day they lead to, and a field that reads what you type: 12 mar, 2025-03-12, mar 2025.
@@ -200,6 +221,10 @@ volume profiles and a liquidation heatmap. The program keeps recording while the
 - *Option history*: Dhan's expired-options data, up to five years back: premium, IV, open interest and volume of a strike
   that follows the money, a time-decay study, IV history, a CSV download, and an archive kept on your own computer so
   each month is downloaded once. Needs Dhan's Data APIs plan.
+- *Expired options*: the chart of one contract that is over. Choose the market, the month and the expiry; every strike of the
+  last week stands there with small pictures of how the call and the put went, and a press opens the whole contract as a
+  chart. Dhan keeps these only near the price: ten strikes each side in the last week of an index, three each side otherwise,
+  NSE and BSE only. Needs Dhan's Data APIs plan.
 - *Market movers*, *Dhan news* and *Technicals*: Dhan's ranked lists, its headlines with sentiment, and its indicator
   values and pivots, plus a share's fundamentals. These need Dhan's "Data APIs for Pro Traders" plan.
 
@@ -231,9 +256,11 @@ account, a Pro view with the chart and smart widgets side by side, and calculato
 the timeframe, drawing, layers and more, and five tabs. Turn the phone on its side and the tabs move to the left edge, so
 the chart keeps the height.
 
-Everything is listed inside the page: the menus of the bar at the top hold every page and tool. **Search** (Ctrl K, ⌘ K on a
-Mac) finds pages, markets, layers, indicators, drawing tools, panels and settings, and can show one kind of them at a time.
-**Help** (under Tools) starts with the things people come to do, and the **?** key shows the keyboard shortcuts.
+Everything is listed inside the page: the menus of the bar at the top hold every page and tool. **Search** (Ctrl K, ⌘ K
+on a Mac) finds pages, markets, layers, indicators, drawing tools, panels and settings, and can show one kind of them at
+a time. It also takes sentences, and so does the AI chat: "turn off the sessions", "where is the volume profile". You
+get the name of the setting, whether it is on, its switch and the way to it. This part needs no AI model. **Help**
+(under Tools) starts with the things people come to do, and the **?** key shows the keyboard shortcuts.
 
 ---
 
