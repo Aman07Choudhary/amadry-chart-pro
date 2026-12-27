@@ -32830,7 +32830,7 @@ function lxlFab(){
         const menu = (id, t, ic, k) => add("View", ic, t, () => { const m = document.getElementById(id); if(!m) return; m.open = true; try{ m.scrollIntoView({block:"nearest", inline:"center"}); }catch(e){} const s = m.querySelector("summary"); if(s && typeof s.focus === "function") s.focus(); }, k);
         menu("mLay", "Layers menu: what is drawn on the chart", "▤", "layers heatmap walls profile overlay"); menu("mFlow", "Flow menu: option trades on the chart", "⇄", "flow options trades"); menu("mLim", "Limit orders menu: resting orders, walls, side", "≡", "limit orders book walls left right"); menu("mPat", "Patterns menu: automatic chart patterns", "△", "patterns head shoulders"); menu("mTpl", "Templates menu: save and load layouts", "▣", "templates save load"); menu("mSnd", "Sounds and alerts menu", "🔔", "sounds alerts notifications");
         add("View", "📋", "Positions and orders (paper account)", () => { const b = document.getElementById("posTog"); if(b) b.click(); else if(typeof posSet === "function") posSet(true); }, "positions orders paper account trades");
-        add("View", "📜", "Scripts (Pine editor)", () => { const b = document.getElementById("pineTog"); if(b) b.click(); }, "pine scripts editor code");
+        add("View", "📜", "Scripts: day divider, simple Pine scripts", () => { const b = document.getElementById("pineTog"); if(b) b.click(); }, "pine scripts editor code");
       }catch(e){} return L; }; }catch(e){}
 })();
 
@@ -38576,7 +38576,7 @@ function atOpen(){ try{ swOpen("auto"); }catch(e){} }
    at   = when the update file was made (UTC); the page shows it in the viewer's own time zone.   when = a written date for the early phases, whose exact days were not recorded.
    add = new · chg = changed · fix = fixed · test = how it was checked · lim = what was not tested or what to know. */
 var CHG_LOG = [
-{"v": "2026-12-01.120", "at": "2026-12-27T10:50:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
+{"v": "2026-12-01.120", "at": "2026-12-27T10:51:00Z", "title": "Public edition", "ask": [], "add": ["First public release of the project. Changes from here on are listed in the repository's history."], "chg": [], "fix": [], "test": [], "lim": []}
 ];
 
 /* ───────────── Data hub → Update history (the last page) ─────────────
