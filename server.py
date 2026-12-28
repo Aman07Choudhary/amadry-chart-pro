@@ -4419,6 +4419,7 @@ class Gate:
     def __init__(self):
         self.lk = threading.Lock()
         self.serial = threading.Lock()
+        self.serial2 = threading.Lock()                                 # .114: the line for sign-ins with the box ticked
         self.waiting = 0
         self.file = os.path.join(HERE, "index.html")
         self.mt = None
@@ -4502,7 +4503,7 @@ class Gate:
         except Exception as ex:
             log("gate: guest check failed", ex)
 
-    def attempt(self, info, ip, vs, ua):
+    def attempt(self, info, ip, vs, ua, ticked=False):
         """(status, role, wait): 200 with the role of the password that fits, 401 for a wrong one, 429 when this place is locked out or too many tries are waiting"""
         now = time.time()
         with self.lk:
@@ -4514,11 +4515,12 @@ class Gate:
             until = self.locked.get(ip, 0)
             if until > now:
                 return 429, None, int(until - now) + 1
-            if self.waiting >= GATE_QUEUE:
-                return 429, None, 5
-            self.waiting += 1
+            if not ticked:
+                if self.waiting >= GATE_QUEUE:
+                    return 429, None, 5
+                self.waiting += 1
         try:
-            with self.serial:                                           # one guess at a time, for everybody
+            with (self.serial2 if ticked else self.serial):             # one guess at a time, for everybody (.114: with the box ticked in a line of its own)
                 role = None
                 for r in ("owner", "guest"):
                     hv = info["hv"].get(r)
@@ -4545,8 +4547,9 @@ class Gate:
                 self._audit(False, "", ip, ua)
                 return 401, None, 0
         finally:
-            with self.lk:
-                self.waiting -= 1
+            if not ticked:
+                with self.lk:
+                    self.waiting -= 1
 
 
 gate = Gate()
@@ -4648,6 +4651,196 @@ class LocalGate:
 
 
 lgate = LocalGate()
+
+
+# ───────────── .114: the box "I'm not a robot", and strangers on the public address ─────────────
+# A local account is made and opened with a box ticked on the sign-in page. Behind the box stands a riddle: this Mac picks a number below CHK_MAX and shows only its fingerprint, the page has to try the numbers
+# until one gives the same fingerprint (a phone needs about half a second), and the Mac checks the answer with a single sum of its own. A program that wants to try thousands of sign-ins has to pay for each of them.
+# Nobody else is asked, nothing is sent anywhere. An answer counts once, for ten minutes and a handful of requests. A restart of the server makes the open riddles worthless; the page asks for a new one.
+CHK_MAX = max(100, int(os.environ.get("CHK_MAX", "40000")))
+CHK_LIFE = 180                       # seconds a riddle may be answered
+CHK_PASS = int(os.environ.get("CHK_PASS", "600"))        # seconds a ticked box counts …
+CHK_USES = 8                         # … and for how many requests
+
+
+class RobotCheck:
+    def __init__(self):
+        self.key = os.urandom(32)
+        self.lk = threading.Lock()
+        self.used = {}               # riddle -> until when it could be answered: an answer counts once
+        self.uses = {}               # pass -> [until, requests left]
+
+    def _sig(self, *a):
+        return hmac.new(self.key, "|".join(str(x) for x in a).encode(), hashlib.sha256).hexdigest()
+
+    def _tidy(self, now):
+        if len(self.used) > 2000:
+            self.used = {k: u for k, u in self.used.items() if u >= now}
+        if len(self.uses) > 2000:
+            self.uses = {k: x for k, x in self.uses.items() if x[0] >= now and x[1] > 0}
+
+    def riddle(self):
+        s, e = os.urandom(9).hex(), int(time.time()) + CHK_LIFE
+        c = hashlib.sha256(("%s.%d.%d" % (s, e, int.from_bytes(os.urandom(6), "big") % CHK_MAX)).encode()).hexdigest()
+        return {"s": s, "e": e, "m": CHK_MAX, "c": c, "g": self._sig("riddle", s, e, CHK_MAX, c)}
+
+    def answer(self, o):
+        """a pass for the right number, "" for anything else"""
+        try:
+            s, e, m, c, g, n = str(o["s"])[:40], int(o["e"]), int(o["m"]), str(o["c"])[:64], str(o["g"])[:64], int(o["n"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return ""
+        now = time.time()
+        if e < now or not 0 <= n < m or not hmac.compare_digest(self._sig("riddle", s, e, m, c).encode(), g.encode()):
+            return ""
+        if hashlib.sha256(("%s.%d.%d" % (s, e, n)).encode()).hexdigest() != c:
+            return ""
+        with self.lk:
+            self._tidy(now)
+            if s in self.used:
+                return ""
+            self.used[s] = e
+            p = os.urandom(16).hex()
+            self.uses[p] = [now + CHK_PASS, CHK_USES]
+        return p
+
+    def ok(self, p):
+        """does this pass stand for a ticked box? Each request takes one of its uses"""
+        with self.lk:
+            x = self.uses.get(p) if isinstance(p, str) else None
+            if not x or x[0] < time.time() or x[1] <= 0:
+                return False
+            x[1] -= 1
+            return True
+
+
+robot = RobotCheck()
+
+
+# Over the public address anybody can reach this Mac. The page itself was always behind the password, but the addresses that carry public market data (prices, order flow from Binance's archive, calendars, option lists)
+# answered everybody, so a stranger's program could have kept the Mac busy. Now a browser gets a ticket when a password or a key opens the page (a cookie no script can read, renewed at every start), and over the public
+# address the Mac works only for browsers with a ticket. Your own network and this Mac itself are not concerned. For one day after the new sign-in page is in place, pages that were still open go on working without one.
+# What has to answer everybody (the sign-in page, its icons, the box, the check for a newer page) does so at most DOOR_MAX times a minute for one place.
+TICKET_DAYS = 60
+TICKET_GRACE = float(os.environ.get("TICKET_GRACE", "86400"))
+DOOR_MAX = int(os.environ.get("DOOR_MAX", "240"))
+DOOR_OPEN = re.compile(r"^/(?:|index\.html|gate/(?:open|local|check|ticket)|vendor/[^/]+|rec/(?:rev|bootlog|upd/get|upd/install))$")
+DOOR_HELP = re.compile(r"^/rec/(?:mt5/(?:push|cfg|bridge\.py)|pcai/(?:poll|done))$")       # the helper on the Windows PC: no browser, no ticket, it shows its own key and asks several times a second
+
+
+class Doors:
+    COOKIE = "acp_in"
+
+    def __init__(self):
+        self.lk = threading.Lock()
+        self.key_file = os.path.join(DATA, "gate_ticket.key")
+        self.day_file = os.path.join(DATA, "gate_doors.json")
+        self._key = None
+        self.since = None            # when the sign-in page that hands out tickets was first in place
+        self.st = (0.0, False)
+        self.min, self.seen = 0, {}
+        self.away = {}               # day -> [requests turned away, places]
+
+    def key(self):
+        with self.lk:
+            if self._key is None:
+                try:
+                    with open(self.key_file) as fh:
+                        k = bytes.fromhex(fh.read().strip())
+                    if len(k) != 32:
+                        raise ValueError
+                except Exception:
+                    k = os.urandom(32)
+                    try:
+                        os.makedirs(DATA, exist_ok=True)
+                        fd = os.open(self.key_file + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                        with os.fdopen(fd, "w") as fh:
+                            fh.write(k.hex())
+                        os.replace(self.key_file + ".tmp", self.key_file)
+                    except Exception as ex:
+                        log("doors: the key was not saved", ex)
+                self._key = k
+            return self._key
+
+    def _sig(self, t):
+        return hmac.new(self.key(), t.encode(), hashlib.sha256).hexdigest()[:40]
+
+    def ticket(self, role):
+        t = "%d.%s.%s" % (int(time.time()) + TICKET_DAYS * 86400, (role or "x")[:1], os.urandom(5).hex())
+        return t + "." + self._sig(t)
+
+    def cookie(self, role, https):
+        return "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s" % (self.COOKIE, self.ticket(role), TICKET_DAYS * 86400, "; Secure" if https else "")
+
+    def good(self, header):
+        """does this Cookie line hold a ticket of ours that has not run out?"""
+        for part in (header or "")[:4000].split(";"):
+            k, _, v = part.strip().partition("=")
+            if k != self.COOKIE:
+                continue
+            t, _, g = v.strip().rpartition(".")
+            try:
+                if hmac.compare_digest(self._sig(t).encode(), g.encode()) and int(t.split(".", 1)[0]) > time.time():
+                    return True
+            except (ValueError, TypeError):
+                pass
+        return False
+
+    def shut(self):
+        """do strangers find the doors closed? Only when the page is locked, the sign-in page in place is one that hands out tickets, and the day for pages that were still open is over"""
+        now = time.time()
+        if now - self.st[0] < 20:
+            return self.st[1]
+        on = False
+        try:
+            info = gate.load()
+            if info and info.get("shell") is not None and b"/gate/check" in info["shell"]:
+                if self.since is None:
+                    try:
+                        with open(self.day_file) as fh:
+                            self.since = float(json.load(fh)["since"])
+                    except Exception:
+                        self.since = now
+                        os.makedirs(DATA, exist_ok=True)
+                        with open(self.day_file + ".tmp", "w") as fh:
+                            json.dump({"since": now}, fh)
+                        os.replace(self.day_file + ".tmp", self.day_file)
+                on = now >= self.since + TICKET_GRACE
+        except Exception as ex:
+            log("doors:", ex)
+        if on and not self.st[1]:
+            log("doors: over the public address this Mac works only for browsers that have signed in")
+        self.st = (now, on)
+        return on
+
+    def busy(self, ip):
+        """more than DOOR_MAX questions from this place in this minute?"""
+        m = int(time.time() // 60)
+        with self.lk:
+            if m != self.min:
+                self.min, self.seen = m, {}
+            n = self.seen[ip] = self.seen.get(ip, 0) + 1
+            return n > DOOR_MAX
+
+    def turned(self, ip):
+        d = int(time.time() // 86400)
+        with self.lk:
+            if d not in self.away:
+                self.away = {k: v for k, v in self.away.items() if k > d - 7}
+                self.away[d] = [0, set()]
+            x = self.away[d]
+            x[0] += 1
+            if len(x[1]) < 5000:
+                x[1].add(ip)
+
+    def view(self):
+        """for the owner's settings: how many requests of strangers were turned away in the last seven days, and from how many places"""
+        with self.lk:
+            L = list(self.away.values())
+            return {"shut": self.st[1], "n": sum(x[0] for x in L), "places": len(set().union(*(x[1] for x in L))) if L else 0, "from": round((self.since + TICKET_GRACE) * 1000) if self.since else 0}
+
+
+doors = Doors()
 
 
 # ───────────────────────────── option open interest, one snapshot a minute ─────────────────────────────
@@ -11286,7 +11479,7 @@ def lock_look(tpl):
     """the lock page's template with the styles of the design in place of its own; the same text back when anything about it is not as expected"""
     try:
         if LOCK_LOOK_MARK in tpl[:6000]:
-            return (lock_mark(tpl))
+            return lock_mark(tpl)
         i, a, b = tpl.find("var D = "), tpl.find("<style>"), tpl.find("</style>")
         if not 0 < a < b < i or tpl.count("__" + "D__") != 1 or tpl.count("<style>", 0, i) != 1:
             return tpl
@@ -11297,7 +11490,7 @@ def lock_look(tpl):
         j = new.find("var D = ")
         if not 0 < j < 38000 or 'class="lk"' not in new[:1500] or new.count("__" + "D__") != 1 or "/rec/upd/install" not in new:
             return tpl
-        return (lock_mark(new))
+        return lock_mark(new)
     except Exception:
         return tpl
 
@@ -11308,7 +11501,7 @@ def upd_tpl():
         st = os.stat(f)
         if UPD_TPL["mt"] != (st.st_mtime, st.st_size):
             with open(f, encoding="utf-8") as fh:
-                UPD_TPL["text"] = lock_look(fh.read())                  # .109, .119, .121
+                UPD_TPL["text"] = lock_look(fh.read())                  # .109, .119, .121, .123
             UPD_TPL["mt"] = (st.st_mtime, st.st_size)
         return UPD_TPL["text"]
     except Exception:
@@ -23265,8 +23458,10 @@ class H(http.server.SimpleHTTPRequestHandler):
                 raise ValueError
         except Exception:
             return self.send_json({"error": "bad request"}, 400)
+        if b"/gate/check" in (info.get("shell") or b"/gate/check") and not robot.ok(o.get("pass")):      # .114: "I'm not a robot" (a sign-in page that has no box cannot be asked for it)
+            return self.send_json({"error": "check"}, 403)
         ua = self.headers.get("User-Agent") or ""
-        code, role, wait = gate.attempt(info, self.gate_ip(), [v], ua)
+        code, role, wait = gate.attempt(info, self.gate_ip(), [v], ua, True)
         if code == 429:
             return self.send_json({"error": "locked", "wait": wait}, 429)
         if code != 200:
@@ -23310,7 +23505,65 @@ class H(http.server.SimpleHTTPRequestHandler):
             return
         if o.get("do") == "forget":
             return self.send_json({"ok": True, "gone": lgate.forget(), "list": []})
-        return self.send_json({"ok": True, "list": lgate.view()})
+        return self.send_json({"ok": True, "list": lgate.view(), "doors": doors.view()})
+
+    def gate_check(self):
+        """/gate/check: {} gives a riddle for the box "I'm not a robot"; the same riddle with its number "n" gives a pass"""
+        if (self.headers.get("Sec-Fetch-Site") or "same-origin") not in ("same-origin", "none", "same-site"):
+            return self.send_json({"error": "cross-site request"}, 403)
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            o = json.loads(self.rfile.read(n).decode("utf-8")) if 0 < n <= 800 else None
+            if not isinstance(o, dict):
+                raise ValueError
+        except Exception:
+            return self.send_json({"error": "bad request"}, 400)
+        if "n" not in o:
+            return self.send_json(dict(robot.riddle(), ok=True))
+        p = robot.answer(o)
+        return self.send_json({"ok": True, "pass": p, "for": CHK_PASS}) if p else self.send_json({"error": "check"}, 403)
+
+    def gate_ticket(self):
+        """/gate/ticket: a page that has been open for a long time renews its ticket with the key it is signed in with"""
+        st = self.low() or pstore
+        ok = bool(st.d.get("token")) and st.auth(self.headers.get("X-Store-Token") or "", self.via_funnel())[0]
+        if not ok:
+            return self.send_json({"error": "locked"}, 401)
+        body = b'{"ok":true}'
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Set-Cookie", doors.cookie("g" if st is gstore else "l" if st is lgate else "o", self.headers.get("X-Forwarded-Proto") == "https"))
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def stranger(self):
+        """True: this request was turned away. Over the public address, from a browser without a ticket: everything but the sign-in page and what belongs to it (see Doors)"""
+        if not self.via_funnel() or doors.good(self.headers.get("Cookie")):
+            return False
+        path, ip = self.path.split("?")[0], self.gate_ip()
+        if DOOR_HELP.match(path):
+            return False
+        if DOOR_OPEN.match(path) or PUBLIC_STATIC.match(path) or path in ASSETS:
+            if not doors.busy(ip):
+                return False
+            code, out = 429, {"error": "too many requests", "wait": 60}
+        elif not doors.shut():
+            return False
+        else:
+            code, out = 401, {"error": "sign in first", "ticket": 0}
+        doors.turned(ip)
+        self.close_connection = True
+        body = json.dumps(out).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return True
 
     def gate_post(self):
         info = gate.load()
@@ -23328,7 +23581,10 @@ class H(http.server.SimpleHTTPRequestHandler):
                 raise ValueError
         except Exception:
             return self.send_json({"error": "bad request"}, 400)
-        code, role, wait = gate.attempt(info, self.gate_ip(), vs, self.headers.get("User-Agent") or "")
+        ticked = bool(o.get("local"))                                 # .114: a local account opened on the sign-in page
+        if ticked and not robot.ok(o.get("pass")):
+            return self.send_json({"error": "check"}, 403)
+        code, role, wait = gate.attempt(info, self.gate_ip(), vs, self.headers.get("User-Agent") or "", ticked)
         if code == 429:
             return self.send_json({"error": "locked", "wait": wait}, 429)
         if code != 200:
@@ -23344,6 +23600,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Page-Len", str(len(body)))
+        self.send_header("Set-Cookie", doors.cookie(role, self.headers.get("X-Forwarded-Proto") == "https"))      # .114
         if gz:
             body = gzip.compress(body, 4)                                 # the locked page is text (base64): about a quarter smaller on the wire
             self.send_header("Content-Encoding", "gzip")
@@ -24406,6 +24663,8 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         try:
+            if self.stranger():                                        # .114
+                return
             if u.path in ("/", "/index.html"):
                 info = gate.load()
                 if info and info.get("shell") is not None:
@@ -24489,6 +24748,12 @@ class H(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         try:
+            if self.stranger():                                        # .114
+                return
+            if self.path.split("?")[0] == "/gate/check":
+                return self.gate_check()
+            if self.path.split("?")[0] == "/gate/ticket":
+                return self.gate_ticket()
             if self.path.split("?")[0] == "/gate/local":
                 return self.gate_local()
             if self.path.split("?")[0] == "/rec/local":
