@@ -99,9 +99,14 @@ layers, templates, a picture. On a drawing it offers what can be done with that 
 a long or short position. Drag that bar by its dots and it stays where you drop it, for every drawing and after a reload;
 a double click on the dots lets it go beside the drawing again. The window with a drawing's settings keeps its place too.
 
+**A drawing belongs to its market.** A line drawn on gold stays on gold. It is there again when you open the market, on
+every chart of that market, and on your other devices. Settings › Chart › Drawings switches to the old way, where a drawing
+stays on the chart whatever its market is.
+
 **The settings of a drawing** stand on a few short pages: Levels, Look, Text and More. For a Fib retracement: ready-made
 sets as pictures, every level as a card with its colour, its number and a tick, all on or off, in order, coloured in one go.
-Templates show the colours they bring. On a phone the settings come up from below and the chart stays in sight above them.
+Templates show the colours they bring, and the bar of a drawing begins with them: point at one and the drawing shows it. On
+a phone the settings come up from below and the chart stays in sight above them.
 
 **Indicators in one window** (the line sign over the chart, or the key /): the 106 indicators of the chart library and
 68 more of this project: tools for ICT and smart money, price action, volume profiles, options, and rule-based
@@ -127,6 +132,13 @@ low to today's high, and the tag at the pointer says how far a price is from now
 
 **More room.** The double arrow at the foot of the drawing tools (or Alt+B) folds the whole bar away. The button *Tools* at
 the bottom left brings it back, and on a computer the bar slides out when the pointer touches the left edge.
+
+**Alerts** ring when the price touches a level, or when a candle closes over or under it (5 and 15 minutes, 1 and 4 hours, a
+day), once or at every candle: a spike through the level then does not ring. The bell in the bar of a drawing puts the alert
+on the drawing itself. On a trend line, a ray or a channel it goes along with the line and follows when you move it; on a
+Fib or a box you choose the line; on a long or short position one press covers entry, stop and target. While the page is
+closed the program goes on watching the ones on Binance markets and writes to you on Telegram, if you linked a bot. The
+others ring while the page is open.
 
 **Undo and redo** stand in the bar over the chart at every window size, and as two arrows over the chart on a phone while
 you draw. Ctrl Z and Ctrl Y work everywhere on the page, and a message offers Undo when drawings are removed.
@@ -210,6 +222,10 @@ volume profiles and a liquidation heatmap. The program keeps recording while the
 - *Option analysis*: open interest, volatility, gamma, every expiry, and who holds the positions, for Indian indices
   (NIFTY, BANK NIFTY, FIN NIFTY, MIDCAP SELECT, NEXT 50, SENSEX, BANKEX) and MCX commodities. Needs your own Dhan account.
 - *Best option*: for a view and a holding time, which option costs least to hold.
+- *Strategy builder*: several options and the future of an index or MCX commodity as one position. Say what you expect (it
+  rises, it falls, a big move, it stays calm) and take one of 15 ready strategies, or add up to eight parts yourself. It
+  shows the largest gain and loss, the break-evens, the chance of a gain, and a picture of the result at the expiry and on
+  any day before, with sliders for the day and the volatility. It is a calculator and sends no order.
 - *Option OI flow*: in the right panel of an Indian market, how much option open interest was added and removed over
   5 minutes to 24 hours and since yesterday's close: the contracts with the most calls and puts added and removed, each
   with its premium and its change, labelled long build-up, writing, short covering or long unwinding; a list of every
@@ -237,6 +253,12 @@ volume profiles and a liquidation heatmap. The program keeps recording while the
 - *Closing auction*: NSE's closing auction while it runs (about 3:30 to 3:40 pm India time): where each F&O stock would
   close, which side is heavier, and the five price levels. Needs the "Data APIs for Pro Traders" plan.
 
+**Indian markets on every page.** On a chart of NIFTY, a share or an MCX commodity the pages of the Data hub show that market:
+every option expiry side by side, option walls, the futures with premium, open interest and whether the day was a long or
+short build-up, the open interest that came and went, Dhan's order book, and who holds NSE's index futures. For gold, silver,
+crude oil and natural gas a card compares MCX with the world price in rupees, with the import duty (you can change it). Where
+Dhan has no data the page says so and offers the pages that help. Needs your own Dhan account.
+
 **Markets and macro.** Markets, Futures curves, Derivatives, ETF flows, Gold · S&P · Gas, Oil, COMEX & NYMEX,
 Prediction markets, Trending.
 
@@ -246,6 +268,11 @@ Prediction markets, Trending.
 an AI model that you run yourself or reach with your own key. One switch turns all AI off.
 
 **News and lists.** Calendar, News sources, Telegram channels, Watchlist, Alerts.
+
+**Journal.** Write your trades down and see what works. By hand, from a long or short position on the chart, from the paper
+account, from a CSV file, or from your trade history at Dhan with its charges. The page adds them up: the curve, how often
+you win, what a trade is worth on average, the deepest fall, a calendar with every day and week, and results by setup,
+market, session, weekday, holding time and mistakes. Dollars and rupees are kept apart.
 
 **Trading tools.** Paper trading, a Strategy Tester that runs on the candles you have loaded, bots that trade the paper
 account, a Pro view with the chart and smart widgets side by side, and calculators.
@@ -268,6 +295,9 @@ get the name of the setting, whether it is on, its switch and the way to it. Thi
 
 - **Your data stays with you.** What the program records, your settings and every key you enter are kept in the `data`
   folder next to `server.py`. Nothing is sent to the author.
+- **Safety copies.** Once a day the program puts a copy of your drawings, layouts, notes, journal and settings aside, in
+  `data/backups`: three weeks of days and half a year of weeks. Settings › System › Safety copies brings back what you
+  choose. The same page shows how much room the program's data takes.
 - **Keys and accounts.** The crypto charts work straight away. Some pages need your own account or key; they say so on
   the page and show where to connect (for example the Indian option pages ask for your Dhan connection).
 - **Mac first.** It was built and used on a Mac. It also starts on Linux. On Windows it has not been tested yet: the
