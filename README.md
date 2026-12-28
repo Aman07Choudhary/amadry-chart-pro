@@ -99,6 +99,18 @@ layers, templates, a picture. On a drawing it offers what can be done with that 
 a long or short position. Drag that bar by its dots and it stays where you drop it, for every drawing and after a reload;
 a double click on the dots lets it go beside the drawing again. The window with a drawing's settings keeps its place too.
 
+**Copy, paste, make a copy**, for drawings and for indicators. Right click a drawing (on a phone hold your finger on it), use
+its bar, or press Ctrl C, Ctrl V and Ctrl D (⌘ on a Mac). Paste puts it at the pointer, on this chart, another chart or another
+market. Several chosen drawings go together. An indicator has the button in its line on the chart and in the window
+Indicators: copy it, put one more on this chart, or put it on all charts, with its length and its colours.
+
+**What a drawing can show.** Rectangles run on to the left or right edge, with a middle line, quarter lines, and the
+text above, in or under the box, left, centre or right. Lines run on to either side, get arrows, and show the figures
+you pick: price, per cent, ticks, candles, time, angle, distance. Channels and pitchforks have levels of their own, a
+regression has its own distances, a VWAP two more bands, and the value area of a volume profile can run on. Fib numbers
+stand where you want them, also as per cent. A long or short position works out its size from your account, the risk you
+accept and the size of a lot. What you choose is there again for the next drawing of that tool.
+
 **A drawing belongs to its market.** A line drawn on gold stays on gold. It is there again when you open the market, on
 every chart of that market, and on your other devices. Settings › Chart › Drawings switches to the old way, where a drawing
 stays on the chart whatever its market is.
@@ -127,8 +139,9 @@ an exchange to choose, and a small chart of the marked market. It finds option c
 and strike with both prices. India's markets need your own Dhan or Fyers connection, option contracts the one with Dhan.
 
 **The price scale.** Drag it to stretch the prices. A double press puts the price in the middle of the height and the newest
-candle at 80% of the width; Settings › Chart › Price scale has three other places. The thin line at its edge runs from today's
-low to today's high, and the tag at the pointer says how far a price is from now.
+candle at 80% of the width; Settings › Chart › Price scale has three other places. While you look at older candles a double
+press only fits them to the height and stays where you are. The button A beside the scale fits the candles again. The thin
+line at its edge runs from today's low to today's high, and the tag at the pointer says how far a price is from now.
 
 **More room.** The double arrow at the foot of the drawing tools (or Alt+B) folds the whole bar away. The button *Tools* at
 the bottom left brings it back, and on a computer the bar slides out when the pointer touches the left edge.
@@ -150,9 +163,12 @@ back; on a touch screen they are always there). What you choose slides to its pl
 and light change in a circle, and a quiet light follows the pointer. Settings › Appearance: *Icons grow under the pointer*
 (soft, more, a lot, off) and *Animations* (off stops all of it). A device that asks for less motion gets it by itself.
 
-**The price in the middle.** Double-click (or double-tap) the price scale and the newest candle comes to the exact middle
-of the chart, left to right and up and down, with the candles before it still in view, and stays there. The A button beside the scale goes back
-to fitting the candles.
+**What moves, and how to stop it.** The cards of a page come in one after the other, bars and lines draw themselves, and a
+figure that changes rolls to the new one. On the chart a market opens from its price, a small ring shows that the price
+moved, a wave marks a big order or a liquidation where it was traded, and a light runs along an alert when you set it and
+when it goes off. While a market loads, the chart shows quiet candles with its name; if it cannot load, a card in the middle
+says why, with *Try again*. Settings › Appearance has a switch for pages and windows and one for the chart; *Animations* off
+stops both.
 
 **Tools.** The Tools button under the chart, the bar at the top and the search (Ctrl K) open: Bloomberg Radio (with a sleep
 timer), chess, quotes, sounds and alerts, the calculator, paper trading, statistics, volatility, the market drivers, data
@@ -208,6 +224,16 @@ and in the server.
 
 **Go to date** (Alt+G, or the calendar sign in the bar under the chart). A month at a glance, a press on its name for all
 twelve, quick jumps with the day they lead to, and a field that reads what you type: 12 mar, 2025-03-12, mar 2025.
+
+**Go to a price** (Alt+Shift+G, or the ring beside the calendar sign; on a phone under More). Type a price (48,130 or 48.1k)
+and the chart goes to the last time the market was there. It marks the candle and says when that was, from which side the
+price came and how many candles it stayed. *Earlier* and *Later* go through the other times. When the price is not in the
+candles on the chart, the daily candles of the market name the day, and the way back to it is loaded.
+
+**Back by your own step.** At the bottom right of every chart an arrow goes back by 4 hours, or by a step you choose: 5
+minutes to a week, one screen, or any number of seconds, minutes, hours, days, weeks or candles. Hold it to keep going; older
+candles come by themselves. An arrow forward and *Now* appear while older candles are on the screen. Page Up, Page Down and End
+do the same from the keyboard, and Settings › Chart › Moving in time can take the arrows off the chart.
 
 **Two sets of drawing tools, one chart.** Vela has its own drawing tools. Drawings made with the original engine's tools
 are kept per symbol and shown on the Vela chart too: click one there to select it, drag it, and remove, hide or lock it
