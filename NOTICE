@@ -11,8 +11,8 @@ It also contains the typeface Anek Latin, Copyright 2021 The Anek Project Author
 (https://github.com/EkType/Anek), licensed under the SIL Open Font License, Version 1.1
 (see vendor/ANEK-LATIN-OFL.txt).
 
-The copy of Vela in vendor/ is a MODIFIED build of @luxalgo/vela 0.10.19. The changes are
-listed at the top of vendor/vela-0.10.19.5.min.js. Vela's licence is in vendor/VELA-LICENSE.txt.
+The copy of Vela in vendor/ is a MODIFIED build of @luxalgo/vela 0.11.7. The changes are
+listed at the top of vendor/vela-0.11.7.1.min.js. Vela's licence is in vendor/VELA-LICENSE.txt.
 
 Vela's own NOTICE file follows, unchanged. Its attribution requirement applies to every copy
 of this project that shows charts drawn by Vela. This project meets it by showing the name

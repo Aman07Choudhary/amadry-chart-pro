@@ -3933,9 +3933,293 @@ tvhist = TvHist()
 # Only a fixed list of names is accepted (never the Dhan token or any password). With the locked page the first device to save sets a secret derived from the
 # password; after that every request must carry it (this also protects the copy when the site is reachable through the public Funnel link).
 # Without a secret, only requests that do not come through the public link are accepted.
-STORE_KEY_RE = re.compile(r"^(tpls|ws|wsnap|tffav|tfmine|dtpl|utc|ui_hdr|ui_side|wl|alerts|lqwin|paper|asave|draw_[A-Za-z0-9_.:%\-]{1,80})$")
+STORE_KEY_RE = re.compile(r"^(tpls|ws|wsnap|tffav|tfmine|dtpl|utc|ui_hdr|ui_side|wl|alerts|lqwin|paper|asave|x_[a-z][a-z0-9_]{1,18}|dev_[a-z0-9]{6,12}|draw_[A-Za-z0-9_.:%\-]{1,80})$")      # .113: + x_…, dev_…
 STORE_MAX_VAL, STORE_MAX_TOTAL, STORE_MAX_KEYS = 600000, 12000000, 600
-STORE_MERGE = ("ws", "wsnap")       # these two are put together by the pages: a save from a device that has not seen the newest one is turned away and the page merges and sends it again
+STORE_MERGE = ("ws", "wsnap", "alerts", "wl")       # these two are put together by the pages: a save from a device that has not seen the newest one is turned away and the page merges and sends it again
+
+
+# ───────────── Safety copies of the profiles, room on the disk, the server's own log (.113) ─────────────
+# What the owner and the guest keep on this Mac (layouts, drawings, alerts, notes, the journal …) stood in one file each. A broken file was an empty profile, and what one
+# device emptied by mistake was empty everywhere. Now a copy of each file is put aside at most once a day (and before anything is brought back), the owner can bring all or a
+# part of an earlier day back, and a file that cannot be read any more is put aside and the newest copy takes its place.
+SAFE_DIR = os.path.join(DATA, "backups")
+SAFE_DAYS, SAFE_WEEKS = 21, 26
+SAFE_RE = re.compile(r"^(store|store_guest)-(\d{13})\.json\.gz$")
+SAFE_KINDS = [("draw", "Drawings", re.compile(r"^(draw_.+|dtpl|x_(?:ddef|dtpl2|dxfav|vtool))$")), ("al", "Alerts and watchlist", re.compile(r"^(alerts|wl)$")),
+              ("note", "Notes and trade journal", re.compile(r"^x_(?:notes|jr9)$")), ("strat", "Option strategies", re.compile(r"^x_sb9$")), ("lay", "Layouts and tabs", re.compile(r"^(ws|wsnap|tpls|asave)$")),
+              ("set", "Settings and favourites", re.compile(r"^(utc|ui_hdr|ui_side|tffav|tfmine|lqwin|x_(?:pins8|ind_fav)|dev_.+)$")), ("paper", "Practice account", re.compile(r"^paper$"))]
+SAFE_LK = threading.Lock()
+
+
+def safe_kind(k):
+    return next((a for a, _, r in SAFE_KINDS if r.match(k)), "set")
+
+
+def safe_files(name):
+    try:
+        L = [(int(m.group(2)), f) for f in os.listdir(SAFE_DIR) for m in [SAFE_RE.match(f)] if m and m.group(1) == name]
+    except OSError:
+        L = []
+    return sorted(L, reverse=True)
+
+
+def safe_read(f):
+    with gzip.open(os.path.join(SAFE_DIR, f), "rb") as fh:
+        j = json.loads(fh.read(80000000).decode("utf-8"))
+    if not isinstance(j, dict) or not isinstance(j.get("keys"), dict):
+        raise ValueError("not a profile")
+    return j
+
+
+def safe_newest(name):
+    """the newest copy that can be read, or None (used when the profile's own file cannot be read)"""
+    for t, f in safe_files(name):
+        try:
+            j = safe_read(f)
+            log("profile", name, "taken from the copy of", time.strftime("%Y-%m-%d %H:%M", time.localtime(t / 1000)))
+            return j
+        except Exception as ex:
+            log("copy", f, "cannot be read:", ex)
+    return None
+
+
+def safe_copy(name, force=False):
+    """puts a copy of data/<name>.json aside: when it has changed since the last copy and that one is 20 hours old (force: whenever it has changed). Returns the file's name or ''."""
+    src = os.path.join(DATA, name + ".json")
+    with SAFE_LK:
+        try:
+            st = os.stat(src)
+            old = safe_files(name)
+            now = now_ms()
+            if old and not force and now - old[0][0] < 20 * 3600 * 1000:
+                return ""
+            with open(src, "rb") as fh:
+                raw = fh.read()
+            j = json.loads(raw.decode("utf-8"))
+            if not isinstance(j, dict) or not isinstance(j.get("keys"), dict) or not j["keys"]:
+                return ""
+            if old:
+                try:
+                    if safe_read(old[0][1]).get("rev") == j.get("rev"):
+                        return ""
+                except Exception:
+                    pass
+            os.makedirs(SAFE_DIR, exist_ok=True)
+            f = "%s-%d.json.gz" % (name, now)
+            tmp = os.path.join(SAFE_DIR, f + ".tmp")
+            with gzip.open(tmp, "wb", 6) as fh:
+                fh.write(raw)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, os.path.join(SAFE_DIR, f))
+        except FileNotFoundError:
+            return ""
+        except Exception as ex:
+            log("no copy of", name, ":", ex)
+            return ""
+        # every copy of the last three weeks, then one a week for half a year
+        keep, weeks = set(), set()
+        for t, x in safe_files(name):
+            age = (now - t) / 86400000.0
+            w = int(t // (7 * 86400000))
+            if age <= SAFE_DAYS or (age <= SAFE_WEEKS * 7 and w not in weeks):
+                keep.add(x)
+                weeks.add(w)
+        for t, x in safe_files(name):
+            if x not in keep:
+                try:
+                    os.remove(os.path.join(SAFE_DIR, x))
+                except OSError:
+                    pass
+        return f
+
+
+def safe_num(k, v):
+    """how many drawings, notes, trades … a saved thing holds"""
+    if k.startswith("draw_"):
+        return len(v) if isinstance(v, list) else len((v or {}).get("d") or {}) if isinstance(v, dict) else 0
+    if k in ("alerts", "wl") and isinstance(v, list):
+        return len(v)
+    if k in ("x_jr9", "x_sb9") and isinstance(v, dict):
+        return len(v.get("t") or {})
+    if k == "x_notes" and isinstance(v, dict):
+        return len(v.get("m") or {}) + (1 if v.get("g") else 0)
+    return 1
+
+
+def safe_list(name):
+    out = []
+    for t, f in safe_files(name)[:60]:
+        try:
+            j = safe_read(f)
+        except Exception:
+            continue
+        n = {}
+        for k, e in j["keys"].items():
+            if isinstance(e, dict) and e.get("v") is not None:
+                q = safe_kind(k)
+                n[q] = n.get(q, 0) + safe_num(k, e["v"])
+        out.append({"id": f, "t": t, "size": os.path.getsize(os.path.join(SAFE_DIR, f)), "n": n})
+    return out
+
+
+def safe_renew(k, v, cur, now):
+    """what the devices put together piece by piece (drawings, notes, trades …, each with the time of its last change): the pieces of the copy get the time of now, and what came after the
+    copy counts as deleted now. Without that a device that remembers the deletion would take the pieces away again."""
+    if not isinstance(v, dict):
+        return v
+    v = json.loads(json.dumps(v))
+    cur = cur if isinstance(cur, dict) else {}
+
+    def gone(have, was, x):
+        g = {i: t for i, t in (x or {}).items() if i not in have} if isinstance(x, dict) else {}
+        for i in (was or {}) if isinstance(was, dict) else ():
+            if i not in have:
+                g[i] = now
+        return {i: g[i] for i in sorted(g)}
+    if k.startswith("draw_v."):
+        d = v.get("d") or {}
+        v["d"] = {i: [now, d[i][1]] for i in sorted(d) if isinstance(d[i], list) and len(d[i]) == 2}
+        v["x"] = gone(v["d"], cur.get("d"), cur.get("x"))
+        v["gt"] = now
+    elif k == "x_notes":
+        m = v.get("m") or {}
+        v["m"] = {i: {"t": m[i].get("t", ""), "at": now} for i in sorted(m) if isinstance(m[i], dict)}
+        v["x"] = gone(v["m"], cur.get("m"), cur.get("x"))
+        v["gt"] = v["at"] = now
+    elif k in ("x_jr9", "x_sb9"):
+        t = v.get("t") or {}
+        v["t"] = {i: dict(t[i], u=now) for i in sorted(t) if isinstance(t[i], dict)}
+        v["x"] = gone(v["t"], cur.get("t"), cur.get("x"))
+        v["su"] = now
+    elif k == "x_vtool":
+        for p in ("tpl", "def", "ind"):
+            d = v.get(p) or {}
+            v[p] = {i: [now, d[i][1]] for i in sorted(d) if isinstance(d[i], list) and len(d[i]) == 2}
+            v["x" + p] = gone(v[p], cur.get(p), cur.get("x" + p))
+        if isinstance(v.get("fav"), list) and len(v["fav"]) == 2:
+            v["fav"] = [now, v["fav"][1]]
+    return v
+
+
+def safe_restore(st, name, fid, kinds):
+    """brings the chosen kinds of things back from a copy: every key gets the time of now, so all devices take it over at their next look. What is there now is copied first."""
+    if not SAFE_RE.match(fid or "") or not fid.startswith(name + "-") or not os.path.isfile(os.path.join(SAFE_DIR, fid)):
+        raise ValueError("no such copy")
+    j = safe_read(fid)
+    safe_copy(name, True)
+    n = 0
+    with st.lk:
+        now = now_ms()
+        for k, e in j["keys"].items():
+            if not STORE_KEY_RE.match(k) or not isinstance(e, dict) or "v" not in e or ("all" not in kinds and safe_kind(k) not in kinds):
+                continue
+            cur = st.d["keys"].get(k)
+            if cur and cur.get("v") == e["v"]:
+                continue
+            st.d["rev"] += 1
+            st.d["keys"][k] = {"v": safe_renew(k, e["v"], (cur or {}).get("v"), now), "t": max(now, (cur or {}).get("t", 0) + 1), "r": st.d["rev"]}
+            n += 1
+        if n:
+            st._save()
+    log("profile", name, ": brought back from", fid, "·", n, "things")
+    return n
+
+
+# ── room on the disk: what this site keeps in its data folder, and the old recordings nothing reads any more
+ROOM_OLD_RE = re.compile(r"^depth_[A-Z0-9_\-]+\.jsonl$")
+ROOM_ARC_RE = re.compile(r"^(depth|takers|liqs)_[A-Z0-9_\-]+\.jsonl\.\d{9,11}$")
+
+
+def room_old():
+    """old recordings of the order book: files of a recorder that no longer runs (not written for 20 days), and the big ones put aside in data/archive"""
+    out, cut = [], time.time() - 20 * 86400
+    for d, r in ((DATA, ROOM_OLD_RE), (os.path.join(DATA, "archive"), ROOM_ARC_RE)):
+        try:
+            for f in os.listdir(d):
+                p = os.path.join(d, f)
+                if r.match(f) and os.path.isfile(p) and not os.path.islink(p) and os.path.getmtime(p) < cut:
+                    out.append((p, os.path.getsize(p), int(os.path.getmtime(p) * 1000)))
+        except OSError:
+            pass
+    return out
+
+
+def room_view():
+    P = [("sec", "Second candles", re.compile(r"^sec$")), ("opt", "Option history", re.compile(r"^(opthist|optlist.*|opts?|oh)$")), ("rec", "Recordings of trades, liquidations and open interest", re.compile(r"^(takers|liqs|liqall|oi|oiflow|mprof|book|drv|drvlog|of|iv_hist|fo_hist|fiidii_hist)")),
+         ("news", "News and calendar", re.compile(r"^(tg_|newsai|tvcal|cal_|bls|tvhist)")), ("bots", "Bots on the Mac", re.compile(r"^runner")), ("safe", "Safety copies", re.compile(r"^backups$"))]
+    old = room_old()
+    skip = {p for p, _, _ in old}
+    sums = {}
+
+    def size(p, lim=[0]):
+        if p in skip or os.path.islink(p):
+            return 0
+        if os.path.isfile(p):
+            return os.path.getsize(p)
+        t = 0
+        for r, dd, ff in os.walk(p):
+            for f in ff:
+                q = os.path.join(r, f)
+                if q not in skip and not os.path.islink(q):
+                    try:
+                        t += os.path.getsize(q)
+                    except OSError:
+                        pass
+        return t
+    for f in os.listdir(DATA):
+        k = next((a for a, _, r in P if r.match(f)), "rest")
+        sums[k] = sums.get(k, 0) + size(os.path.join(DATA, f))
+    du = shutil.disk_usage(DATA)
+    return {"ok": True, "at": now_ms(), "free": du.free, "total": du.total, "parts": [{"k": a, "n": n, "b": sums.get(a, 0)} for a, n, _ in P] + [{"k": "rest", "n": "Everything else", "b": sums.get("rest", 0)}],
+            "old": {"n": len(old), "b": sum(x[1] for x in old), "from": min([x[2] for x in old] or [0]), "to": max([x[2] for x in old] or [0]), "files": [{"f": os.path.basename(p), "b": b, "t": t} for p, b, t in sorted(old, key=lambda x: -x[1])[:12]]}}
+
+
+def room_clean():
+    n = b = 0
+    for p, s, _ in room_old():
+        try:
+            os.remove(p)
+            n += 1
+            b += s
+        except OSError as ex:
+            log("could not delete", p, ex)
+    log("old recordings deleted:", n, "files,", b, "bytes")
+    return n, b
+
+
+LOG_FILE = os.path.join(HERE, "server.log")
+
+
+def log_trim(top=12000000, keep=3000000):
+    """the server's log had no end (21 MB after five weeks): above 12 MB its newest 3 MB go to server.log.old, and it begins again. launchd writes to it with append, so cutting it to nothing is safe."""
+    try:
+        if not os.path.isfile(LOG_FILE) or os.path.getsize(LOG_FILE) < top:
+            return False
+        with open(LOG_FILE, "rb") as fh:
+            fh.seek(-keep, 2)
+            fh.readline()
+            tail = fh.read()
+        with open(LOG_FILE + ".old", "wb") as fh:
+            fh.write(tail)
+        with open(LOG_FILE, "r+b") as fh:
+            fh.truncate(0)
+        log("the log was cut: its newest part is in server.log.old")
+        return True
+    except Exception as ex:
+        log("log not cut:", ex)
+        return False
+
+
+def safe_loop():
+    time.sleep(float(os.environ.get("SAFE_FIRST_S", "20")))
+    while True:
+        try:
+            for n in ("store", "store_guest"):
+                safe_copy(n)
+            log_trim()
+        except Exception as ex:
+            log("safety copies:", ex)
+        time.sleep(1800)
 
 
 class Store:
@@ -3946,10 +4230,21 @@ class Store:
         try:
             with open(self.file) as fh:
                 j = json.load(fh)
-            if isinstance(j, dict) and isinstance(j.get("keys"), dict):
-                self.d = {"token": str(j.get("token", "")), "rev": int(j.get("rev", 0)), "keys": j["keys"]}
-        except Exception:
+            if not isinstance(j, dict) or not isinstance(j.get("keys"), dict):
+                raise ValueError("not a profile")
+            self.d = {"token": str(j.get("token", "")), "rev": int(j.get("rev", 0)), "keys": j["keys"]}
+        except FileNotFoundError:
             pass
+        except Exception as ex:                                       # .113: a file that cannot be read was an empty profile, and the next change wrote over it. Now it is put aside, and the newest copy takes its place
+            log("profile", fname, "cannot be read:", ex)
+            try:
+                os.replace(self.file, self.file + ".broken-%d" % int(time.time()))
+            except OSError:
+                pass
+            j = safe_newest(fname[:-5])
+            if j:
+                self.d = {"token": str(j.get("token", "")), "rev": int(j.get("rev", 0)) + 1000, "keys": j["keys"]}
+                self._save()
 
     def _save(self):
         try:
@@ -3957,6 +4252,8 @@ class Store:
             tmp = self.file + ".tmp"
             with open(tmp, "w") as fh:
                 json.dump(self.d, fh, separators=(",", ":"))
+                fh.flush()
+                os.fsync(fh.fileno())                                 # .113: on the disk before it takes the old one's place, so a power cut leaves one of the two whole
             os.replace(tmp, self.file)
         except Exception as ex:
             log("store save failed", ex)
@@ -3989,8 +4286,8 @@ class Store:
             self.d = {"token": "", "rev": int(self.d.get("rev", 0)) + 1, "keys": {}}
             self._save()
 
-    def view(self, since=0):
-        ks = {k: {"v": e["v"], "t": e["t"]} for k, e in self.d["keys"].items() if e.get("r", 0) > since}
+    def view(self, since=0, pre=None):
+        ks = {k: {"v": e["v"], "t": e["t"]} for k, e in self.d["keys"].items() if (k.startswith(pre) if pre else e.get("r", 0) > since and k[:4] != "dev_")}
         return {"ok": True, "rev": self.d["rev"], "claimed": bool(self.d["token"]), "keys": ks}
 
     def post(self, token, funnel, o):
@@ -4013,7 +4310,7 @@ class Store:
             sets = o.get("set") or {}
             if not isinstance(sets, dict) or len(sets) > 200:
                 return 400, {"error": "bad request"}
-            total = sum(len(json.dumps(e["v"])) for e in ks.values())
+            total = sum(len(json.dumps(e["v"])) for e in ks.values()) if sets else 0
             try:
                 since0 = int(o.get("since", 0))
             except (TypeError, ValueError):
@@ -4031,7 +4328,7 @@ class Store:
                 cur = ks.get(k)
                 if cur and cur["t"] >= t:
                     continue
-                if k in STORE_MERGE and "since" in o and cur and cur.get("r", 0) > since0:
+                if (k in STORE_MERGE or k[:2] == "x_" or k[:7] == "draw_v.") and "since" in o and cur and cur.get("r", 0) > since0:
                     continue
                 if e["v"] is None:
                     if cur:
@@ -4051,12 +4348,12 @@ class Store:
                 since = 0
             return 200, self.view(since)
 
-    def get(self, token, funnel, since):
+    def get(self, token, funnel, since, pre=None):
         with self.lk:
             okay, why = self.auth(token, funnel)
             if not okay:
                 return 401 if why == "locked" else 403, {"error": why}
-            return 200, self.view(since)
+            return 200, self.view(since, pre)
 
 
 pstore = Store()
@@ -13330,10 +13627,11 @@ class TgBot:
         for i, a in enumerate(al[:15], 1):
             px = self.px.get(a["sym"])
             d = ""
-            if px and a["p"]:
-                d = " · now %s (%s away)" % (self.fmt(px), ("%.1f%%" % (abs(px - a["p"]) / a["p"] * 100)))
+            lv = self.level(a)
+            if px and lv > 0:
+                d = " · now %s (%s away)" % (self.fmt(px), ("%.1f%%" % (abs(px - lv) / lv * 100)))
             cond = {"xu": "crosses up through", "xd": "crosses down through"}.get(a.get("cond"), "crosses")
-            L.append("<b>%d.</b> %s %s <b>%s</b>%s%s" % (i, th(a.get("label") or self.base(a["sym"])), cond, self.fmt(a["p"]), d, "  ✈" if a.get("src") == "tg" else ""))
+            L.append("<b>%d.</b> %s %s <b>%s</b>%s%s" % (i, th(a.get("label") or self.base(a["sym"])), cond, self.fmt(lv) + (" (" + th(a["lt"]) + ")" if a.get("lt") else ""), d, "  ✈" if a.get("src") == "tg" else ""))
         L += ["", "<i>✈ = made from Telegram, remove with /delalert N. The others are removed on the chart page.</i>"]
         return self.reply(ctx, "\n".join(L), {"inline_keyboard": [[self.b("🔄 Refresh", "al:"), self.b("🏠 Menu", "mn:")]]})
 
@@ -13924,6 +14222,10 @@ class TgBot:
                 time.sleep(3)
 
 
+CL_TF = {5: "5m", 15: "15m", 60: "1h", 240: "4h", 1440: "1d"}
+CL_NM = {5: "5-minute", 15: "15-minute", 60: "1-hour", 240: "4-hour", 1440: "daily"}
+
+
 class Notifier(TgBot):
     EVERY = (0, 15, 30, 60, 120)
     MOVES = (0.0, 1.0, 2.0, 3.0, 5.0)
@@ -13935,6 +14237,7 @@ class Notifier(TgBot):
                   "quiet": {"on": False, "from": "23:00", "to": "07:00", "tz": 0}, "alerts": [],
                   "guests": [], "invite": "", "ai": False, "aimodel": "", "gbrief": True, "upd": 0, "nhours": 48, "macro": True}
         self.px, self.pxt = {}, {}                       # symbol -> last price, time of the last tick
+        self.kl = {}                                     # .113: closes of candles that alerts wait for
         self.hist = {}                                   # symbol -> [(t, price)] for the "moved fast" alert
         self.sent_keys = collections.OrderedDict()
         self.sent_ts = collections.deque(maxlen=60)
@@ -14198,11 +14501,22 @@ class Notifier(TgBot):
                 if not re.match(r"^[A-Za-z0-9_-]{1,40}$", aid) or not SYM_RE.match(sym) or not (p > 0):
                     continue
                 o = old.get(aid)
-                same = o is not None and o.get("p") == p
+                ln = x.get("ln")                                         # .113: [time, price, time, price] of a sloping line
+                ln = [float(v) for v in ln] if isinstance(ln, list) and len(ln) == 4 and all(isinstance(v, (int, float)) and math.isfinite(v) for v in ln) and ln[2] > ln[0] else None
+                same = o is not None and o.get("p") == p and o.get("ln") == ln and _int(o.get("cl"), 0) == _int(x.get("cl"), 0)
                 pc = max(0, _int(x.get("cnt"), 0))
                 cond = x.get("cond") if x.get("cond") in ("x", "xu", "xd") else "x"
                 a = {"id": aid, "sym": sym, "p": p, "cond": cond, "rep": "min" if x.get("rep") == "min" else "once", "exp": _int(x.get("exp"), 0), "label": str(x.get("label") or sym)[:30],
                      "n": str(x.get("n") or "")[:40], "msg": str(x.get("msg") or "")[:140]}
+                if ln:
+                    a["ln"] = ln
+                cl = _int(x.get("cl"), 0)
+                if cl in CL_TF:
+                    a["cl"] = cl
+                    if o is not None and o.get("cl") == cl and o.get("cb"):
+                        a["cb"] = o["cb"]                                # the candles that were judged already stay judged
+                if isinstance(x.get("lt"), str):
+                    a["lt"] = x["lt"][:60]
                 if same and _int(o.get("cnt"), 0) > pc:
                     a.update(side=o.get("side"), cnt=o.get("cnt", 0), done=o.get("done", 0), hit=o.get("hit"), last=o.get("last", 0), expired=o.get("expired", 0))
                 else:
@@ -14317,9 +14631,19 @@ class Notifier(TgBot):
         f["src"] = "websocket" if live else "polling" if now - f["poll_ok"] < 20 else "connecting" if now - f["since"] < 8 else "down"
 
     # ---- the checks, once a second
+    @staticmethod
+    def level(a, t=None):
+        """the price of an alert now: fixed, or where its sloping line is"""
+        q = a.get("ln")
+        return a["p"] if not q else q[1] + (q[3] - q[1]) * ((t or time.time()) * 1000 - q[0]) / (q[2] - q[0])
+
     def price_text(self, a, px, up):
         nm = th(a.get("label") or self.base(a["sym"]))
-        t = "🔔 <b>%s %s %s</b>\n\nPrice now  <b>%s</b>" % (nm, "crossed up through" if up else "crossed down through", self.fmt(a["p"]), self.fmt(px))
+        t = "🔔 <b>%s %s %s</b>\n\nPrice now  <b>%s</b>" % (nm, "crossed up through" if up else "crossed down through", self.fmt(self.level(a)), self.fmt(px))
+        if a.get("cl"):
+            t = "🔔 <b>%s: the %s candle closed %s %s</b>\n\nClosed at  <b>%s</b>" % (nm, CL_NM[a["cl"]], "over" if up else "under", self.fmt(self.level(a)), self.fmt(px))
+        if a.get("lt"):
+            t += "\nYour drawing: %s" % th(a["lt"])
         if a.get("n"):
             t += "\n📝 <i>%s</i>" % th(a["n"])
         if a.get("msg"):
@@ -14336,6 +14660,55 @@ class Notifier(TgBot):
         dec = len(t) - t.index(".") - 1
         return t + "0" * max(0, 2 - dec)
 
+    # ---- .113: alerts on the close of a candle
+    def close_of(self, sym, cl, start):
+        """the close of the candle that began at start (ms): a number, None while it is being asked for, False when there is none"""
+        k = (sym, cl, start)
+        r = self.kl.get(k)
+        if r is not None and (r[0] == "ok" or time.time() - r[1] < 5):
+            return r[2] if r[0] == "ok" else None
+        if len(self.kl) > 400:
+            self.kl = {q: v for q, v in self.kl.items() if time.time() - v[1] < 600}
+        self.kl[k] = ("ask", time.time(), None)
+
+        def job():
+            try:
+                L = json.loads(get_url("%s/fapi/v1/klines?symbol=%s&interval=%s&startTime=%d&limit=1" % (BN_REST, sym, CL_TF[cl], start), timeout=8))
+                ok = isinstance(L, list) and L and _int(L[0][0], 0) == start
+                self.kl[k] = ("ok", time.time(), float(L[0][4]) if ok else False)
+            except Exception as e:
+                self.feed["err"] = "candle: " + str(e)[:80]
+        threading.Thread(target=job, daemon=True).start()
+        return None
+
+    def check_close(self, a, now):
+        """True when something about the alert changed"""
+        ms = a["cl"] * 60000
+        b = int(now * 1000) // ms * ms                                   # the moment the last candle ended
+        if not a.get("cb") or b < a["cb"]:
+            a["cb"] = b
+            return True
+        if b <= a["cb"] or now * 1000 - b < 1500:
+            return False
+        c = self.close_of(a["sym"], a["cl"], b - ms)
+        if c is None:
+            if now * 1000 - b < 120000:
+                return False
+            c = False
+        a["cb"] = b
+        if c is False:
+            return True
+        lv = self.level(a, b / 1000.0)
+        up = c >= lv
+        if not lv > 0 or (a["cond"] == "xu" and not up) or (a["cond"] == "xd" and up):
+            return True
+        a["cnt"] = a.get("cnt", 0) + 1
+        a["hit"], a["last"] = c, now_ms()
+        if a.get("rep") != "min":
+            a["done"] = now_ms()
+        self.enqueue(self.price_text(a, c, up), "price", key="al:%s:%d" % (a["id"], a["cnt"]), quiet_ok=True)
+        return True
+
     def check_alerts(self):
         c, now = self.c, time.time()
         if not (c["price"] and c["on"]):
@@ -14348,10 +14721,17 @@ class Notifier(TgBot):
                 a["done"], a["expired"] = now_ms(), 1
                 changed = True
                 continue
+            if a.get("cl"):
+                if self.check_close(a, now):
+                    changed = True
+                continue
             px, t = self.px.get(a["sym"]), self.pxt.get(a["sym"], 0)
             if not px or now - t > 30:
                 continue
-            s = 1 if px >= a["p"] else -1
+            lv = self.level(a, now)
+            if not lv > 0:
+                continue
+            s = 1 if px >= lv else -1
             if a.get("side") not in (1, -1):
                 a["side"] = s
                 changed = True
@@ -21367,8 +21747,11 @@ class DbnFeed:
             except DbnRefused as e:
                 self.state, self.err = "refused", str(e)[:300]
                 self.fails += 1
-                self.retry_at = time.time() + min(3600, 60 * 2 ** min(self.fails - 1, 6))
-                log("Databento live %s refused: %s" % (self.ds, self.err))
+                noplan = self.fails > 2 and re.search(r"licen[cs]e|subscri|entitl|not authori[sz]ed", self.err, re.I)
+                self.retry_at = time.time() + (86400 if noplan else min(3600, 60 * 2 ** min(self.fails - 1, 6)))
+                if self.fails < 4 or self.err != getattr(self, "told", ""):
+                    log("Databento live %s refused: %s%s" % (self.ds, self.err, " (asked again tomorrow)" if noplan else ""))
+                self.told = self.err
             except Exception as e:
                 if self.o.key and self.o.live_on:
                     self.state = "error"
@@ -22891,6 +23274,35 @@ class H(http.server.SimpleHTTPRequestHandler):
         lgate.add(add, ua, v if role == "local" else None)
         return self.send_json({"ok": True})
 
+    def copies_post(self):
+        """/rec/copies {"do": "now"} | {"do": "back", "id": file, "kinds": ["draw", "al", "note", "lay", "set", "paper"] or ["all"]}: for the owner"""
+        o = self.owner_body(600)
+        if o is None:
+            return
+        if o.get("do") == "now":
+            f = safe_copy("store", True)
+            return self.send_json({"ok": True, "made": bool(f), "items": safe_list("store")})
+        if o.get("do") == "back":
+            ks = [k for k in (o.get("kinds") or []) if isinstance(k, str)][:8]
+            if not ks:
+                return self.send_json({"error": "say what to bring back"}, 400)
+            try:
+                n = safe_restore(pstore, "store", str(o.get("id") or ""), ks)
+            except Exception as ex:
+                return self.send_json({"error": str(ex)[:120]}, 400)
+            return self.send_json({"ok": True, "n": n, "items": safe_list("store")})
+        return self.send_json({"error": "bad request"}, 400)
+
+    def room_post(self):
+        """/rec/room {"do": "clean"}: deletes the old recordings of the order book that nothing reads (see room_old). For the owner."""
+        o = self.owner_body(200)
+        if o is None:
+            return
+        if o.get("do") != "clean":
+            return self.send_json({"error": "bad request"}, 400)
+        n, b = room_clean()
+        return self.send_json(dict(room_view(), deleted={"n": n, "b": b}))
+
     def local_post(self):
         """/rec/local {"do": "list" | "forget"}: for the owner: how many local accounts this Mac lets in, and to let none of them in any more (what they hold in their browsers is not touched)"""
         o = self.owner_body(200)
@@ -23056,7 +23468,7 @@ class H(http.server.SimpleHTTPRequestHandler):
                 since = int((q.get("since") or ["0"])[0])
             except ValueError:
                 since = 0
-            code, out = st.get(tok, self.via_funnel(), since)
+            code, out = st.get(tok, self.via_funnel(), since, "dev_" if (q.get("pre") or [""])[0] == "dev_" else None)
             return self.send_json(out, code)
         code, out = st.post(tok, self.via_funnel(), body)
         return self.send_json(out, code)
@@ -23601,6 +24013,13 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.send_bin(body)
         if path == "/rec/store":
             return self.store_req()
+        if path in ("/rec/copies", "/rec/room"):                      # .113: the owner's: the safety copies of the profile, the room on the disk
+            ok, why = self.own_auth()
+            if not ok:
+                return self.send_json({"error": why or "only the owner"}, 401)
+            if path == "/rec/room":
+                return self.send_json(room_view())
+            return self.send_json({"ok": True, "items": safe_list("store"), "kinds": [[a, n] for a, n, _ in SAFE_KINDS], "days": SAFE_DAYS, "weeks": SAFE_WEEKS})
         if path == "/rec/news/kick":
             return self.send_json(feeds.kick_all())
         if path == "/rec/pm":
@@ -23627,7 +24046,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             h["restart"] = True
             h["boot"] = BOOT_MS
             h["feeds"] = True
-            h["sec"] = 2; h["gate"] = True; h["local"] = 1; h["drv"] = 1; h["mt5b"] = 2; h["mt5c"] = 1; h["mt5h"] = 1; h["nws"] = 1; h["rev"] = 1; h["pm"] = 3; h["pcai"] = 1; h["nwk"] = 1; h["own"] = 2; h["aim"] = 1; h["hz"] = 1; h["ych"] = 1; h["yhs"] = 1; h["mp"] = 1; h["upd"] = 1; h["cgx"] = 1; h["cmx"] = 1; h["vel"] = 1
+            h["sec"] = 2; h["gate"] = True; h["local"] = 1; h["copies"] = 1; h["drv"] = 1; h["mt5b"] = 2; h["mt5c"] = 1; h["mt5h"] = 1; h["nws"] = 1; h["rev"] = 1; h["pm"] = 3; h["pcai"] = 1; h["nwk"] = 1; h["own"] = 2; h["aim"] = 1; h["hz"] = 1; h["ych"] = 1; h["yhs"] = 1; h["mp"] = 1; h["upd"] = 1; h["cgx"] = 1; h["cmx"] = 1; h["vel"] = 1
             return self.send_json(h)
         if path == "/rec/mac":
             d = mac.info(True)
@@ -24088,6 +24507,10 @@ class H(http.server.SimpleHTTPRequestHandler):
                 return self.bng_post()
             if self.path.split("?")[0] == "/rec/store":
                 return self.store_post()
+            if self.path.split("?")[0] == "/rec/copies":
+                return self.copies_post()
+            if self.path.split("?")[0] == "/rec/room":
+                return self.room_post()
             if self.path.split("?")[0] == "/rec/datakeys":
                 return self.dfeeds_key_post()
             if self.path.split("?")[0] == "/rec/dhan":
@@ -24278,9 +24701,11 @@ def restart_now():
         log("restart failed, the server keeps running:", e)
 
 
+
 def main():
     keep_awake()
     start_background()
+    threading.Thread(target=safe_loop, daemon=True).start()                      # .113: daily safety copies, the log's end
     if not os.environ.get("NO_AUTO"):
         threading.Thread(target=auto_loop, daemon=True).start()                  # .104: updates that install themselves
     if not NO_REC and not os.environ.get("NO_OIL_WARM"):
